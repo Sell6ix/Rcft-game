@@ -1,0 +1,66 @@
+extends Button
+## Карточка режима в главном меню и в лобби (как карточки улучшений).
+
+var title := ""
+var desc := ""
+var icon_id := ""
+var tint := Color.WHITE
+var footer := ""
+var k := 1.0
+var _hover := false
+
+
+func setup(p_title: String, p_desc: String, p_icon: String, p_tint: Color, p_footer: String, p_k: float = 1.0) -> void:
+	title = p_title
+	desc = p_desc
+	icon_id = p_icon
+	tint = p_tint
+	footer = p_footer
+	k = p_k
+	custom_minimum_size = Vector2(200, 290) * k
+	pivot_offset = custom_minimum_size / 2.0
+	focus_mode = Control.FOCUS_NONE
+	flat = true
+	text = ""
+	var empty := StyleBoxEmpty.new()
+	for s in ["normal", "hover", "pressed", "disabled", "focus"]:
+		add_theme_stylebox_override(s, empty)
+	mouse_entered.connect(func() -> void:
+		_hover = true
+		Sfx.play("ui_hover", null, -14.0)
+		create_tween().tween_property(self, "scale", Vector2(1.06, 1.06), 0.08)
+		queue_redraw())
+	mouse_exited.connect(func() -> void:
+		_hover = false
+		create_tween().tween_property(self, "scale", Vector2.ONE, 0.08)
+		queue_redraw())
+	pressed.connect(func() -> void: Sfx.play("ui_click", null, -6.0))
+
+
+func _draw() -> void:
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(k, k))
+	var r := Rect2(Vector2.ZERO, Vector2(200, 290))
+	var mod := Color(0.55, 0.55, 0.55) if disabled else Color.WHITE
+	if _hover and not disabled:
+		draw_rect(r.grow(6), Color(1, 0.9, 0.4), false, 5.0)
+	var frame := Art.tex("card_frame") if Art.enabled() else null
+	var paint := Art.tex("card_frame", "paint") if Art.enabled() else null
+	if frame:
+		draw_texture_rect(frame, r, false, mod)
+		if paint:
+			draw_texture_rect(paint, r, false, tint * mod)
+	else:
+		# «классика»: простая карточка
+		draw_rect(r, Color(0.95, 0.93, 0.88) * mod)
+		draw_rect(Rect2(10, 10, 180, 110), tint * mod)
+		draw_rect(r, Color(0.1, 0.1, 0.1), false, 4.0)
+	var ic := Art.icon(icon_id)
+	if ic:
+		draw_texture_rect(ic, Rect2(55, 22, 90, 90), false, mod)
+	var f := ThemeDB.fallback_font
+	draw_string(f, Vector2(0, 160), title, HORIZONTAL_ALIGNMENT_CENTER, 200, 24, Color(0.1, 0.09, 0.08) * mod)
+	var lines := desc.split("\n")
+	for j in lines.size():
+		draw_string(f, Vector2(8, 198 + j * 21), lines[j], HORIZONTAL_ALIGNMENT_CENTER, 184, 15, Color(0.22, 0.2, 0.18) * mod)
+	if footer != "":
+		draw_string(f, Vector2(0, 272), footer, HORIZONTAL_ALIGNMENT_CENTER, 200, 13, Color(0.4, 0.34, 0.28) * mod)

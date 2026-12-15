@@ -1,0 +1,139 @@
+extends Node2D
+## Снаряд. Движется лучом и отскакивает от стен.
+## Каждый игрок симулирует снаряды у себя; попадания по танкам решает только хост.
+
+var game: Node
+var owner_id := 0
+var dir := Vector2.RIGHT
+var speed := 500.0
+var damage := 30.0
+var bounces_left := 2
+var bounces_done := 0
+var radius := 5.0
+var explode := 0.0
+var homing := 0.0
+var color := Color.WHITE
+var life := 0.0
+var max_life := 6.0
+var effects := false
+var bounce_speed := 0.0   # накладывать эффекты карточек (лёд, огонь, отбрасывание)
+var dead := false
+var owner_immune := false
+var split := 0
+var pierce := false
+var hit_ids: Array = []
+var trail: Array = []
+var catch_up := 0.0  # на сколько секунд снаряд «опоздал» по сети: догоняет за несколько кадров
+var ray_mask := 1   # «Штурм»: + стены чужой команды (свои снаряд пролетает)
+
+
+func _physics_process(delta: float) -> void:
+	if dead:
+		return
+	life += delta
+	if life > max_life:
+		die()
+		return
+	if homing > 0.0:
+		var enemy: Node2D = game.get_enemy_tank(owner_id, position)
+		if enemy:
+			var want := (enemy.position - position).angle()
+			var diff := wrapf(want - dir.angle(), -PI, PI)
+			dir = dir.rotated(clampf(diff, -homing * delta, homing * delta))
+	var step := delta
+	if catch_up > 0.0:
+		var extra := minf(catch_up, delta)
+		catch_up -= extra
+		step += extra
+		life += extra
+	var remaining := speed * step
+	var space := get_world_2d().direct_space_state
+	var guard := 0
+	while remaining > 0.01 and guard < 4:
+		guard += 1
+		var to := position + dir * remaining
+		var q := PhysicsRayQueryParameters2D.create(position, to, ray_mask)
+		var hit := space.intersect_ray(q)
+		if hit.is_empty():
+			position = to
+			break
+		remaining -= position.distance_to(hit.position)
+		position = hit.position + hit.normal * 0.5
+		var col: Object = hit.get("collider")
+		if col != null and col.has_method("set_hp") and not col.is_queued_for_deletion():
+			# ящик или бочка: снаряд застревает и наносит урон
+			if multiplayer.is_server():
+				game.host_damage_prop(col.prop_id, damage, owner_id)
+			die()
+			return
+		if bounces_left <= 0:
+			die()
+			return
+		bounces_left -= 1
+		bounces_done += 1
+		speed *= 1.0 + bounce_speed
+		dir = dir.bounce(hit.normal).normalized()
+		if split > 0:
+			_split()
+		game.spawn_fx(position, 8.0, color, 0.15, true)
+		Sfx.play("bounce", position, -8.0)
+	trail.push_front(position)
+	if trail.size() > 6:
+		trail.pop_back()
+	if multiplayer.is_server():
+		game.host_check_bullet(self)
+	queue_redraw()
+
+
+## «Кассета»: два дополнительных снаряда; имена детерминированы, чтобы хост мог их удалять у всех.
+func _split() -> void:
+	split = 0
+	for k in 2:
+		var b: Node2D = get_script().new()
+		b.ray_mask = ray_mask
+		b.name = "%s_s%d" % [name, k]
+		b.game = game
+		b.owner_id = owner_id
+		b.owner_immune = true  # осколки не ранят стрелка
+		b.dir = dir.rotated(-0.45 if k == 0 else 0.45)
+		b.position = position
+		b.speed = speed
+		b.damage = damage * 0.85
+		b.bounces_left = bounces_left
+		b.bounces_done = bounces_done
+		b.radius = radius * 0.75
+		b.explode = explode * 0.6
+		b.homing = homing
+		b.pierce = pierce
+		b.color = color
+		get_parent().add_child(b)
+
+
+func die() -> void:
+	if dead:
+		return
+	dead = true
+	if explode > 0.0:
+		game.spawn_fx(position, explode, color, 0.35, true)
+		game.spawn_fx(position, explode * 1.3, Color.WHITE, 0.25, false)
+		Sfx.play("boom", position)
+		game.shake(8.0, position)
+		if multiplayer.is_server():
+			game.host_explosion(position, owner_id, damage * 0.7, explode, -1)
+	queue_free()
+
+
+func _draw() -> void:
+	if Art.enabled():
+		for i in trail.size():
+			var c2 := color
+			c2.a = 0.25 * (1.0 - float(i) / trail.size())
+			draw_circle(to_local(trail[i]), radius * 0.8 * (1.0 - 0.1 * i), c2)
+		Art.draw_part(self, "bullet", Vector2.ZERO, dir.angle(), radius / 5.0, color, 0.0)
+		return
+	for i in trail.size():
+		var c := color
+		c.a = 0.35 * (1.0 - float(i) / trail.size())
+		draw_circle(to_local(trail[i]), radius * (1.0 - 0.1 * i), c)
+	draw_circle(Vector2.ZERO, radius, color)
+	draw_circle(Vector2.ZERO, radius * 0.5, Color(1, 1, 1, 0.9))

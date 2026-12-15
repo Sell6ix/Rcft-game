@@ -1,0 +1,258 @@
+extends Node
+## Сеть: прямое подключение по IP (ENet) и Steam-лобби (GodotSteam).
+## Steam подключается динамически: без плагина GodotSteam проект всё равно работает.
+
+signal status(text: String)
+signal hosting_started
+signal lobby_ready
+
+const PORT := 24567
+const STEAM_APP_ID := 480  # тестовый Spacewar. Замените на свой App ID после регистрации в Steamworks.
+const LOBBY_TYPE_FRIENDS_ONLY := 1
+const ENTER_RESPONSE_SUCCESS := 1
+
+var steam: Object = null
+var steam_ok := false
+var lobby_id := 0
+var mode := "offline"  # offline | enet | steam
+
+
+func _ready() -> void:
+	_init_steam()
+
+
+var rtt := {}  # peer_id -> время туда-обратно до хоста, с (хост знает всех и рассылает таблицу)
+var loss := {}  # peer_id -> доля потерянных пингов (0..1), считает хост
+var jitter := {}  # peer_id -> разброс пинга, с
+var _ping_acc := 0.0
+var _ping_sent := {}
+var _ping_got := {}
+
+
+func _process(delta: float) -> void:
+	if steam_ok:
+		steam.call("run_callbacks")
+	_ping_acc += delta
+	if _ping_acc >= 0.5 and multiplayer.has_multiplayer_peer() and is_online() and multiplayer.is_server():
+		_ping_acc = 0.0
+		var now := Time.get_ticks_usec()
+		for p in multiplayer.get_peers():
+			_rpc_ping.rpc_id(p, now)
+			_ping_sent[p] = int(_ping_sent.get(p, 0)) + 1
+			if int(_ping_sent[p]) >= 20:  # окно ~10 с
+				loss[p] = clampf(1.0 - float(_ping_got.get(p, 0)) / float(_ping_sent[p]), 0.0, 1.0)
+				_ping_sent[p] = 0
+				_ping_got[p] = 0
+		_rpc_rtt_table.rpc(rtt, loss, jitter)
+
+
+func is_online() -> bool:
+	var peer := multiplayer.multiplayer_peer
+	return peer != null and not (peer is OfflineMultiplayerPeer) \
+		and peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _rpc_ping(t: int) -> void:
+	_rpc_pong.rpc_id(1, t)
+
+
+@rpc("any_peer", "call_remote", "unreliable")
+func _rpc_pong(t: int) -> void:
+	var id := multiplayer.get_remote_sender_id()
+	var r := float(Time.get_ticks_usec() - t) / 1000000.0
+	if rtt.has(id):
+		jitter[id] = lerpf(float(jitter.get(id, 0.0)), absf(r - float(rtt[id])), 0.3)
+	rtt[id] = r if not rtt.has(id) else lerpf(float(rtt[id]), r, 0.3)
+	_ping_got[id] = int(_ping_got.get(id, 0)) + 1
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _rpc_rtt_table(table: Dictionary, ltable: Dictionary = {}, jtable: Dictionary = {}) -> void:
+	rtt = table
+	loss = ltable
+	jitter = jtable
+
+
+## Насколько устарело состояние, пришедшее от sender (через хост), в секундах.
+func latency_from(sender: int) -> float:
+	var me := multiplayer.get_unique_id()
+	var l := 0.0
+	if me != 1:
+		l += float(rtt.get(me, 0.0)) * 0.5
+	if sender != 1 and sender != me:
+		l += float(rtt.get(sender, 0.0)) * 0.5
+	return clampf(l, 0.0, 0.25)
+
+
+# ---------- ENet (по IP) ----------
+
+func host_enet() -> bool:
+	var peer := ENetMultiplayerPeer.new()
+	var err := peer.create_server(PORT, 3)
+	if err != OK:
+		status.emit("Не удалось открыть порт %d (ошибка %d)" % [PORT, err])
+		return false
+	multiplayer.multiplayer_peer = peer
+	mode = "enet"
+	status.emit("Сервер запущен на порту %d. Ждём игроков…" % PORT)
+	hosting_started.emit()
+	return true
+
+
+func join_enet(address: String) -> bool:
+	var peer := ENetMultiplayerPeer.new()
+	var port := PORT
+	if address.count(":") == 1:  # «адрес:порт»
+		port = int(address.get_slice(":", 1))
+		address = address.get_slice(":", 0)
+	var err := peer.create_client(address, port)
+	if err != OK:
+		status.emit("Не удалось подключиться (ошибка %d)" % err)
+		return false
+	multiplayer.multiplayer_peer = peer
+	mode = "enet"
+	status.emit("Подключаемся к %s…" % address)
+	return true
+
+
+# Быстрее замечать пропавшего игрока/хоста (по умолчанию ENet ждёт до 30 с).
+func tune_timeout(id: int) -> void:
+	var peer := multiplayer.multiplayer_peer
+	if peer is ENetMultiplayerPeer:
+		var pp: ENetPacketPeer = (peer as ENetMultiplayerPeer).get_peer(id)
+		if pp:
+			pp.set_timeout(0, 3000, 8000)
+
+
+# ---------- Steam ----------
+
+func steam_available() -> bool:
+	return steam_ok and ClassDB.class_exists("SteamMultiplayerPeer")
+
+
+func steam_problem() -> String:
+	if not Engine.has_singleton("Steam"):
+		return "Плагин GodotSteam не установлен (см. README)."
+	if not steam_ok:
+		return "Steam не запущен или не удалось инициализировать Steam API."
+	if not ClassDB.class_exists("SteamMultiplayerPeer"):
+		return "Нет SteamMultiplayerPeer: нужна сборка GodotSteam с MultiplayerPeer (см. README)."
+	return ""
+
+
+func _init_steam() -> void:
+	if not Engine.has_singleton("Steam"):
+		return
+	steam = Engine.get_singleton("Steam")
+	var res = steam.call("steamInitEx", STEAM_APP_ID, false)
+	if typeof(res) == TYPE_DICTIONARY and int(res.get("status", 1)) == 0:
+		steam_ok = true
+	elif bool(steam.call("isSteamRunning")):
+		steam_ok = true
+	if not steam_ok:
+		print("Steam недоступен: %s" % [res])
+		return
+	steam.connect("lobby_created", _on_lobby_created)
+	steam.connect("lobby_joined", _on_lobby_joined)
+	steam.connect("join_requested", _on_join_requested)
+	# запуск игры по приглашению: +connect_lobby <id>
+	var args := OS.get_cmdline_args()
+	for i in args.size():
+		if args[i] == "+connect_lobby" and i + 1 < args.size():
+			call_deferred("join_steam_lobby", int(args[i + 1]))
+
+
+func steam_name() -> String:
+	if steam_ok:
+		return str(steam.call("getPersonaName"))
+	return ""
+
+
+func host_steam() -> void:
+	if not steam_available():
+		status.emit(steam_problem())
+		return
+	status.emit("Создаём Steam-лобби…")
+	steam.call("createLobby", LOBBY_TYPE_FRIENDS_ONLY, 3)
+
+
+func invite_friend() -> void:
+	if steam_ok and lobby_id != 0:
+		steam.call("activateGameOverlayInviteDialog", lobby_id)
+
+
+func join_steam_lobby(id: int) -> void:
+	if not steam_available():
+		status.emit(steam_problem())
+		return
+	status.emit("Входим в лобби…")
+	steam.call("joinLobby", id)
+
+
+# Без server_relay хост не пересылает RPC между клиентами: при 3+ игроках
+# клиенты не видят друг друга (танк «стоит»). no_nagle — слать сразу, без буфера.
+func _make_steam_peer() -> MultiplayerPeer:
+	var peer: MultiplayerPeer = ClassDB.instantiate("SteamMultiplayerPeer")
+	peer.set("server_relay", true)
+	peer.set("no_nagle", true)
+	return peer
+
+
+func _on_lobby_created(result: int, id: int) -> void:
+	if result != 1:
+		status.emit("Не удалось создать лобби (код %d)" % result)
+		return
+	lobby_id = id
+	steam.call("setLobbyJoinable", id, true)
+	steam.call("setLobbyData", id, "game", "rcft")
+	var peer: MultiplayerPeer = _make_steam_peer()
+	var err = peer.call("create_host", 0)
+	if err != null and int(err) != OK:
+		status.emit("Ошибка SteamMultiplayerPeer.create_host: %s" % err)
+		return
+	multiplayer.multiplayer_peer = peer
+	mode = "steam"
+	status.emit("Лобби создано. Пригласите друга через Steam.\nЕсли оверлей не открылся — код лобби: %d (друг вводит его в поле IP)" % id)
+	hosting_started.emit()
+	lobby_ready.emit()
+
+
+func _on_lobby_joined(id: int, _perms: int, _locked: bool, response: int) -> void:
+	if response != ENTER_RESPONSE_SUCCESS:
+		status.emit("Не удалось войти в лобби (код %d)" % response)
+		return
+	lobby_id = id
+	var owner_id := int(steam.call("getLobbyOwner", id))
+	if owner_id == int(steam.call("getSteamID")):
+		return  # это наше же лобби
+	var peer: MultiplayerPeer = _make_steam_peer()
+	var err = peer.call("create_client", owner_id, 0)
+	if err != null and int(err) != OK:
+		status.emit("Ошибка SteamMultiplayerPeer.create_client: %s" % err)
+		return
+	multiplayer.multiplayer_peer = peer
+	mode = "steam"
+	status.emit("Подключаемся к хосту…")
+
+
+func _on_join_requested(id: int, _friend_id: int) -> void:
+	leave()
+	join_steam_lobby(id)
+
+
+# ---------- Общее ----------
+
+func leave() -> void:
+	if multiplayer.multiplayer_peer and not (multiplayer.multiplayer_peer is OfflineMultiplayerPeer):
+		multiplayer.multiplayer_peer.close()
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	if steam_ok and lobby_id != 0:
+		steam.call("leaveLobby", lobby_id)
+	lobby_id = 0
+	mode = "offline"
+	rtt.clear()
+	loss.clear()
+	jitter.clear()
+	_ping_sent.clear()
+	_ping_got.clear()

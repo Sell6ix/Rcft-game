@@ -1,0 +1,621 @@
+extends CharacterBody2D
+## Танк. Своим танком управляет его владелец и рассылает позицию остальным.
+## Танками ботов управляет хост.
+## В режиме «Арена» танк растёт с уровнем и тянет за собой вагоны-турели.
+
+const BASE_RADIUS := 18.0
+const WAGON_SPACING := 30.0
+const WAGON_COOLDOWN := 1.6
+const WAGON_RANGE := 420.0
+
+var game: Node
+var peer_id := 0
+var display_name := ""
+var skin := "plain"
+var color := Color.WHITE
+var st: Dictionary = {}
+var hp := 100.0
+var shield_left := 0
+var ammo := 3
+var reload_left := 0.0
+var cooldown_left := 0.0
+var turret_angle := 0.0
+var dead := false
+var use_ai := false
+var hit_flash := 0.0
+var boosting := false        # ускорение за счёт энергии (арена)
+var protect_left := 0.0      # защита после появления
+var overdrive_left := 0.0    # бонус из ящика
+var ability_cd := 0.0        # перезарядка активной способности
+var block_left := 0.0        # «Блок»: неуязвимость
+var slow_left := 0.0         # замедление (ледяные снаряды)
+var slow_amt := 0.0
+var burn_left := 0.0         # горит (для отрисовки; урон считает хост)
+var push := Vector2.ZERO     # отбрасывание
+var stamina := 2.0           # запас ускорения Призрака
+var is_leader := false
+var size_k := 1.0
+var radius := BASE_RADIUS
+var wagons := 0
+var wagons_lost := 0   # оборона: сбитые вагончики (возвращаются между волнами)
+var trail: Array = []             # история позиций (новые в начале)
+var wagon_positions: Array = []
+var _wagon_cd: Array = []
+
+var _target_pos := Vector2.ZERO
+var _target_rot := 0.0
+var _target_turret := 0.0
+var _target_vel := Vector2.ZERO
+var _since_sync := 0.0
+var _last_seq := -1
+var _last_sender := 0
+var _lat := 0.0
+var _shape: CircleShape2D
+var _last_track := Vector2.INF
+var _sync_flip := false
+
+# память бота
+var _ai_goal := Vector2.ZERO
+var _ai_goal_timer := 0.0
+var _ai_fire_delay := 0.0
+
+
+func setup(p_game: Node, p_id: int, p_color: Color, p_stats: Dictionary, pos: Vector2, rot: float, p_ai: bool) -> void:
+	game = p_game
+	peer_id = p_id
+	color = p_color
+	use_ai = p_ai
+	name = "Tank_%d" % p_id
+	reset_state(p_stats, pos, rot)
+
+
+func reset_state(p_stats: Dictionary, pos: Vector2, rot: float) -> void:
+	st = p_stats
+	position = pos
+	rotation = rot
+	turret_angle = rot
+	_target_pos = pos
+	_target_rot = rot
+	_target_turret = rot
+	_target_vel = Vector2.ZERO
+	_since_sync = 0.0
+	wagons_lost = 0
+	ability_cd = 0.0
+	block_left = 0.0
+	hp = st["max_hp"]
+	shield_left = int(st["shield"])
+	ammo = int(st["ammo"])
+	reload_left = 0.0
+	cooldown_left = 0.0
+	dead = false
+	boosting = false
+	overdrive_left = 0.0
+	slow_left = 0.0
+	burn_left = 0.0
+	push = Vector2.ZERO
+	protect_left = 2.5 if game.mode == "arena" else 0.0
+	_ai_goal = pos
+	trail = [pos]
+	set_growth(1.0, 0)
+
+
+func set_growth(k: float, p_wagons: int) -> void:
+	size_k = k
+	radius = BASE_RADIUS * k
+	if _shape:
+		_shape.radius = radius
+	wagons = p_wagons
+	while _wagon_cd.size() < wagons:
+		_wagon_cd.append(randf_range(0.3, WAGON_COOLDOWN))
+	_update_wagons()
+
+
+func _ready() -> void:
+	collision_layer = 2
+	collision_mask = 1 | 2 | game.enemy_wall_bits(peer_id)
+	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
+	var cs := CollisionShape2D.new()
+	_shape = CircleShape2D.new()
+	_shape.radius = radius
+	cs.shape = _shape
+	add_child(cs)
+
+
+func is_local() -> bool:
+	if game.ai_driven(peer_id):
+		return multiplayer.is_server()
+	return peer_id == multiplayer.get_unique_id()
+
+
+func _physics_process(delta: float) -> void:
+	hit_flash = maxf(0.0, hit_flash - delta)
+	protect_left = maxf(0.0, protect_left - delta)
+	overdrive_left = maxf(0.0, overdrive_left - delta)
+	ability_cd = maxf(0.0, ability_cd - delta)
+	block_left = maxf(0.0, block_left - delta)
+	slow_left = maxf(0.0, slow_left - delta)
+	burn_left = maxf(0.0, burn_left - delta)
+	if dead:
+		queue_redraw()
+		return
+	if is_local():
+		_local_control(delta)
+	_record_trail()
+	_record_tracks()
+	queue_redraw()
+
+
+# Чужие танки сглаживаются каждый кадр отрисовки (а не 60 раз в секунду)
+# и предсказываются по скорости между пакетами — меньше рывков и задержки.
+func _process(delta: float) -> void:
+	if game == null or dead or is_local():
+		return
+	_since_sync += delta
+	# состояние пришло с опозданием _lat: продлеваем движение на это время (не дальше 0,3 с)
+	var pred := _target_pos + _target_vel * minf(_since_sync + _lat, 0.3)
+	if position.distance_to(pred) > 250.0:
+		position = pred  # телепорт/респаун — без «пролёта» через карту
+	else:
+		position = position.lerp(pred, 1.0 - exp(-delta * 18.0))
+	var k := 1.0 - exp(-delta * 20.0)
+	rotation = lerp_angle(rotation, _target_rot, k)
+	turret_angle = lerp_angle(turret_angle, _target_turret, k)
+
+
+func _record_tracks() -> void:
+	if _last_track == Vector2.INF or position.distance_to(_last_track) > 60.0:
+		_last_track = position
+		return
+	if position.distance_to(_last_track) < 8.0:
+		return
+	var side := Vector2(0, 14.0 * size_k).rotated(rotation)
+	game.tracks.add(_last_track + side, position + side)
+	game.tracks.add(_last_track - side, position - side)
+	_last_track = position
+
+
+func _record_trail() -> void:
+	if trail.is_empty() or position.distance_to(trail[0]) >= 4.0:
+		trail.push_front(position)
+		var keep := int((wagons + 1) * WAGON_SPACING * size_k / 4.0) + 4
+		while trail.size() > keep:
+			trail.pop_back()
+	_update_wagons()
+
+
+func _update_wagons() -> void:
+	wagon_positions.clear()
+	var alive_w := maxi(0, wagons - wagons_lost)
+	if alive_w == 0 or trail.is_empty():
+		return
+	# идём по истории позиций и ставим вагоны через равные промежутки
+	var need := WAGON_SPACING * size_k
+	var acc := 0.0
+	var prev: Vector2 = position
+	var i := 0
+	for p in trail:
+		acc += prev.distance_to(p)
+		prev = p
+		while acc >= need * (wagon_positions.size() + 1) and wagon_positions.size() < alive_w:
+			wagon_positions.append(p)
+		i += 1
+		if wagon_positions.size() >= alive_w:
+			break
+	while wagon_positions.size() < alive_w:
+		wagon_positions.append(trail[trail.size() - 1])
+
+
+func _local_control(delta: float) -> void:
+	var fwd := 0.0
+	var turn := 0.0
+	var want_fire := false
+	var want_reload := false
+	var want_boost := false
+	var want_ability := false
+	if use_ai:
+		var r: Array = _ai_think(delta)
+		fwd = r[0]
+		turn = r[1]
+		want_fire = r[2]
+		want_boost = r[3]
+		want_ability = r[4]
+	elif game.pause_open:
+		fwd = 0.0
+		turn = 0.0
+		want_fire = false
+		want_boost = false
+	else:
+		fwd = Input.get_action_strength("move_fwd") - Input.get_action_strength("move_back")
+		turn = Input.get_action_strength("turn_right") - Input.get_action_strength("turn_left")
+		if fwd < 0.0:
+			turn = -turn  # задний ход как у машины
+		var pad: Vector2 = game.ControlsScript.pad_aim()
+		if pad != Vector2.ZERO:
+			turret_angle = pad.angle()
+			game.pad_aiming = true
+		elif not game.pad_aiming:
+			turret_angle = (get_global_mouse_position() - global_position).angle()
+		want_fire = Input.is_action_pressed("fire")
+		want_reload = Input.is_action_just_pressed("reload")
+		want_boost = Input.is_action_pressed("boost")
+		want_ability = Input.is_action_just_pressed("ability") and not game.card_screen_open()
+
+	if not game.can_act():
+		fwd = 0.0
+		turn = 0.0
+		want_fire = false
+		want_ability = false
+	if want_ability and ability_cd <= 0.0:
+		_use_ability()
+
+	var was_boost := boosting
+	if int(st.get("boost_cheap", 0)) > 0:
+		boosting = want_boost and fwd > 0.0 and game.mode == "arena" and stamina > 0.0 and (stamina > 0.6 or was_boost)
+		stamina = maxf(0.0, stamina - delta) if boosting else minf(2.0, stamina + delta * 0.4)
+	else:
+		boosting = want_boost and fwd > 0.0 and game.can_boost(peer_id)
+	if boosting and not was_boost and not use_ai:
+		Sfx.play("boost", position, -6.0)
+	var od := 0.5 if overdrive_left > 0.0 else 1.0
+	var spd_mult := (1.65 if boosting else 1.0) * (1.2 if overdrive_left > 0.0 else 1.0)
+	if slow_left > 0.0:
+		spd_mult *= 1.0 - slow_amt
+	rotation += turn * float(st["turn_speed"]) * delta * (1.0 - slow_amt * 0.5 if slow_left > 0.0 else 1.0)
+	velocity = Vector2.RIGHT.rotated(rotation) * fwd * float(st["speed"]) * spd_mult + push
+	push = push.move_toward(Vector2.ZERO, 1800.0 * delta)
+	move_and_slide()
+
+	cooldown_left = maxf(0.0, cooldown_left - delta)
+	if reload_left > 0.0:
+		reload_left -= delta
+		if reload_left <= 0.0:
+			ammo = int(st["ammo"])
+	elif want_reload and ammo < int(st["ammo"]):
+		reload_left = float(st["reload"]) * od
+	if want_fire and cooldown_left <= 0.0 and ammo > 0 and reload_left <= 0.0:
+		ammo -= 1
+		var rage_k := 1.0
+		if int(st.get("rage", 0)) > 0:
+			rage_k = 0.4 + 0.6 * clampf(hp / float(st["max_hp"]), 0.0, 1.0)
+		cooldown_left = float(st["cooldown"]) * od * rage_k
+		game.local_fire(self, -1, muzzle_position(), turret_angle)
+		if ammo <= 0:
+			reload_left = float(st["reload"]) * od
+
+	if game.can_act():
+		_wagons_fire(delta)
+
+	_sync_flip = not _sync_flip
+	if _sync_flip:
+		# номер = время процесса отправителя: растёт всегда, даже если танк пересоздан в новом раунде
+		game.rpc_tank_sync.rpc(peer_id, Time.get_ticks_usec(), position, rotation, turret_angle, boosting, get_real_velocity())  # 30 раз в секунду
+
+
+func _wagons_fire(delta: float) -> void:
+	var space := get_world_2d().direct_space_state
+	for i in wagon_positions.size():
+		_wagon_cd[i] -= delta
+		if _wagon_cd[i] > 0.0:
+			continue
+		var wp: Vector2 = wagon_positions[i]
+		var enemy: Node2D = game.get_enemy_tank(peer_id, wp)
+		if enemy == null or wp.distance_to(enemy.position) > WAGON_RANGE:
+			continue
+		var q := PhysicsRayQueryParameters2D.create(wp, enemy.position, 1)
+		if not space.intersect_ray(q).is_empty():
+			continue
+		_wagon_cd[i] = WAGON_COOLDOWN / float(st.get("wagon_rate", 1.0))
+		game.local_fire(self, i, wp, (enemy.position - wp).angle())
+
+
+# "unreliable" + номер пакета: в Steam "unreliable_ordered" превращается в надёжную доставку,
+# и одна потерянная посылка задерживает все следующие (рывки). Старые пакеты просто отбрасываем.
+func sync_state(seq: int, p: Vector2, r: float, ta: float, boost: bool, v: Vector2) -> void:
+	var expected := 1 if game.ai_driven(peer_id) else peer_id
+	var sender := multiplayer.get_remote_sender_id()
+	if sender != expected:
+		return
+	if sender != _last_sender:
+		_last_sender = sender  # управление перешло к хосту (игрок вышел) — нумерация с нуля
+		_last_seq = -1
+	if seq <= _last_seq:
+		return  # опоздавший пакет
+	_last_seq = seq
+	_lat = Net.latency_from(sender)
+	if game.diag:
+		game.diag.on_sync(peer_id, sender, position.distance_to(p + v * _lat))
+	_target_pos = p
+	_target_vel = v
+	_since_sync = 0.0
+	_target_rot = r
+	_target_turret = ta
+	boosting = boost
+
+
+func muzzle_position() -> Vector2:
+	return position + Vector2.RIGHT.rotated(turret_angle) * 12.0 * size_k
+
+
+# ---------- Бот ----------
+
+func _ai_think(delta: float) -> Array:
+	var enemy: Node2D = game.get_enemy_tank(peer_id, position)
+	var fire := false
+	var fire_range := float(st.get("bullet_speed", 560.0)) * minf(1.2, float(st.get("bullet_life", 6.0)) * 0.9) if float(st.get("bullet_life", 6.0)) < 2.0 else 700.0
+	var skill: int = clampi(game.bot_skill, 0, 2)
+	if enemy and position.distance_to(enemy.position) < fire_range:
+		var want := (enemy.position - position).angle()
+		turret_angle = rotate_toward(turret_angle, want, [2.0, 3.5, 5.5][skill] * delta)
+		var space := get_world_2d().direct_space_state
+		var q := PhysicsRayQueryParameters2D.create(position, enemy.position, 1)  # чужие стены «Штурма» не мешают целиться — бот их пробивает
+		var clear := space.intersect_ray(q).is_empty()
+		_ai_fire_delay -= delta
+		if clear and absf(wrapf(want - turret_angle, -PI, PI)) < [0.22, 0.12, 0.07][skill] and _ai_fire_delay <= 0.0:
+			fire = true
+			_ai_fire_delay = randf_range(0.15, 0.5) * [1.8, 1.0, 0.55][skill]
+		elif randf() < 0.006:
+			fire = true  # иногда стреляет «в стену» ради рикошета
+	elif game.mode == "arena" and game.arena.submode == "poly":
+		# «Полигон»: нет врага рядом — стреляем по фигурам ради опыта
+		var sh: Node2D = game.arena.poly.nearest_shape(position, 520.0)
+		if sh:
+			var want2 := (sh.position - position).angle()
+			turret_angle = rotate_toward(turret_angle, want2, [2.0, 3.5, 5.5][skill] * delta)
+			var q2 := PhysicsRayQueryParameters2D.create(position, sh.position, 1)
+			var hit2 := get_world_2d().direct_space_state.intersect_ray(q2)
+			_ai_fire_delay -= delta
+			if (hit2.is_empty() or hit2.get("collider") == sh) and absf(wrapf(want2 - turret_angle, -PI, PI)) < 0.2 and _ai_fire_delay <= 0.0:
+				fire = true
+				_ai_fire_delay = randf_range(0.1, 0.35) * [1.8, 1.0, 0.55][skill]
+	_ai_goal_timer -= delta
+	if _ai_goal_timer <= 0.0 or position.distance_to(_ai_goal) < 30.0:
+		var orb: Variant = game.ai_point_of_interest(position, peer_id)
+		if orb != null:
+			_ai_goal = orb
+		else:
+			var r: Rect2 = game.world_rect.grow(-80)
+			_ai_goal = Vector2(randf_range(r.position.x, r.end.x), randf_range(r.position.y, r.end.y))
+		_ai_goal_timer = randf_range(1.0, 2.5)
+	if st.get("class", "") in ["cls_ram", "cls_buckshot"] and enemy and position.distance_to(enemy.position) < 500.0:
+		_ai_goal = enemy.position  # таран идёт в лобовую
+	var diff := wrapf((_ai_goal - position).angle() - rotation, -PI, PI)
+	var turn := clampf(diff * 2.0, -1.0, 1.0)
+	var fwd := 1.0 if absf(diff) < 0.8 else 0.25
+	if get_real_velocity().length() < 10.0 and _ai_goal_timer < 1.0:
+		var r2: Rect2 = game.world_rect.grow(-80)
+		_ai_goal = Vector2(randf_range(r2.position.x, r2.end.x), randf_range(r2.position.y, r2.end.y))
+		_ai_goal_timer = 2.0
+	var boost := enemy != null and position.distance_to(enemy.position) < 250.0 and hp < float(st["max_hp"]) * 0.4
+	var ab := false
+	if ability_cd <= 0.0 and enemy != null and randf() < delta * 1.5:
+		var d := position.distance_to(enemy.position)
+		match str(st.get("ability", "block")):
+			"repair": ab = hp < float(st["max_hp"]) * 0.5
+			"pulse", "volley", "mine": ab = d < 230.0
+			"block": ab = d < 320.0 and hp < float(st["max_hp"]) * 0.7
+			_: ab = d < 450.0
+	return [fwd, turn, fire, boost, ab]
+
+
+## Активная способность. Движение (рывок) — сразу у себя, остальное через game.
+func _use_ability() -> void:
+	var kind := str(st.get("ability", "block"))
+	if not Cards.ABILITIES.has(kind):
+		return
+	ability_cd = float(Cards.ABILITIES[kind][1]) * float(st.get("ab_cd_mult", 1.0))
+	if kind == "dash":
+		push += Vector2.RIGHT.rotated(rotation) * 900.0
+	game.local_ability(self, kind)
+
+
+# ---------- Отрисовка ----------
+
+func _draw() -> void:
+	var body_col := color if hit_flash <= 0.0 else Color.WHITE
+	if dead:
+		body_col = color.darkened(0.7)
+	if Art.enabled():
+		_draw_sprites(body_col)
+	# вагоны рисуем в мировых координатах
+	elif not dead and wagon_positions.size() > 0:
+		draw_set_transform_matrix(get_global_transform().affine_inverse())
+		var prev: Vector2 = position
+		for wp in wagon_positions:
+			draw_line(prev, wp, body_col.darkened(0.5), 4.0 * size_k)
+			prev = wp
+		for wp in wagon_positions:
+			draw_circle(wp, 12.0 * size_k, body_col.darkened(0.25))
+			draw_circle(wp, 12.0 * size_k, body_col.darkened(0.5), false, 2.0)
+			draw_circle(wp, 5.0 * size_k, body_col.lightened(0.2))
+	if not Art.enabled():
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2(size_k, size_k))
+	else:
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2(size_k, size_k))
+	if boosting and not dead:
+		draw_circle(Vector2(-24, -14), 5.0 + randf() * 3.0, Color(1, 0.7, 0.2, 0.8))
+		draw_circle(Vector2(-24, 14), 5.0 + randf() * 3.0, Color(1, 0.7, 0.2, 0.8))
+	if not Art.enabled():
+		if int(st.get("emplacement", 0)) > 0:
+			_draw_emplacement(body_col)
+			draw_circle(Vector2.ZERO, 11, body_col.darkened(0.15))
+			draw_line(Vector2.ZERO, Vector2.RIGHT.rotated(turret_angle - rotation) * 30.0, body_col.darkened(0.45), 7.0)
+			draw_circle(Vector2.ZERO, 11, body_col.darkened(0.45), false, 2.0)
+		else:
+			draw_hull(self, body_col, skin, st.get("class", ""), turret_angle - rotation, float(st.get("bullet_size", 5.0)))
+	if dead:
+		return
+	# дальше рисуем без поворота корпуса
+	draw_set_transform(Vector2.ZERO, -rotation)
+	var top := -24.0 * size_k - 18.0
+	if protect_left > 0.0 and int(protect_left * 8.0) % 2 == 0:
+		draw_arc(Vector2.ZERO, 34.0 * size_k, 0, TAU, 32, Color(1, 1, 1, 0.7), 2.0)
+	if overdrive_left > 0.0:
+		draw_arc(Vector2.ZERO, 26.0 * size_k, 0, TAU, 32, Color(1, 0.6, 0.1, 0.8), 2.0)
+	if slow_left > 0.0:
+		draw_circle(Vector2.ZERO, 27.0 * size_k, Color(0.6, 0.9, 1.0, 0.22))
+		draw_arc(Vector2.ZERO, 27.0 * size_k, 0, TAU, 24, Color(0.75, 0.95, 1.0, 0.8), 2.0)
+	if burn_left > 0.0:
+		for i in 3:
+			var fp := Vector2(randf_range(-14, 14), randf_range(-14, 8)) * size_k
+			draw_circle(fp, 3.0 + randf() * 3.0, Color(1, 0.45 + randf() * 0.3, 0.1, 0.75))
+	if boosting and int(st.get("phase_boost", 0)) > 0:
+		draw_arc(Vector2.ZERO, 30.0 * size_k, 0, TAU, 24, Color(0.75, 0.65, 1.0, 0.6), 3.0)
+	if is_leader:
+		var c := Vector2(0, top - 26)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(-9, 6), c + Vector2(-9, -4), c + Vector2(-4, 1), c + Vector2(0, -7), c + Vector2(4, 1), c + Vector2(9, -4), c + Vector2(9, 6)]), Color("ffd84a"))
+	if shield_left > 0:
+		draw_arc(Vector2.ZERO, 30.0 * size_k, 0, TAU, 32, Color(0.4, 0.85, 1.0, 0.8), 3.0)
+	if block_left > 0.0:
+		draw_circle(Vector2.ZERO, 36.0 * size_k, Color(0.7, 0.95, 1.0, 0.25))
+		draw_arc(Vector2.ZERO, 36.0 * size_k, 0, TAU, 36, Color(0.85, 1.0, 1.0, 0.95), 4.0)
+	var maxhp := float(st["max_hp"])
+	var w := 46.0
+	draw_rect(Rect2(-w / 2, top, w, 6), Color(0, 0, 0, 0.6))
+	draw_rect(Rect2(-w / 2, top, w * clampf(hp / maxhp, 0, 1), 6), color.lightened(0.1))
+	if display_name != "":
+		draw_string(ThemeDB.fallback_font, Vector2(-80, top - 4), display_name, HORIZONTAL_ALIGNMENT_CENTER, 160, 13, Color(1, 1, 1, 0.85))
+	# магазин
+	var n := int(st["ammo"])
+	var bottom := 22.0 * size_k + 12.0
+	for i in n:
+		var x := -float(n - 1) * 4.0 + i * 8.0
+		var filled := i < ammo and reload_left <= 0.0
+		draw_circle(Vector2(x, bottom), 2.5, Color(1, 1, 1, 0.9) if filled else Color(1, 1, 1, 0.2))
+	# своя способность: название и перезарядка под танком
+	if game != null and not use_ai and peer_id == multiplayer.get_unique_id():
+		var ab := str(st.get("ability", "block"))
+		if Cards.ABILITIES.has(ab):
+			var ready := ability_cd <= 0.0
+			var txt: String = ("[ПКМ] %s" % Cards.ABILITIES[ab][0]) if ready else ("%s %.1f" % [Cards.ABILITIES[ab][0], ability_cd])
+			draw_string(ThemeDB.fallback_font, Vector2(-70, bottom + 16), txt, HORIZONTAL_ALIGNMENT_CENTER, 140, 12, Color(0.7, 1.0, 0.95, 0.95) if ready else Color(1, 1, 1, 0.45))
+	if reload_left > 0.0:
+		var k := 1.0 - reload_left / float(st["reload"])
+		draw_rect(Rect2(-w / 2, bottom + 6, w * k, 3), Color(1, 1, 1, 0.6))
+
+
+## «Штурм»: турель стоит на бетонной площадке вместо корпуса с гусеницами.
+func _draw_emplacement(paint: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in 8:
+		pts.append(Vector2.RIGHT.rotated(PI / 8.0 + i * TAU / 8.0) * 22.0)
+	draw_colored_polygon(pts, Color("5d626c"))
+	pts.append(pts[0])
+	draw_polyline(pts, Color("2e3138"), 2.0)
+	draw_arc(Vector2.ZERO, 16.0, 0, TAU, 24, paint, 3.0)
+
+
+## Спрайтовая отрисовка: вагоны, корпус, башня (стиль из Art).
+func _draw_sprites(body_col: Color) -> void:
+	var paint := color if hit_flash <= 0.0 else Color(1.6, 1.6, 1.6)
+	if skin == "gold":
+		paint = Color("e6b422")
+	var mod := Color(0.35, 0.35, 0.35) if dead else Color.WHITE
+	if not dead:
+		var prev: Vector2 = position
+		for wp in wagon_positions:
+			var lp := to_local(wp)
+			var dir_rot: float = (prev - wp).angle() - rotation
+			Art.draw_part(self, "wagon", lp, dir_rot, size_k, paint, rotation)
+			Art.draw_part(self, "wagon_gun", lp, turret_angle - rotation, size_k, paint, rotation)
+			prev = wp
+	var cls: String = st.get("class", "")
+	var boss_kind: String = str(game.arena.bosses.get(peer_id, "")) if game.mode == "arena" else ""
+	var hp_part := "hull"
+	if boss_kind != "":
+		hp_part = Art.part_or("hull_boss_" + boss_kind, "hull")
+	elif cls != "":
+		hp_part = Art.part_or("hull_" + cls.trim_prefix("cls_"), "hull")
+	if int(st.get("emplacement", 0)) > 0 and Art.has_part("hull_emplacement"):
+		Art.draw_part(self, "hull_emplacement", Vector2.ZERO, 0.0, size_k / 0.9, paint, rotation, true, mod)
+	elif int(st.get("mini", 0)) > 0 and Art.has_part("hull_mini"):
+		Art.draw_part(self, "hull_mini", Vector2.ZERO, 0.0, size_k / 0.7, paint, rotation, true, mod)
+	elif int(st.get("emplacement", 0)) > 0:
+		_draw_emplacement(paint)
+	else:
+		Art.draw_part(self, hp_part, Vector2.ZERO, 0.0, size_k, paint, rotation, true, mod)
+	if skin != "plain" and skin != "gold" and not dead:
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2(size_k, size_k))
+		var c := paint
+		c.a = 0.55
+		_draw_skin(self, c, skin)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var tp := "turret"
+	if boss_kind != "":
+		tp = Art.part_or("turret_boss_" + boss_kind, "turret")
+	elif cls != "":
+		tp = Art.part_or("turret_" + cls.trim_prefix("cls_"), "turret")
+	var tk := size_k
+	if int(st.get("emplacement", 0)) > 0 and Art.has_part("turret_emplacement"):
+		tp = "turret_emplacement"
+		tk = size_k / 0.9
+	elif int(st.get("mini", 0)) > 0 and Art.has_part("turret_mini"):
+		tp = "turret_mini"
+		tk = size_k / 0.7
+	Art.draw_part(self, tp, Vector2.ZERO, turret_angle - rotation, tk, paint, rotation, true, mod)
+
+
+## Единственное место, где рисуется корпус и башня танка (сюда же подключать спрайты).
+## ci — на чём рисовать, local_turret — угол башни относительно корпуса.
+static func draw_hull(ci: CanvasItem, body_col: Color, p_skin: String, cls: String, local_turret: float, bullet_size: float) -> void:
+	if p_skin == "gold":
+		body_col = Color("e6b422").lerp(body_col, 0.15)
+	var tread := body_col.darkened(0.5)
+	ci.draw_rect(Rect2(-20, -19, 40, 9), tread)
+	ci.draw_rect(Rect2(-20, 10, 40, 9), tread)
+	for i in 5:
+		ci.draw_line(Vector2(-18 + i * 9, -19), Vector2(-18 + i * 9, -10), tread.darkened(0.3), 1.5)
+		ci.draw_line(Vector2(-18 + i * 9, 10), Vector2(-18 + i * 9, 19), tread.darkened(0.3), 1.5)
+	ci.draw_rect(Rect2(-17, -12, 34, 24), body_col)
+	_draw_skin(ci, body_col, p_skin)
+	ci.draw_rect(Rect2(-17, -12, 34, 24), body_col.darkened(0.3), false, 2.0)
+	if cls == "cls_ram":
+		# клин-отвал спереди
+		ci.draw_colored_polygon(PackedVector2Array([Vector2(17, -19), Vector2(30, 0), Vector2(17, 19)]), body_col.darkened(0.35))
+		ci.draw_polyline(PackedVector2Array([Vector2(17, -19), Vector2(30, 0), Vector2(17, 19)]), body_col.lightened(0.3), 2.0)
+	var barrel_w := clampf(bullet_size * 1.4, 5.0, 16.0)
+	var barrel_len := 30.0
+	if cls == "cls_sniper":
+		barrel_len = 44.0
+		barrel_w = 5.0
+	elif cls == "cls_mortar":
+		barrel_len = 22.0
+		barrel_w = 16.0
+	var dirv := Vector2.RIGHT.rotated(local_turret)
+	ci.draw_line(Vector2.ZERO, dirv * barrel_len, body_col.darkened(0.45), barrel_w + 2.0)
+	ci.draw_line(Vector2.ZERO, dirv * (barrel_len - 1.0), body_col.lightened(0.15), barrel_w)
+	if cls == "cls_sniper":
+		ci.draw_circle(dirv * barrel_len, 3.5, body_col.darkened(0.45))
+	if cls == "cls_hive":
+		var hexp := PackedVector2Array()
+		for i in 6:
+			hexp.append(Vector2.RIGHT.rotated(local_turret + i * TAU / 6.0) * 12.0)
+		ci.draw_colored_polygon(hexp, body_col.lightened(0.2))
+		hexp.append(hexp[0])
+		ci.draw_polyline(hexp, body_col.darkened(0.3), 2.0)
+	else:
+		ci.draw_circle(Vector2.ZERO, 10.0, body_col.lightened(0.2))
+		ci.draw_circle(Vector2.ZERO, 10.0, body_col.darkened(0.3), false, 2.0)
+	if p_skin == "gold":
+		ci.draw_line(Vector2(-12, -8), Vector2(-4, -8), Color(1, 1, 1, 0.6), 2.0)
+
+
+static func _draw_skin(ci: CanvasItem, c: Color, p_skin: String) -> void:
+	match p_skin:
+		"stripes":
+			for x in [-10, 0, 10]:
+				ci.draw_rect(Rect2(x - 2, -12, 4, 24), c.darkened(0.25))
+		"camo":
+			for b in [[-10, -6, 6], [3, 5, 5], [9, -6, 4], [-4, 6, 4], [-13, 4, 3]]:
+				ci.draw_circle(Vector2(b[0], b[1]), b[2], c.darkened(0.3))
+			ci.draw_circle(Vector2(4, -4), 3, c.lightened(0.25))
+		"digital":
+			for i in 12:
+				var x := -17 + (i * 7) % 34
+				var y := -12 + (i * 11) % 24
+				ci.draw_rect(Rect2(x, y, 5, 5), c.darkened(0.3) if i % 2 == 0 else c.lightened(0.2))
+		"flame":
+			for i in 3:
+				var y := -8 + i * 8
+				ci.draw_colored_polygon(PackedVector2Array([Vector2(-17, y - 3), Vector2(2, y), Vector2(-17, y + 3)]), Color("ff7a2a") if i != 1 else Color("ffd84a"))
+		"gold":
+			ci.draw_rect(Rect2(-17, -2, 34, 4), c.lightened(0.35))

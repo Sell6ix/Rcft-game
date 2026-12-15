@@ -1,0 +1,91 @@
+extends Button
+## Большая карточка выбора (дуэль/раунды): рамка + окно с иконкой + название + описание.
+## В стиле «classic» — обычная кнопка с текстом.
+
+var card_id := ""
+var _hover := false
+var selected := false
+
+
+const K := 1.3   # масштаб карточки на экране выбора
+var key_hint := ""
+
+
+func setup(id: String, hint: String = "") -> void:
+	card_id = id
+	key_hint = hint
+	var card: Dictionary = Cards.get_card(id)
+	custom_minimum_size = Vector2(220, 300) * K
+	pivot_offset = custom_minimum_size / 2.0
+	focus_mode = Control.FOCUS_NONE
+	if not Art.enabled():
+		text = "%s%s%s\n\n%s" % [("[%s] " % hint) if hint != "" else "", card["name"], "\nредкая синергия" if id.begins_with("syn_") else "", card["desc"]]
+		autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		add_theme_font_size_override("font_size", 22)
+		add_theme_color_override("font_color", card["color"])
+		add_theme_color_override("font_hover_color", Color.WHITE)
+		return
+	text = ""
+	flat = true
+	var empty := StyleBoxEmpty.new()
+	for s in ["normal", "hover", "pressed", "disabled", "focus"]:
+		add_theme_stylebox_override(s, empty)
+	mouse_entered.connect(func() -> void:
+		_hover = true
+		Sfx.play("ui_hover", null, -14.0)
+		create_tween().tween_property(self, "scale", Vector2(1.07, 1.07), 0.08)
+		queue_redraw())
+	mouse_exited.connect(func() -> void:
+		_hover = false
+		create_tween().tween_property(self, "scale", Vector2.ONE, 0.08)
+		queue_redraw())
+
+
+## Цвет строки описания: «+» — плюс (зелёный), «−» — минус (красный).
+static func line_color(line: String) -> Color:
+	var l := line.strip_edges()
+	if l.begins_with("+"):
+		return Color(0.08, 0.45, 0.12)
+	if l.begins_with("−") or l.begins_with("-"):
+		return Color(0.7, 0.12, 0.1)
+	return Color(0.15, 0.13, 0.12)
+
+
+func _draw() -> void:
+	if not Art.enabled() or card_id == "":
+		return
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(K, K))
+	var card: Dictionary = Cards.get_card(card_id)
+	var frame := Art.tex("card_frame")
+	var paint := Art.tex("card_frame", "paint")
+	var rect := Rect2(Vector2.ZERO, Vector2(220, 300))
+	var mod := Color(0.55, 0.55, 0.55) if disabled else Color.WHITE
+	if selected:
+		draw_rect(rect.grow(7), Color(0.35, 1.0, 0.4), false, 7.0)
+	elif _hover and not disabled:
+		draw_rect(rect.grow(4), Color(1, 0.9, 0.4, 0.9), false, 4.0)
+	if frame:
+		draw_texture_rect(frame, rect, false, mod)
+	if paint:
+		draw_texture_rect(paint, rect, false, Color(card["color"]) * mod)
+	var ic := Art.icon(card_id)
+	if ic:
+		var isz := Vector2(96, 96)
+		draw_texture_rect(ic, Rect2(Vector2(107, 70) - isz / 2, isz), false, mod)
+	else:
+		var cc := Vector2(110, 70)
+		draw_circle(cc, 38.0, Color(card["color"]).darkened(0.35) * mod)
+		draw_circle(cc, 38.0, Color(0.1, 0.09, 0.08) * mod, false, 3.0)
+		draw_string(ThemeDB.fallback_font, cc + Vector2(-38, 15), str(card["name"]).trim_prefix("★ ").substr(0, 1), HORIZONTAL_ALIGNMENT_CENTER, 76, 44, Color.WHITE * mod)
+	var font := ThemeDB.fallback_font
+	var title: String = card["name"]
+	var tsize := 19 if title.length() <= 18 else 16
+	draw_string(font, Vector2(10, 157), title, HORIZONTAL_ALIGNMENT_CENTER, 200, tsize, (Color("a8740a") if card_id.begins_with("syn_") else Color(0.1, 0.09, 0.08)) * mod)
+	var lines: PackedStringArray = str(card["desc"]).split("\n")
+	var y := 192.0
+	var step := 19.0 if lines.size() <= 4 else 16.0
+	for line in lines:
+		draw_string(font, Vector2(12, y), line, HORIZONTAL_ALIGNMENT_CENTER, 196, 14, line_color(line) * mod)
+		y += step
+	if key_hint != "":
+		draw_string(font, Vector2(10, 280), "клавиша %s" % key_hint, HORIZONTAL_ALIGNMENT_CENTER, 200, 12, Color(0.4, 0.37, 0.33) * mod)

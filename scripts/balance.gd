@@ -1,0 +1,92 @@
+extends Node
+## Балансный стенд (только для разработки): `-- --balance[=N]`.
+## Два бота дерутся раундами; у A — проверяемая карточка, у B — нет. Печатает % побед A.
+
+var game: Node
+var configs: Array = []      # [имя, карточки A, карточки B]
+var idx := 0
+var rounds_per := 40
+var a_wins := 0
+var b_wins := 0
+var draws := 0
+var played := 0
+var round_time := 0.0
+var results: Array = []
+
+
+func start(n: int, only: Array = []) -> void:
+	rounds_per = n
+	configs.append(["(база)", [], []])
+	for c in Cards.CARDS:
+		configs.append([c["id"], [c["id"]], []])
+	for s in Cards.SYNERGIES:
+		configs.append([s["id"], s["needs"] + [s["id"]], s["needs"]])
+	for c in Cards.CLASSES:
+		configs.append([c["id"], [c["id"]], []])
+	for c in Cards.CARDS.size() if false else []:
+		pass
+	if not only.is_empty():
+		configs = configs.filter(func(c): return only.has(c[0]) or c[0] == "(база)")
+	idx = 0
+	_begin_config()
+
+
+func _begin_config() -> void:
+	a_wins = 0
+	b_wins = 0
+	draws = 0
+	played = 0
+	_next_round()
+
+
+func _next_round() -> void:
+	var cfg: Array = configs[idx]
+	var sa := Cards.base_stats()
+	var sb := Cards.base_stats()
+	for c in cfg[1]:
+		Cards.apply(sa, c)
+	for c in cfg[2]:
+		Cards.apply(sb, c)
+	game.stats = {1: sa, game.BOT_ID: sb}
+	game.wins = {0: 0, 1: 0}
+	round_time = 0.0
+	game._host_next_round()
+	# вагоны классов (Улей) в дуэли
+	await get_tree().process_frame
+	for id in game.tanks:
+		var extra := int(game.stats[id].get("wagon_extra", 0))
+		if extra > 0:
+			game.tanks[id].set_growth(1.0, extra)
+
+
+func _physics_process(delta: float) -> void:
+	if configs.is_empty() or game.phase != game.Phase.FIGHT:
+		return
+	round_time += delta
+	if round_time > 45.0:
+		round_time = -999.0
+		on_round(-1)
+
+
+func on_round(winner_team: int) -> void:
+	played += 1
+	if winner_team == 0:
+		a_wins += 1
+	elif winner_team == 1:
+		b_wins += 1
+	else:
+		draws += 1
+	if played < rounds_per:
+		_next_round()
+		return
+	var cfg: Array = configs[idx]
+	var dec := maxi(1, a_wins + b_wins)
+	var pct := 100.0 * a_wins / dec
+	results.append([cfg[0], pct])
+	print("[balance] %-16s A %2d : %2d B  ничьих %2d  → %3d%%" % [cfg[0], a_wins, b_wins, draws, int(pct)])
+	idx += 1
+	if idx >= configs.size():
+		print("[balance] DONE")
+		get_tree().quit()
+		return
+	_begin_config()

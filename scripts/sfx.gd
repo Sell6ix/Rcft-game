@@ -1,0 +1,143 @@
+extends Node
+## Звуки: файлы из art/audio/sfx (если есть), иначе синтез в коде. Плюс фоновая музыка.
+## Sfx.play("shot", world_pos) — громкость падает с расстоянием до камеры.
+
+const RATE := 22050
+const VOICES := 16
+const SFX_DIR := "res://art/audio/sfx/"
+const MUSIC_DIR := "res://art/audio/music/"
+const FILE_SOUNDS := ["boom", "boost", "bounce", "card_pick", "crate", "death", "defeat", "engine_loop", "hit", "level",
+	"pickup", "ram", "round_start", "shot", "shot_hive", "shot_mortar", "shot_sniper", "ui_click", "ui_hover", "victory", "wagon"]
+
+var music: AudioStreamPlayer
+var _music_name := ""
+
+var sounds: Dictionary = {}
+var players: Array = []
+var listener_pos := Vector2.ZERO
+var enabled := true
+var _next := 0
+
+
+func _ready() -> void:
+	if DisplayServer.get_name() == "headless":
+		enabled = false
+		return
+	var r := RandomNumberGenerator.new()
+	r.seed = 7
+	sounds["shot"] = _make(0.14, func(t: float, k: float) -> float:
+		return (r.randf_range(-1, 1) * 0.6 + sin(t * TAU * lerpf(420.0, 90.0, k)) * 0.5) * pow(1.0 - k, 2.0))
+	sounds["wagon"] = _make(0.08, func(t: float, k: float) -> float:
+		return sin(t * TAU * lerpf(900.0, 300.0, k)) * 0.5 * (1.0 - k))
+	sounds["bounce"] = _make(0.05, func(t: float, k: float) -> float:
+		return sin(t * TAU * 1400.0) * 0.35 * (1.0 - k))
+	sounds["hit"] = _make(0.12, func(t: float, k: float) -> float:
+		return (r.randf_range(-1, 1) * 0.7 + sin(t * TAU * 180.0) * 0.5) * (1.0 - k))
+	var lp := [0.0]
+	sounds["boom"] = _make(0.7, func(t: float, k: float) -> float:
+		lp[0] = lerpf(lp[0], r.randf_range(-1, 1), 0.08)
+		return (lp[0] * 2.5 + sin(t * TAU * lerpf(70.0, 30.0, k)) * 0.6) * pow(1.0 - k, 1.6))
+	sounds["pickup"] = _make(0.07, func(t: float, k: float) -> float:
+		return sin(t * TAU * lerpf(700.0, 1300.0, k)) * 0.25 * (1.0 - k))
+	sounds["level"] = _make(0.45, func(t: float, k: float) -> float:
+		var notes := [523.0, 659.0, 784.0, 1046.0]
+		var f: float = notes[mini(int(k * 4.0), 3)]
+		return sin(t * TAU * f) * 0.35 * (1.0 - k * 0.6))
+	sounds["crate"] = _make(0.3, func(t: float, k: float) -> float:
+		return sin(t * TAU * lerpf(300.0, 900.0, k)) * 0.35 * (1.0 - k))
+	sounds["death"] = _make(1.0, func(t: float, k: float) -> float:
+		lp[0] = lerpf(lp[0], r.randf_range(-1, 1), 0.05)
+		return (lp[0] * 3.0 + sin(t * TAU * lerpf(90.0, 25.0, k))) * 0.6 * pow(1.0 - k, 1.3))
+	# шины громкости: Master / Music / SFX (настраиваются в «Настройках»)
+	for bn in ["Music", "SFX"]:
+		if AudioServer.get_bus_index(bn) == -1:
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(AudioServer.bus_count - 1, bn)
+			AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
+	for i in VOICES:
+		var p := AudioStreamPlayer.new()
+		p.bus = "SFX"
+		add_child(p)
+		players.append(p)
+	# готовые звуки из Blender-набора заменяют синтезированные
+	for n in FILE_SOUNDS:
+		var path: String = SFX_DIR + n + ".wav"
+		if ResourceLoader.exists(path):
+			sounds[n] = load(path)
+	music = AudioStreamPlayer.new()
+	music.bus = "Music"
+	music.volume_db = -14.0
+	add_child(music)
+	# звук клика для всех кнопок
+	get_tree().node_added.connect(func(n: Node) -> void:
+		if n is BaseButton:
+			n.pressed.connect(func() -> void: play("ui_click", null, -10.0)))
+
+
+func apply_volumes() -> void:
+	var vals := {"Master": Profile.vol_master, "Music": Profile.vol_music, "SFX": Profile.vol_sfx}
+	for bn in vals:
+		var idx := AudioServer.get_bus_index(bn)
+		if idx >= 0:
+			var v: float = clampf(float(vals[bn]), 0.0, 1.0)
+			AudioServer.set_bus_volume_db(idx, linear_to_db(maxf(v, 0.0001)))
+			AudioServer.set_bus_mute(idx, v <= 0.001)
+
+
+## Фоновая музыка: menu | battle | arena; "" — тишина.
+var wanted_music := ""
+
+
+func play_music(name: String) -> void:
+	wanted_music = name
+	if not enabled:
+		return
+	if not Profile.music_on:
+		name = ""
+	if name == _music_name and (name == "" or music.playing):
+		return
+	_music_name = name
+	music.stop()
+	if name == "":
+		return
+	var path := MUSIC_DIR + name + "_loop.ogg"
+	if not ResourceLoader.exists(path):
+		return
+	var st: AudioStream = load(path)
+	if st is AudioStreamOggVorbis:
+		st.loop = true
+	music.stream = st
+	music.play()
+
+
+func _make(dur: float, fn: Callable) -> AudioStreamWAV:
+	var n := int(dur * RATE)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	for i in n:
+		var t := float(i) / RATE
+		var v := clampf(fn.call(t, float(i) / n), -1.0, 1.0)
+		data.encode_s16(i * 2, int(v * 32000.0))
+	var s := AudioStreamWAV.new()
+	s.format = AudioStreamWAV.FORMAT_16_BITS
+	s.mix_rate = RATE
+	s.stereo = false
+	s.data = data
+	return s
+
+
+func play(sound: String, pos: Variant = null, volume_db: float = 0.0) -> void:
+	if not enabled or not sounds.has(sound):
+		return
+	var vol := volume_db
+	if pos != null:
+		var d: float = listener_pos.distance_to(pos)
+		if d > 1400.0:
+			return
+		vol += -d / 70.0
+	var p: AudioStreamPlayer = players[_next]
+	_next = (_next + 1) % VOICES
+	p.stream = sounds[sound]
+	p.volume_db = vol - 6.0
+	p.pitch_scale = randf_range(0.92, 1.08)
+	p.play()

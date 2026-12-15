@@ -1,0 +1,519 @@
+extends Node
+## Карточки улучшений и базовые характеристики танка.
+
+const BASE_STATS := {
+	"max_hp": 100.0,
+	"speed": 170.0,        # пикс/с
+	"turn_speed": 3.0,     # рад/с
+	"damage": 34.0,
+	"bullet_speed": 560.0,
+	"bounces": 2,
+	"cooldown": 0.3,       # между выстрелами
+	"ammo": 3,
+	"reload": 1.4,
+	"shots": 1,
+	"spread": 0.12,        # рад между снарядами
+	"bullet_size": 5.0,
+	"lifesteal": 0.0,
+	"explode": 0.0,        # радиус взрыва
+	"shield": 0,
+	"bounce_dmg": 0.0,     # +доля урона за каждый рикошет
+	"homing": 0.0,         # рад/с доворота
+	# классы арены
+	"class": "",
+	"wagon_rate": 1.0,     # множитель частоты стрельбы вагонов
+	"wagon_cap": 0,        # доп. лимит вагонов
+	"wagon_extra": 0,      # вагоны сверх числа карточек
+	"ram_dmg": 0.0,        # урон тараном
+	"zoom": 1.0,           # дальность обзора
+	# синергии
+	"no_self": 0,          # свои снаряды не ранят
+	"split": 0,            # снаряд делится при первом рикошете
+	"pierce": 0,           # снаряд пробивает танки насквозь
+	"shield_regen": 0.0,   # щит восстанавливается раз в N секунд
+	"spikes": 0,           # ответный залп при попадании
+	# эффекты попадания и прочее
+	"slow": 0.0,           # замедление цели (доля) на 1.5 с
+	"burn": 0.0,           # поджог: урон в секунду, 3 с
+	"knock": 0.0,          # отбрасывание цели (пикс)
+	"regen": 0.0,          # лечение в секунду, если 3 с без урона
+	"back_shots": 0,       # снаряды назад
+	"bullet_life": 6.0,    # сколько живёт снаряд (дальность)
+	"aoe_status": 0,       # взрывы тоже накладывают эффекты
+	"boost_cheap": 0,      # своё ускорение без энергии (запас 2 с)
+	"ability": "block",    # активная способность (ПКМ / E)
+	"ab_cd_mult": 1.0,     # множитель перезарядки способности
+	"phase_boost": 0,      # во время ускорения снаряды проходят сквозь
+	"bounce_speed": 0.0,   # +доля скорости снаряда за рикошет
+	"crit": 0.0,           # шанс двойного урона
+	"crit_mult": 2.0,
+	"execute": 0.0,        # +доля урона по целям ниже 35% здоровья
+	"kill_heal": 0.0,      # лечение за уничтожение
+	"rage": 0,             # чем меньше здоровья, тем быстрее стрельба
+	"death_blast": 0.0,    # радиус взрыва при гибели
+	"death_dmg": 0.0,
+}
+
+## Редкие карточки-синергии: появляются, только если у игрока уже есть обе нужные карточки.
+const SYNERGIES := [
+	{"id": "syn_boomerang", "needs": ["rubber", "homing"], "name": "★ Бумеранг", "desc": "+1 рикошет, сильнее\nсамонаведение, свои снаряды\nвас больше не ранят", "color": Color("ffd84a")},
+	{"id": "syn_cluster", "needs": ["twin", "boom"], "name": "★ Кассета", "desc": "при первом рикошете\nснаряд делится на три", "color": Color("ffd84a")},
+	{"id": "syn_rail", "needs": ["rail", "heavy"], "name": "★ Рельсотрон", "desc": "снаряды пробивают\nтанки насквозь\n+25% урона", "color": Color("ffd84a")},
+	{"id": "syn_bloodshield", "needs": ["vampire", "shield"], "name": "★ Кровавый щит", "desc": "+1 щит, щит сам\nвосстанавливается\nкаждые 22 сек", "color": Color("ffd84a")},
+	{"id": "syn_squall", "needs": ["rapid", "mag"], "name": "★ Шквал", "desc": "+4 снаряда в магазине\nперезарядка ×0.4", "color": Color("ffd84a")},
+	{"id": "syn_blizzard", "needs": ["frost", "boom"], "name": "★ Вьюга", "desc": "взрывы замораживают\nвсех вокруг\nзамедление сильнее\nвзрыв больше\n+15% урона", "color": Color("ffd84a")},
+	{"id": "syn_inferno", "needs": ["fire", "rapid"], "name": "★ Пекло", "desc": "поджог ×2\nвзрывы и осколки\nтоже поджигают", "color": Color("ffd84a")},
+	{"id": "syn_executioner", "needs": ["lucky", "execute"], "name": "★ Палач", "desc": "шанс крита 30%\nкрит ×2.5", "color": Color("ffd84a")},
+	{"id": "syn_bastion", "needs": ["barrier", "armor"], "name": "★ Бастион", "desc": "+20 здоровья\nщиты восстанавливаются\nкаждые 20 сек", "color": Color("ffd84a")},
+	{"id": "syn_pinball", "needs": ["bouncer", "spring"], "name": "★ Пинбол", "desc": "+1 рикошет, +25% урона\nза каждый отскок\nсвои снаряды не ранят", "color": Color("ffd84a")},
+	{"id": "syn_supernova", "needs": ["nova", "boom"], "name": "★ Сверхновая", "desc": "взрыв при гибели\nвдвое больше и сильнее", "color": Color("ffd84a")},
+	{"id": "syn_hedgehog", "needs": ["armor", "angry"], "name": "★ Ёж", "desc": "+30 здоровья; при попадании\nпо вам — 8 снарядов\nво все стороны", "color": Color("ffd84a")},
+]
+
+## Классы выбираются один раз на арене при достижении CLASS_LEVEL.
+const CLASS_LEVEL := 5
+const CLASSES := [
+	{"id": "cls_ram", "name": "Таран", "desc": "+45 здоровья, +25% скорости\nудар корпусом — 30 урона\nчужие хвосты не ранят", "color": Color("ff6b3d")},
+	{"id": "cls_sniper", "name": "Дальнобой", "desc": "урон ×2, снаряд ×1.7\nпробивает одну цель\nстреляет реже\nвидит дальше", "color": Color("d0f4ff")},
+	{"id": "cls_mortar", "name": "Мортира", "desc": "снаряды взрываются\n(большой радиус)\nмедленные, без рикошетов", "color": Color("ffb347")},
+	{"id": "cls_buckshot", "name": "Картечь", "desc": "залп из 5 снарядов\nбьёт вблизи, отбрасывает\nперезарядка быстрее", "color": Color("ffcf6b")},
+	{"id": "cls_phantom", "name": "Призрак", "desc": "+15% скорости\nускорение без энергии\n(2 с, копится заново)\nв ускорении неуязвим", "color": Color("b9a6ff")},
+	{"id": "cls_hive", "name": "Улей", "desc": "+2 вагона сразу, лимит +4\nвагоны стреляют ×2 чаще\n−20% урона пушки", "color": Color("a3ff6b")},
+]
+
+const CARDS := [
+	{"id": "twin", "name": "Сдвоенный ствол", "desc": "+1 снаряд за выстрел\n−25% урона", "color": Color("ffb347")},
+	{"id": "rubber", "name": "Резиновые снаряды", "desc": "+2 рикошета", "color": Color("7ee081")},
+	{"id": "turbo", "name": "Турбонаддув", "desc": "+30% скорости\n+20% поворота", "color": Color("6ec6ff")},
+	{"id": "armor", "name": "Толстая броня", "desc": "+40 здоровья\n−12% скорости", "color": Color("b0b0b0")},
+	{"id": "rapid", "name": "Скорострельность", "desc": "−40% задержки выстрела\n+1 снаряд в магазине\n−10% урона", "color": Color("ffe066")},
+	{"id": "heavy", "name": "Тяжёлый калибр", "desc": "+60% урона, крупные снаряды\n−20% скорости снаряда", "color": Color("ff6b6b")},
+	{"id": "mag", "name": "Большой магазин", "desc": "+3 снаряда в магазине", "color": Color("c9a0ff")},
+	{"id": "loader", "name": "Автомат заряжания", "desc": "−45% времени перезарядки", "color": Color("9ad0c2")},
+	{"id": "vampire", "name": "Вампир", "desc": "Лечит 40% нанесённого урона\n+10 здоровья", "color": Color("e05a8a")},
+	{"id": "boom", "name": "Фугас", "desc": "Снаряды взрываются\nурон по площади\n(свой взрыв не ранит)", "color": Color("ff8c42")},
+	{"id": "shield", "name": "Энергощит", "desc": "Блокирует первое\nпопадание; щит\nвосстанавливается\nкаждый раунд/волну", "color": Color("5ad1ff")},
+	{"id": "angry", "name": "Злой рикошет", "desc": "+1 рикошет\n+30% урона за каждый отскок", "color": Color("ff4d6d")},
+	{"id": "rail", "name": "Рельса", "desc": "+60% скорости снаряда\nточнее разброс", "color": Color("d0f4ff")},
+	{"id": "frost", "name": "Ледяные снаряды", "desc": "попадание замедляет\nцель на 40% (1.5 с)\n+5% урона", "color": Color("9be7ff")},
+	{"id": "fire", "name": "Зажигалка", "desc": "попадание поджигает:\n9 урона в секунду, 3 с", "color": Color("ff7a2a")},
+	{"id": "knock", "name": "Ударный снаряд", "desc": "попадание отбрасывает цель\n+10% урона", "color": Color("e8c07a")},
+	{"id": "stern", "name": "Кормовое орудие", "desc": "+1 снаряд назад\nпри каждом выстреле\n+1 рикошет", "color": Color("8fb3ff")},
+	{"id": "drone", "name": "Ремдрон", "desc": "лечит 6 здоровья в секунду,\nесли 3 с не получали урон", "color": Color("7ee0b0")},
+	{"id": "glass", "name": "Стеклянная пушка", "desc": "+55% урона\n−25 здоровья", "color": Color("e0f0ff")},
+	{"id": "optics", "name": "Оптика", "desc": "+35% скорости снаряда\n+20% урона\n−1 снаряд в магазине", "color": Color("c0e8ff")},
+	{"id": "tracks", "name": "Спортивные гусеницы", "desc": "+50% поворота\n+12% скорости", "color": Color("ffd27a")},
+	{"id": "spring", "name": "Пружина", "desc": "каждый рикошет\nразгоняет снаряд на 30%\n+1 рикошет", "color": Color("b6ff7a")},
+	{"id": "cannonball", "name": "Ядро", "desc": "снаряды вдвое крупнее\n+25% урона\n−20% скорости снаряда", "color": Color("8a8a9a")},
+	{"id": "overclock", "name": "Разгон", "desc": "−30% задержки выстрела\n+30% времени перезарядки", "color": Color("ff9a3d")},
+	{"id": "medkit", "name": "Аптечка", "desc": "+15 здоровья\nуничтожение врага\nлечит 45 здоровья", "color": Color("ff8a8a")},
+	{"id": "lucky", "name": "Счастливый снаряд", "desc": "15% шанс\nнанести двойной урон", "color": Color("ffe38a")},
+	{"id": "execute", "name": "Добивание", "desc": "+80% урона по целям\nс здоровьем ниже 35%", "color": Color("c0392b")},
+	{"id": "barrier", "name": "Двойной щит", "desc": "+1 щит на раунд\n−12% скорости", "color": Color("7ad7ff")},
+	{"id": "quickload", "name": "Быстрая обойма", "desc": "−30% перезарядки\n+1 снаряд в магазине", "color": Color("a0e0c0")},
+	{"id": "longbarrel", "name": "Длинный ствол", "desc": "+25% скорости снаряда\n+12% урона\nразброс вдвое меньше", "color": Color("d8d0ff")},
+	{"id": "rage", "name": "Ярость", "desc": "чем меньше здоровья,\nтем быстрее стрельба\n(до ×2.5), +10 здоровья", "color": Color("ff3b3b")},
+	{"id": "bouncer", "name": "Попрыгунчик", "desc": "+3 рикошета\n−5% урона", "color": Color("7affc4")},
+	{"id": "nova", "name": "Последний довод", "desc": "при гибели танк\nвзрывается:\n45 урона вокруг", "color": Color("ffb000")},
+	{"id": "ab_dash", "name": "Рывок", "desc": "СПОСОБНОСТЬ (ПКМ / E)\nрезкий бросок вперёд\nперезарядка 4 с", "color": Color("6effe0")},
+	{"id": "ab_mine", "name": "Мина", "desc": "СПОСОБНОСТЬ (ПКМ / E)\nставит мину позади:\n55 урона по площади\nперезарядка 5 с", "color": Color("ff9f5a")},
+	{"id": "ab_repair", "name": "Ремкомплект", "desc": "СПОСОБНОСТЬ (ПКМ / E)\n+40 здоровья сразу\nперезарядка 14 с", "color": Color("8aff8a")},
+	{"id": "ab_pulse", "name": "Импульс", "desc": "СПОСОБНОСТЬ (ПКМ / E)\nотталкивает и замедляет\nврагов рядом на 2 с\nперезарядка 10 с", "color": Color("b48aff")},
+	{"id": "ab_volley", "name": "Круговой залп", "desc": "СПОСОБНОСТЬ (ПКМ / E)\n12 снарядов во все\nстороны, перезарядка 8 с", "color": Color("ffd36b")},
+	{"id": "ab_overdrive", "name": "Форсаж", "desc": "СПОСОБНОСТЬ (ПКМ / E)\n4 с: стрельба ×2,\nскорость +20%\nперезарядка 15 с", "color": Color("ff7040")},
+	{"id": "ab_shield", "name": "Силовой щит", "desc": "СПОСОБНОСТЬ (ПКМ / E)\n2.5 с полной\nнеуязвимости\nперезарядка 8 с", "color": Color("4ad6ff")},
+	{"id": "ab_rocket", "name": "Ракета", "desc": "СПОСОБНОСТЬ (ПКМ / E)\nсамонаводящаяся ракета:\n×2 урона и взрыв\nперезарядка 7 с", "color": Color("ff5a5a")},
+	{"id": "ab_aura", "name": "Полевой ремонт", "desc": "СПОСОБНОСТЬ (ПКМ / E)\nлечит себя и союзников\nрядом на 30\nперезарядка 12 с", "color": Color("9dff9d")},
+	{"id": "plate", "name": "Броневая плита", "desc": "+55 здоровья\n−20% скорости\n−10% поворота", "color": Color("8c8c8c")},
+	{"id": "scatter", "name": "Дробовик", "desc": "+2 снаряда, шире разброс\n−28% урона\nближняя дальность", "color": Color("ffb870")},
+	{"id": "magnum", "name": "Магнум", "desc": "+100% урона\n−2 снаряда в магазине\n+40% задержки выстрела", "color": Color("d94f4f")},
+	{"id": "minigun", "name": "Пулемёт", "desc": "−55% задержки выстрела\n+4 снаряда в магазине\n−34% урона", "color": Color("ffe48a")},
+	{"id": "light", "name": "Облегчённый корпус", "desc": "+25% скорости\n+15% поворота\n−20 здоровья", "color": Color("a8f0ff")},
+	{"id": "nano", "name": "Нанобронь", "desc": "+10 здоровья\nлечит 4 в секунду,\nесли 3 с без урона", "color": Color("6fe8a8")},
+	{"id": "deadeye", "name": "Меткость", "desc": "разброс втрое меньше\n+15% урона\n+15% скорости снаряда", "color": Color("f0f0ff")},
+	{"id": "frag", "name": "Осколочные", "desc": "снаряд делится\nпри рикошете\n−20% урона", "color": Color("ffa94d")},
+	{"id": "tactician", "name": "Тактик", "desc": "способность (ПКМ)\nперезаряжается\nна 40% быстрее", "color": Color("b0c4ff")},
+	{"id": "homing", "name": "Самонаведение", "desc": "Снаряды доворачивают\nк противнику\n−15% урона", "color": Color("a3ff6b")},
+]
+
+
+func base_stats() -> Dictionary:
+	return BASE_STATS.duplicate()
+
+
+## Режим «Полигон»: своя ветка классов (15 → 30 → 45 уровень).
+const POLY_CLASSES := [
+	{"id": "pc_twin", "name": "Спарка", "desc": "КЛАСС, ур. 15\n2 ствола рядом\n−20% урона", "color": Color("ffb347")},
+	{"id": "pc_long", "name": "Дальнобой", "desc": "КЛАСС, ур. 15\nурон ×1.6, снаряд быстрее\nстреляет реже\nвидит дальше", "color": Color("d0f4ff")},
+	{"id": "pc_gatling", "name": "Шквал", "desc": "КЛАСС, ур. 15\nстрельба ×2 чаще\n+4 в магазине\n−35% урона", "color": Color("ffe066")},
+	{"id": "pc_ram", "name": "Бронелоб", "desc": "КЛАСС, ур. 15\n+60 здоровья, +15% хода\nудар корпусом +40\n−30% урона пушки", "color": Color("ff6b3d")},
+	{"id": "pc_hive", "name": "Улей", "desc": "КЛАСС, ур. 15\n3 вагона-турели\nстреляют сами", "color": Color("a3ff6b")},
+	{"id": "pc_triple", "name": "Трезубец", "desc": "КЛАСС, ур. 30\n+1 ствол веером", "color": Color("ffc870")},
+	{"id": "pc_flank", "name": "Кормач", "desc": "КЛАСС, ур. 30\n+2 ствола назад", "color": Color("8fb3ff")},
+	{"id": "pc_hunter", "name": "Охотник", "desc": "КЛАСС, ур. 30\nснаряд пробивает цели\n+20% урона", "color": Color("e8f8ff")},
+	{"id": "pc_howitzer", "name": "Гаубица", "desc": "КЛАСС, ур. 30\nснаряды взрываются\n(радиус 60)", "color": Color("ffb347")},
+	{"id": "pc_storm", "name": "Ураган", "desc": "КЛАСС, ур. 30\nещё −40% задержки\n+6 в магазине", "color": Color("fff08a")},
+	{"id": "pc_buck", "name": "Дробь", "desc": "КЛАСС, ур. 30\n+4 снаряда веером\nближняя дальность", "color": Color("ffcf6b")},
+	{"id": "pc_dozer", "name": "Бульдозер", "desc": "КЛАСС, ур. 30\n+80 здоровья\nудар корпусом +50", "color": Color("ff8a5a")},
+	{"id": "pc_mirage", "name": "Мираж", "desc": "КЛАСС, ур. 30\nShift — рывок без энергии,\nв рывке неуязвим", "color": Color("b9a6ff")},
+	{"id": "pc_queen", "name": "Матка", "desc": "КЛАСС, ур. 30\n+3 вагона,\nвагоны стреляют ×1.5", "color": Color("c8ff8a")},
+	{"id": "pc_miner", "name": "Минёр", "desc": "КЛАСС, ур. 30\nспособность — Мина,\nперезарядка вдвое быстрее", "color": Color("ff9f5a")},
+	{"id": "pc_star", "name": "Звезда", "desc": "КЛАСС, ур. 45\n+2 ствола вперёд\n+3 назад", "color": Color("ffe38a")},
+	{"id": "pc_titan", "name": "Титан", "desc": "КЛАСС, ур. 45\n+120 здоровья, +25% урона\nкрупнее, −15% хода", "color": Color("c0c0c0")},
+]
+const POLY_TREE := {
+	"": ["pc_twin", "pc_long", "pc_gatling", "pc_ram", "pc_hive"],
+	"pc_twin": ["pc_triple", "pc_flank"],
+	"pc_long": ["pc_hunter", "pc_howitzer"],
+	"pc_gatling": ["pc_storm", "pc_buck"],
+	"pc_ram": ["pc_dozer", "pc_mirage"],
+	"pc_hive": ["pc_queen", "pc_miner"],
+}
+const POLY_FINAL := ["pc_star", "pc_titan"]
+
+
+func get_card(card_id: String) -> Dictionary:
+	for c in CARDS + CLASSES + SYNERGIES + POLY_CLASSES:
+		if c["id"] == card_id:
+			return c
+	return {}
+
+
+func available_synergies(owned: Array) -> Array:
+	var out: Array = []
+	for s in SYNERGIES:
+		if owned.has(s["id"]):
+			continue
+		if owned.has(s["needs"][0]) and owned.has(s["needs"][1]):
+			out.append(s["id"])
+	return out
+
+
+## owned — карточки игрока: если собрана пара, с шансом 70% одна из опций станет синергией.
+func random_options(count: int, rng: RandomNumberGenerator, owned: Array = [], pool: Array = []) -> Array:
+	var ids: Array = pool.duplicate()
+	if ids.is_empty():
+		for c in CARDS:
+			ids.append(c["id"])
+	# меньше повторов: уже взятые карточки не предлагаем, пока есть из чего выбирать
+	var fresh: Array = ids.filter(func(x): return not owned.has(x))
+	if fresh.size() >= count + 2:
+		ids = fresh
+	var out: Array = []
+	var syn := available_synergies(owned)
+	if syn.size() > 0 and rng.randf() < 0.7:
+		out.append(syn[rng.randi_range(0, syn.size() - 1)])
+	while out.size() < count and ids.size() > 0:
+		var i := rng.randi_range(0, ids.size() - 1)
+		out.append(ids[i])
+		ids.remove_at(i)
+	return out
+
+
+func class_ids() -> Array:
+	var out: Array = []
+	for c in CLASSES:
+		out.append(c["id"])
+	return out
+
+
+## Активные способности: id → [название, перезарядка, с].
+const ABILITIES := {
+	"block": ["Щит", 4.0],
+	"dash": ["Рывок", 4.0],
+	"mine": ["Мина", 5.0],
+	"repair": ["Ремкомплект", 14.0],
+	"pulse": ["Импульс", 10.0],
+	"volley": ["Круговой залп", 8.0],
+	"overdrive": ["Форсаж", 15.0],
+	"shield": ["Силовой щит", 8.0],
+	"rocket": ["Ракета", 7.0],
+	"aura": ["Полевой ремонт", 12.0],
+}
+
+
+func apply(s: Dictionary, card_id: String) -> void:
+	if card_id.begins_with("ab_"):
+		s["ability"] = card_id.substr(3)  # способность одна: новая заменяет старую
+		return
+	if card_id.begins_with("pc_"):
+		s["class"] = card_id
+		_apply_poly_class(s, card_id)
+		return
+	match card_id:
+		"syn_boomerang":
+			s["bounces"] += 1
+			s["homing"] += 0.6
+			s["no_self"] = 1
+		"syn_cluster":
+			s["split"] = 1
+		"syn_rail":
+			s["pierce"] = 1
+			s["damage"] *= 1.25
+		"syn_bloodshield":
+			s["shield"] += 1
+			s["shield_regen"] = 22.0
+		"syn_squall":
+			s["ammo"] += 4
+			s["reload"] *= 0.4
+		"syn_blizzard":
+			s["aoe_status"] = 1
+			s["slow"] = minf(0.6, s["slow"] + 0.15)
+			s["explode"] += 25.0
+			s["damage"] *= 1.15
+		"syn_inferno":
+			s["burn"] *= 2.0
+			s["aoe_status"] = 1
+		"cls_buckshot":
+			s["class"] = card_id
+			s["shots"] += 4
+			s["spread"] = maxf(s["spread"], 0.15)
+			s["damage"] *= 0.5
+			s["bullet_life"] = 0.75
+			s["bounces"] = mini(s["bounces"], 1)
+			s["reload"] *= 0.8
+			s["knock"] += 25.0
+		"cls_phantom":
+			s["class"] = card_id
+			s["speed"] *= 1.15
+			s["boost_cheap"] = 1
+			s["phase_boost"] = 1
+		"frost":
+			s["slow"] = minf(0.6, s["slow"] + 0.4)
+			s["damage"] *= 1.05
+		"fire":
+			s["burn"] += 9.0
+		"knock":
+			s["knock"] += 120.0
+			s["damage"] *= 1.1
+		"stern":
+			s["back_shots"] += 1
+			s["bounces"] += 1
+		"drone":
+			s["regen"] += 6.0
+		"glass":
+			s["damage"] *= 1.55
+			s["max_hp"] = maxf(40.0, s["max_hp"] - 25.0)
+		"optics":
+			s["bullet_speed"] *= 1.35
+			s["damage"] *= 1.2
+			s["ammo"] = maxi(1, s["ammo"] - 1)
+		"tracks":
+			s["turn_speed"] *= 1.5
+			s["speed"] *= 1.12
+		"syn_executioner":
+			s["crit"] += 0.15
+			s["crit_mult"] = 2.5
+		"syn_bastion":
+			s["max_hp"] += 20.0
+			s["shield_regen"] = 20.0 if s["shield_regen"] <= 0.0 else minf(s["shield_regen"], 20.0)
+		"syn_pinball":
+			s["bounces"] += 1
+			s["bounce_dmg"] += 0.25
+			s["no_self"] = 1
+		"syn_supernova":
+			s["death_blast"] *= 2.0
+			s["death_dmg"] *= 2.0
+		"spring":
+			s["bounce_speed"] += 0.3
+			s["bounces"] += 1
+		"cannonball":
+			s["bullet_size"] *= 2.0
+			s["damage"] *= 1.25
+			s["bullet_speed"] *= 0.8
+		"overclock":
+			s["cooldown"] *= 0.7
+			s["reload"] *= 1.3
+		"medkit":
+			s["kill_heal"] += 45.0
+			s["max_hp"] += 15.0
+		"lucky":
+			s["crit"] += 0.15
+		"execute":
+			s["execute"] += 0.8
+		"barrier":
+			s["shield"] += 1
+			s["speed"] *= 0.88
+		"plate":
+			s["max_hp"] += 55.0
+			s["speed"] *= 0.8
+			s["turn_speed"] *= 0.9
+		"scatter":
+			s["shots"] += 2
+			s["spread"] *= 2.0
+			s["damage"] *= 0.72
+			s["bullet_life"] = minf(float(s["bullet_life"]), 0.9)
+		"magnum":
+			s["damage"] *= 2.0
+			s["ammo"] = maxi(1, int(s["ammo"]) - 2)
+			s["cooldown"] *= 1.4
+		"minigun":
+			s["cooldown"] *= 0.45
+			s["ammo"] += 4
+			s["damage"] *= 0.66
+		"light":
+			s["speed"] *= 1.25
+			s["turn_speed"] *= 1.15
+			s["max_hp"] = maxf(30.0, float(s["max_hp"]) - 20.0)
+		"nano":
+			s["max_hp"] += 10.0
+			s["regen"] += 4.0
+		"deadeye":
+			s["spread"] *= 0.33
+			s["damage"] *= 1.15
+			s["bullet_speed"] *= 1.15
+		"frag":
+			s["split"] = 1
+			s["damage"] *= 0.8
+		"tactician":
+			s["ab_cd_mult"] *= 0.6
+		"quickload":
+			s["reload"] *= 0.7
+			s["ammo"] += 1
+		"longbarrel":
+			s["bullet_speed"] *= 1.25
+			s["damage"] *= 1.12
+			s["spread"] *= 0.5
+		"rage":
+			s["rage"] = 1
+			s["max_hp"] += 10.0
+		"bouncer":
+			s["bounces"] += 3
+			s["damage"] *= 0.95
+		"nova":
+			s["death_blast"] = maxf(s["death_blast"], 90.0)
+			s["death_dmg"] = maxf(s["death_dmg"], 45.0)
+		"syn_hedgehog":
+			s["spikes"] = 8
+			s["max_hp"] += 30.0
+		"cls_ram":
+			s["class"] = card_id
+			s["max_hp"] += 45.0
+			s["speed"] *= 1.25
+			s["turn_speed"] *= 1.3
+			s["ram_dmg"] += 30.0
+		"cls_sniper":
+			s["class"] = card_id
+			s["damage"] *= 2.0
+			s["bullet_speed"] *= 1.7
+			s["cooldown"] *= 1.5
+			s["pierce"] += 1
+			s["zoom"] = 1.35
+		"cls_mortar":
+			s["class"] = card_id
+			s["explode"] += 80.0
+			s["damage"] *= 1.2
+			s["bullet_size"] *= 1.5
+			s["bullet_speed"] *= 0.7
+			s["bounces"] = 0
+		"cls_hive":
+			s["class"] = card_id
+			s["wagon_extra"] += 2
+			s["wagon_cap"] += 4
+			s["wagon_rate"] *= 2.0
+			s["damage"] *= 0.8
+		"twin":
+			s["shots"] += 1
+			s["damage"] *= 0.75
+		"rubber":
+			s["bounces"] += 2
+		"turbo":
+			s["speed"] *= 1.3
+			s["turn_speed"] *= 1.2
+		"armor":
+			s["max_hp"] += 40.0
+			s["speed"] *= 0.88
+		"rapid":
+			s["cooldown"] *= 0.6
+			s["ammo"] += 1
+			s["damage"] *= 0.9
+		"heavy":
+			s["damage"] *= 1.6
+			s["bullet_size"] *= 1.6
+			s["bullet_speed"] *= 0.8
+		"mag":
+			s["ammo"] += 3
+		"loader":
+			s["reload"] *= 0.55
+		"vampire":
+			s["lifesteal"] += 0.4
+			s["max_hp"] += 10.0
+		"boom":
+			s["explode"] += 70.0
+		"shield":
+			s["shield"] += 1
+		"angry":
+			s["bounces"] += 1
+			s["bounce_dmg"] += 0.3
+		"rail":
+			s["bullet_speed"] *= 1.6
+			s["spread"] *= 0.5
+		"homing":
+			s["homing"] += 0.8
+			s["damage"] *= 0.85
+
+
+func _apply_poly_class(s: Dictionary, c: String) -> void:
+	match c:
+		"pc_twin":
+			s["shots"] += 1
+			s["spread"] = 0.09
+			s["damage"] *= 0.8
+		"pc_long":
+			s["damage"] *= 1.6
+			s["bullet_speed"] *= 1.5
+			s["cooldown"] *= 1.6
+			s["zoom"] = 1.3
+		"pc_gatling":
+			s["cooldown"] *= 0.5
+			s["ammo"] += 4
+			s["damage"] *= 0.65
+			s["spread"] *= 1.5
+		"pc_ram":
+			s["max_hp"] += 60.0
+			s["speed"] *= 1.15
+			s["ram_dmg"] += 40.0
+			s["damage"] *= 0.7
+		"pc_hive":
+			s["wagon_extra"] += 3
+		"pc_triple":
+			s["shots"] += 1
+			s["spread"] *= 1.3
+		"pc_flank":
+			s["back_shots"] += 2
+		"pc_hunter":
+			s["pierce"] = 1
+			s["damage"] *= 1.2
+		"pc_howitzer":
+			s["explode"] = maxf(float(s["explode"]), 60.0)
+			s["bullet_speed"] *= 0.8
+			s["no_self"] = 1
+		"pc_storm":
+			s["cooldown"] *= 0.6
+			s["ammo"] += 6
+		"pc_buck":
+			s["shots"] += 4
+			s["spread"] = 0.3
+			s["bullet_life"] = minf(float(s["bullet_life"]), 0.85)
+			s["damage"] *= 0.85
+		"pc_dozer":
+			s["max_hp"] += 80.0
+			s["ram_dmg"] += 50.0
+		"pc_mirage":
+			s["boost_cheap"] = 1
+			s["phase_boost"] = 1
+			s["speed"] *= 1.1
+		"pc_queen":
+			s["wagon_extra"] += 3
+			s["wagon_rate"] *= 1.5
+		"pc_miner":
+			s["ability"] = "mine"
+			s["ab_cd_mult"] *= 0.5
+		"pc_star":
+			s["shots"] += 2
+			s["back_shots"] += 3
+			s["spread"] *= 1.4
+		"pc_titan":
+			s["max_hp"] += 120.0
+			s["damage"] *= 1.25
+			s["speed"] *= 0.85

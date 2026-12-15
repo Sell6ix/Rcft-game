@@ -1,0 +1,3424 @@
+extends Node2D
+## Главная сцена: меню, лобби, арена, раунды дуэли, выбор карточек.
+## Хост (peer 1) — источник истины: начинает раунды, считает урон и победы.
+## Режимы: «Дуэль» (раунды 1 на 1) и «Арена» (scripts/arena.gd).
+
+const BOT_ID := -1000  # боты имеют отрицательные id, у игроков id всегда положительные
+const WINS_TO_WIN := 5
+const MAX_PLAYERS := 3
+const TankScript := preload("res://scripts/tank.gd")
+const BulletScript := preload("res://scripts/bullet.gd")
+const FxScript := preload("res://scripts/fx.gd")
+const MineScript := preload("res://scripts/mine.gd")
+const MINE_RADIUS := 75.0
+const MINE_DAMAGE := 55.0
+var debug_god := false
+const FxTextScript := preload("res://scripts/fx_text.gd")
+const TracksScript := preload("res://scripts/tracks.gd")
+const PropScript := preload("res://scripts/prop.gd")
+const BARREL_DMG := 45.0
+const BARREL_RADIUS := 95.0
+const ArenaScript := preload("res://scripts/arena.gd")
+const MinimapScript := preload("res://scripts/minimap.gd")
+const PreviewScript := preload("res://scripts/garage_preview.gd")
+const ModeCardScript := preload("res://scripts/mode_card.gd")
+## Режимы для карточек меню: название, описание, иконка, цвет, запуск с ботами, запуск в лобби.
+const MENU_MODES := [
+	["Раунды", "каждый сам за себя,\nкарточки после\nкаждого раунда", "cls_sniper", Color("ff8a3d"), "_start_bot_ffa", "_lobby_start_ffa"],
+	["Арена", "растите, собирайте\nвагоны и уровни,\nсобытия и босс", "cls_hive", Color("a3ff6b"), "_start_bot_arena", "_lobby_start_arena"],
+	["Оборона", "вместе против волн\nврагов и боссов", "barrier", Color("5ad1ff"), "_start_bot_coop", "_lobby_start_coop"],
+	["Дуэль", "1 на 1\nдо 5 побед", "twin", Color("ff6b6b"), "_start_bot_match", "_lobby_start_duel"],
+	["2 на 2", "командные раунды,\nботы добирают\nсостав", "armor", Color("c9a0ff"), "_start_bot_teams", "_lobby_start_teams"],
+	["Полигон", "стреляйте по фигурам,\nкачайте танк\nи классы до 45 ур.", "cls_buckshot", Color("ffd84a"), "_start_bot_poly", "_lobby_start_poly"],
+	["Штурм", "стройте базу,\nукрадите флаг врага,\nкачайте танк", "cls_mortar", Color("7ee081"), "_start_bot_siege", "_lobby_start_siege"],
+]
+const MapEditorScript := preload("res://scripts/editor.gd")
+const ControlsScript := preload("res://scripts/controls.gd")
+const SettingsScript := preload("res://scripts/settings.gd")
+const ProgressScript := preload("res://scripts/progress.gd")
+const NetDiagScript := preload("res://scripts/net_diag.gd")
+var diag: Node
+const CardButtonScript := preload("res://scripts/card_button.gd")
+const PLAYER_COLORS := [Color("ff8a3d"), Color("3dd6ff"), Color("a3ff6b"), Color("ff5ad1"),
+	Color("ffe066"), Color("c9a0ff"), Color("ff6b6b"), Color("9ad0c2")]
+const DUEL_RECT := Rect2(0, 0, 1280, 720)
+const WALL := 20.0
+const WALL_COLOR := Color("2b3240")
+
+## Карты дуэли: стены внутри арены + точки появления двух игроков.
+const LAYOUTS := [
+	{"walls": [Rect2(600, 260, 80, 200), Rect2(300, 140, 40, 180), Rect2(940, 400, 40, 180)],
+	 "spawns": [Vector2(110, 360), Vector2(1170, 360)]},
+	{"walls": [Rect2(620, 120, 40, 480), Rect2(420, 340, 440, 40), Rect2(200, 200, 120, 30), Rect2(960, 490, 120, 30)],
+	 "spawns": [Vector2(110, 600), Vector2(1170, 120)]},
+	{"walls": [Rect2(320, 20, 40, 300), Rect2(920, 400, 40, 300), Rect2(560, 300, 160, 120)],
+	 "spawns": [Vector2(110, 110), Vector2(1170, 610)]},
+	{"walls": [Rect2(340, 170, 90, 90), Rect2(850, 170, 90, 90), Rect2(340, 460, 90, 90), Rect2(850, 460, 90, 90), Rect2(610, 330, 60, 60)],
+	 "spawns": [Vector2(110, 360), Vector2(1170, 360)]},
+	{"walls": [Rect2(200, 120, 880, 30), Rect2(200, 570, 880, 30), Rect2(625, 240, 30, 240)],
+	 "spawns": [Vector2(110, 360), Vector2(1170, 360)]},
+]
+
+enum Phase { MENU, WAITING, COUNTDOWN, FIGHT, ROUND_END, PICK, MATCH_OVER }
+
+var phase: int = Phase.MENU
+var mode := "duel"
+var players: Array = []
+var names: Dictionary = {}     # id -> имя (для лобби и подписей)
+var profiles: Dictionary = {}  # id -> {name, color, skin, cards, classes} — профили людей
+var wins: Dictionary = {}
+var stats: Dictionary = {}
+var cards_taken: Dictionary = {}
+var tanks: Dictionary = {}
+var round_num := 0
+var countdown := 0.0
+var shot_counter := 0
+var round_over_sent := false
+var pending_picks: Dictionary = {}   # дуэль: id -> варианты карточек
+var teams: Dictionary = {}           # id -> номер команды (0/1); нет записи — каждый сам за себя
+var autopilot := false
+var autotest := false
+var autostart_mode := ""
+var balance: Node = null
+var takeover: Dictionary = {}   # id вышедших игроков, их танки ведёт бот хоста
+var _kick_reason := ""
+var autostart_players := 0
+var world_rect := DUEL_RECT
+var rng := RandomNumberGenerator.new()
+
+var arena: Node
+var progress: Node
+var progress_btn: Button
+var camera: Camera2D
+var world: Node2D
+var wall_layer: Node2D
+var tank_layer: Node2D
+var bullet_layer: Node2D
+var fx_layer: Node2D
+var tracks: Node2D
+var prop_layer: Node2D
+var props: Dictionary = {}
+var shake_amount := 0.0
+var hurt_overlay: ColorRect
+
+# интерфейс
+var ui: CanvasLayer
+var menu_panel: Control
+var status_label: Label
+var ip_edit: LineEdit
+var steam_host_btn: Button
+var ip_panel: ColorRect
+var lobby_panel: Control
+var lobby_label: Label
+var lobby_status: Label
+var duel_btn: Button
+var ffa_btn: Button
+var arena_btn: Button
+var teams_btn: Button
+var coop_btn: Button
+var poly_btn: Button
+var poly_teams_btn: Button
+var poly_panel: VBoxContainer
+var siege_panel: Control
+var siege_btns: Dictionary = {}
+var siege_hint: Label
+var poly_rows: Array = []
+var lobby_wait_label: Label
+var invite_btn: Button
+var hud: Control
+var score_label: Label
+var center_label: Label
+var cards_left: Label
+var cards_right: Label
+var board_label: Label
+var minimap: Control
+var level_label: Label
+var offer_row: HBoxContainer
+var pick_panel: Control
+var pick_title: Label
+var pick_hint: Label
+var pick_owned: Label
+var pick_confirm: Button
+var _cs_sel := -1
+var _cs_gen := 0
+var _cs_ready := false
+var pick_row: HBoxContainer
+var over_panel: Control
+var pause_panel: Control
+var settings_panel: Control
+var pad_aiming := false   # прицел правым стиком; движение мыши возвращает прицел мышью
+var hint_panel: Control
+var round_panel: Control
+var round_title: Label
+var round_label: Label
+var round_cards: HBoxContainer
+var round_status: Label
+var round_next_btn: Button
+var round_finish_btn: Button
+var round_waiting: Array = []
+var pause_open := false
+var pause_music_btn: Button
+var death_label: Label
+var offer_hint: Label
+var garage_panel: Control
+var editor: Control
+var custom_map: Dictionary = {}   # своя карта для раундов (пусто — случайные)
+var map_btns: Array = []
+# настройки лобби (решает хост)
+var bot_setting := -1            # -1 — авто (добить до полного состава), иначе ровно столько ботов
+var bot_skill := 1               # 0 лёгкие, 1 обычные, 2 сложные (ИИ считается у хоста)
+var arena_format := 3            # 0 один матч, 1 раунды на время, 2/3/4 раунды на 1/3/5 жизней
+const ARENA_LIVES := [0, 0, 1, 3, 5]
+var settings_row: HBoxContainer
+var bots_btn: Button
+var skill_btn: Button
+var format_btn: Button
+const SKILL_NAMES := ["лёгкие", "обычные", "сложные"]
+var garage_info: Label
+var garage_skins: HBoxContainer
+var garage_colors: HBoxContainer
+var garage_settings: HBoxContainer
+var profile_label: Label
+var over_label: Label
+var rematch_btn: Button
+var lobby_back_btn: Button
+var round_lobby_btn: Button
+var pause_lobby_btn: Button
+var relobby_mode := ""   # отладка: после матча вернуться в лобби и запустить этот режим
+var _flash_id := 0
+
+
+func _ready() -> void:
+	rng.randomize()
+	_setup_input()
+	Sfx.apply_volumes()
+	progress = ProgressScript.new()
+	progress.name = "Progress"
+	progress.game = self
+	add_child(progress)
+	diag = NetDiagScript.new()
+	diag.name = "NetDiag"
+	diag.game = self
+	add_child(diag)
+	arena = ArenaScript.new()
+	arena.name = "ArenaMode"
+	arena.game = self
+	add_child(arena)
+	camera = Camera2D.new()
+	add_child(camera)
+	camera.make_current()
+	_build_world()
+	_build_ui()
+	multiplayer.peer_connected.connect(_on_peer_connected)
+	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
+	multiplayer.connected_to_server.connect(_on_connected_to_server)
+	multiplayer.connection_failed.connect(_on_connection_failed)
+	multiplayer.server_disconnected.connect(_on_server_disconnected)
+	Net.status.connect(func(t: String) -> void:
+		status_label.text = t
+		lobby_status.text = t)
+	Net.hosting_started.connect(_on_hosting_started)
+	_handle_cmdline()
+	_show_menu("")
+
+
+func _handle_cmdline() -> void:
+	# Автотесты: --autotest (дуэль с ботом), --autotest-arena (арена с ботами),
+	# --test-host=duel|arena:N (ждёт N игроков), --test-join=IP, --shot=путь.png:сек
+	for a in OS.get_cmdline_user_args():
+		if a in ["--autotest", "--autotest-arena", "--autotest-coop", "--autotest-teams", "--autotest-rounds", "--autotest-ffa", "--autotest-poly", "--autotest-siege"]:
+			autotest = true
+			autopilot = true
+			Profile.persist = false
+			Engine.time_scale = 4.0
+			match a:
+				"--autotest-arena":
+					arena.match_time = 60.0
+					call_deferred("_start_bot_arena")
+				"--autotest-rounds":
+					arena.round_time = 30.0
+					arena.rounds_mode = true
+					for la in OS.get_cmdline_user_args():
+						if la.begins_with("--lives="):
+							arena.lives_per_round = int(la.substr(8))
+					call_deferred("_start_bot_arena")
+				"--autotest-coop": call_deferred("_start_bot_coop")
+				"--autotest-siege":
+					arena.match_time = 60.0
+					call_deferred("_start_bot_siege")
+				"--autotest-ffa": call_deferred("_start_bot_ffa")
+				"--autotest-poly":
+					arena.match_time = 150.0
+					for la in OS.get_cmdline_user_args():
+						if la == "--poly-teams":
+							arena.poly_teams = true
+					call_deferred("_start_bot_poly")
+				"--autotest-teams": call_deferred("_start_bot_teams")
+				_: call_deferred("_start_bot_match")
+		elif a.begins_with("--test-host"):
+			autotest = true
+			autopilot = true
+			Profile.persist = false
+			Engine.time_scale = 2.0
+			var spec := a.substr(12) if a.length() > 12 else "duel:2"
+			autostart_mode = spec.split(":")[0]
+			autostart_players = int(spec.split(":")[1]) if spec.contains(":") else 2
+			call_deferred("_on_host_ip")
+		elif a.begins_with("--test-join="):
+			autotest = true
+			autopilot = true
+			Profile.persist = false
+			Engine.time_scale = 2.0
+			ip_edit.text = a.substr(12)
+			call_deferred("_on_join_ip")
+		elif a.begins_with("--quit-after="):
+			get_tree().create_timer(float(a.substr(13)), true, false, true).timeout.connect(func() -> void:
+				print("[autotest] quitting (simulated leave)")
+				get_tree().quit())
+		elif a == "--gallery":
+			# отладка: выстраивает классы и боссов возле игрока и ставит паузу (для скриншота)
+			Profile.persist = false
+			call_deferred("_start_bot_coop")
+			get_tree().create_timer(9.0, true, false, true).timeout.connect(_gallery)
+		elif a.begins_with("--coop-wave="):
+			arena.debug_start_wave = int(a.substr(12))
+		elif a.begins_with("--arena-time="):
+			arena.match_time = float(a.substr(13))
+			arena.round_time = float(a.substr(13))
+		elif a == "--rounds":
+			arena_format = 1
+		elif a.begins_with("--lives="):
+			arena_format = {1: 2, 3: 3, 5: 4}.get(int(a.substr(8)), 3)
+		elif a.begins_with("--bots="):
+			bot_setting = int(a.substr(7))
+		elif a.begins_with("--skill="):
+			bot_skill = int(a.substr(8))
+		elif a.begins_with("--map="):
+			custom_map = MapEditorScript.load_map(a.substr(6))
+		elif a == "--open-progress":
+			get_tree().create_timer(0.3).timeout.connect(func() -> void: progress.open())
+		elif a == "--open-settings":
+			call_deferred("open_settings")
+		elif a == "--hint=" or a.begins_with("--hint="):
+			var hk := a.substr(7)
+			get_tree().create_timer(0.5).timeout.connect(func() -> void:
+				Profile.persist = false
+				Profile.hints_seen.erase(hk)
+				maybe_show_hint(hk))
+		elif a == "--open-editor":
+			call_deferred("_open_editor")
+		elif a == "--editor-selftest":
+			call_deferred("_open_editor")
+			get_tree().create_timer(1.5).timeout.connect(_editor_selftest)
+		elif a.begins_with("--balance"):
+			autotest = true
+			autopilot = true
+			Profile.persist = false
+			balance = preload("res://scripts/balance.gd").new()
+			balance.game = self
+			add_child(balance)
+			var spec := a.substr(10).split(":") if a.length() > 10 else PackedStringArray(["40"])
+			var only: Array = Array(spec[1].split(",")) if spec.size() > 1 else []
+			call_deferred("_start_balance", int(spec[0]), only)
+		elif a.begins_with("--show-pick"):
+			var ids: Array = Array(a.substr(12).split(",")) if a.length() > 12 else ["twin", "syn_rail", "cls_hive"]
+			get_tree().create_timer(1.0).timeout.connect(func() -> void:
+				_start_bot_match()
+				rpc_show_pick({1: ids}))
+		elif a == "--diag":
+			call_deferred("_diag_on")
+		elif a == "--netlog":
+			# отладка сети: реальное время, 10 раз в секунду печатает позиции всех танков с unix-временем
+			call_deferred("_start_netlog")
+		elif a == "--netcheck":
+			# отладка сети: раз в 3 с печатает, где этот экземпляр видит каждый танк
+			var t := Timer.new()
+			t.wait_time = 3.0
+			t.ignore_time_scale = true
+			t.autostart = true
+			add_child(t)
+			t.timeout.connect(func() -> void:
+				var parts: Array = []
+				for id in tanks:
+					if int(id) > 0:
+						parts.append("%d=(%d,%d)" % [id, int(tanks[id].position.x), int(tanks[id].position.y)])
+				print("[netpos] me=%d props=%d %s" % [multiplayer.get_unique_id(), props.size(), " ".join(parts)]))
+		elif a.begins_with("--relobby="):
+			relobby_mode = a.substr(10)
+		elif a.begins_with("--menu-mock="):
+			var mv := int(a.substr(12))
+			call_deferred("_show_menu_mock", mv)
+		elif a == "--poly-teams":
+			arena.poly_teams = true
+		elif a == "--god":
+			debug_god = true
+		elif a == "--no-relay":
+			# воспроизводит старый баг Steam: хост не пересылает пакеты между клиентами
+			(multiplayer as SceneMultiplayer).server_relay = false
+		elif a == "--show-pause":
+			get_tree().create_timer(2.0, true, false, true).timeout.connect(func() -> void: _set_pause(true))
+		elif a == "--open-garage":
+			call_deferred("_show_garage")
+		elif a.begins_with("--shot="):
+			var parts := a.substr(7).split(":")
+			var delay := float(parts[1]) if parts.size() > 1 else 3.0
+			get_tree().create_timer(delay, true, false, true).timeout.connect(func() -> void:
+				get_viewport().get_texture().get_image().save_png(parts[0]))
+
+
+func _setup_input() -> void:
+	ControlsScript.setup()  # клавиатура, мышь, геймпад и переназначенные клавиши из профиля
+
+
+func my_name() -> String:
+	return Profile.nickname
+
+
+func card_pool_for(id: int) -> Array:
+	return profiles.get(id, {}).get("cards", [])
+
+
+func class_pool_for(id: int) -> Array:
+	var p: Array = profiles.get(id, {}).get("classes", [])
+	return p if not p.is_empty() else Cards.class_ids()
+
+
+func is_bot(id: int) -> bool:
+	return id < 0
+
+
+## Танком управляет хост: бот или игрок, который вышел посреди матча.
+func ai_driven(id: int) -> bool:
+	return id < 0 or takeover.has(id)
+
+
+# ---------- Мир ----------
+
+func _build_world() -> void:
+	world = Node2D.new()
+	world.name = "World"
+	add_child(world)
+	wall_layer = Node2D.new()
+	wall_layer.name = "Walls"
+	world.add_child(wall_layer)
+	tracks = TracksScript.new()
+	tracks.name = "Tracks"
+	world.add_child(tracks)
+	prop_layer = Node2D.new()
+	prop_layer.name = "Props"
+	world.add_child(prop_layer)
+	tank_layer = Node2D.new()
+	tank_layer.name = "Tanks"
+	world.add_child(tank_layer)
+	bullet_layer = Node2D.new()
+	bullet_layer.name = "Bullets"
+	world.add_child(bullet_layer)
+	fx_layer = Node2D.new()
+	fx_layer.name = "Fx"
+	world.add_child(fx_layer)
+	set_world(DUEL_RECT, LAYOUTS[0]["walls"])
+
+
+func _draw() -> void:
+	draw_rect(world_rect.grow(2000), Color("0c0e13"))
+	if Art.enabled():
+		Art.draw_floor(self, world_rect)
+		return
+	draw_rect(world_rect, Color("161a22"))
+	var grid := Color(1, 1, 1, 0.04)
+	for x in range(int(world_rect.position.x), int(world_rect.end.x) + 1, 40):
+		draw_line(Vector2(x, world_rect.position.y), Vector2(x, world_rect.end.y), grid)
+	for y in range(int(world_rect.position.y), int(world_rect.end.y) + 1, 40):
+		draw_line(Vector2(world_rect.position.x, y), Vector2(world_rect.end.x, y), grid)
+
+
+func _clear_world() -> void:
+	for c in world.get_children():
+		if c not in [wall_layer, tank_layer, bullet_layer, fx_layer, tracks, prop_layer]:
+			world.remove_child(c)
+			c.queue_free()
+	props.clear()
+	for layer in [wall_layer, tank_layer, bullet_layer, fx_layer, prop_layer]:
+		for c in layer.get_children():
+			layer.remove_child(c)
+			c.queue_free()
+	tanks.clear()
+	tracks.segs.clear()
+
+
+const BRICK_BASE := 10000
+
+
+## Режет стену на блоки ~40 пикс и ставит их как разрушаемые объекты. Возвращает следующий id.
+func _add_brick_wall(r: Rect2, bid: int) -> int:
+	var horiz := r.size.x >= r.size.y
+	var long := r.size.x if horiz else r.size.y
+	var thick := r.size.y if horiz else r.size.x
+	var step := maxf(36.0, minf(60.0, thick * 1.2))
+	var n := maxi(1, int(round(long / step)))
+	var seg := long / n
+	var rows := maxi(1, int(round(thick / 60.0)))   # толстые стены — в несколько рядов
+	var rh := thick / rows
+	for i in n:
+		for j in rows:
+			var cell := Rect2(r.position + (Vector2(i * seg, j * rh) if horiz else Vector2(j * rh, i * seg)),
+				Vector2(seg, rh) if horiz else Vector2(rh, seg))
+			bid += 1
+			var pr: StaticBody2D = PropScript.new()
+			pr.setup_brick(self, bid, cell)
+			prop_layer.add_child(pr)
+			props[bid] = pr
+	return bid
+
+
+func _add_wall(r: Rect2) -> void:
+	var body := StaticBody2D.new()
+	body.collision_layer = 1
+	body.collision_mask = 0
+	body.position = r.get_center()
+	var cs := CollisionShape2D.new()
+	var shape := RectangleShape2D.new()
+	shape.size = r.size
+	cs.shape = shape
+	body.add_child(cs)
+	if Art.enabled():
+		var w := Art.make_wall(r)
+		w.position = -r.size / 2
+		body.add_child(w)
+		wall_layer.add_child(body)
+		return
+	var vis := ColorRect.new()
+	vis.color = WALL_COLOR
+	vis.position = -r.size / 2
+	vis.size = r.size
+	vis.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(vis)
+	var edge := ColorRect.new()
+	edge.color = Color(1, 1, 1, 0.06)
+	edge.position = -r.size / 2
+	edge.size = Vector2(r.size.x, 3)
+	edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(edge)
+	wall_layer.add_child(body)
+
+
+## Строит рамку мира и стены. Камера: в дуэли стоит по центру, на арене следует за танком.
+func set_world(rect: Rect2, inner_walls: Array) -> void:
+	for c in wall_layer.get_children():
+		wall_layer.remove_child(c)
+		c.queue_free()
+	world_rect = rect
+	var w := rect.size.x
+	var h := rect.size.y
+	_add_wall(Rect2(0, 0, w, WALL))
+	_add_wall(Rect2(0, h - WALL, w, WALL))
+	_add_wall(Rect2(0, 0, WALL, h))
+	_add_wall(Rect2(w - WALL, 0, WALL, h))
+	# внутренние стены — из разрушаемых блоков (снаряды и взрывы пробивают проходы)
+	for pid in props.keys():
+		if pid >= BRICK_BASE:
+			var old: Node = props[pid]
+			props.erase(pid)
+			if is_instance_valid(old):
+				prop_layer.remove_child(old)
+				old.queue_free()
+	var bid := BRICK_BASE
+	for r in inner_walls:
+		bid = _add_brick_wall(r, bid)
+	camera.position = rect.get_center()
+	camera.limit_left = int(rect.position.x)
+	camera.limit_top = int(rect.position.y)
+	camera.limit_right = int(rect.end.x)
+	camera.limit_bottom = int(rect.end.y)
+	camera.position_smoothing_enabled = false
+	camera.zoom = Vector2.ONE
+	queue_redraw()
+
+
+## Ближайший живой чужой танк.
+## Расставляет ящики и бочки одинаково у всех игроков (по общему seed).
+func spawn_props(seed: int, boxes: int, barrels: int, area: Rect2, walls: Array, avoid: Array) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = seed
+	var placed: Array = []
+	var id := 0
+	for i in boxes + barrels:
+		var kind := "box" if i < boxes else "barrel"
+		for attempt in 30:
+			var p := Vector2(r.randf_range(area.position.x, area.end.x), r.randf_range(area.position.y, area.end.y))
+			var ok := true
+			for w in walls:
+				if w.grow(34).has_point(p):
+					ok = false
+					break
+			for a in avoid + placed:
+				if p.distance_to(a) < (130.0 if a in avoid else 46.0):
+					ok = false
+					break
+			if ok:
+				id += 1
+				var pr: StaticBody2D = PropScript.new()
+				pr.setup(self, id, kind, p, r.randf() * TAU if kind == "box" else 0.0)
+				prop_layer.add_child(pr)
+				props[id] = pr
+				placed.append(p)
+				break
+
+
+func _place_map_props(cmap: Dictionary) -> void:
+	var id := 0
+	for kind in ["boxes", "barrels"]:
+		for p in cmap.get(kind, []):
+			id += 1
+			var pr: StaticBody2D = PropScript.new()
+			pr.setup(self, id, "box" if kind == "boxes" else "barrel", Vector2(p[0], p[1]), 0.0)
+			prop_layer.add_child(pr)
+			props[id] = pr
+
+
+func host_damage_prop(id: int, dmg: float, attacker: int) -> void:
+	if not props.has(id):
+		return
+	if mode == "arena" and arena.submode == "siege" and arena.siege.friendly_prop(id, attacker):
+		return  # свои стены своими снарядами не ломаются
+	var pr: Node2D = props[id]
+	var hp: float = pr.hp - dmg
+	if hp <= 0.0:
+		rpc_prop_destroyed.rpc(id, attacker)
+	else:
+		rpc_prop_hp.rpc(id, hp)
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_prop_hp(id: int, hp: float) -> void:
+	if props.has(id):
+		props[id].set_hp(hp)
+
+
+func add_shape(id: int, kind: String, pos: Vector2) -> void:
+	if props.has(id) or not arena.poly.SHAPES.has(kind):
+		return
+	var pr: StaticBody2D = PropScript.new()
+	pr.setup_shape(self, id, kind, pos, arena.poly.SHAPES[kind])
+	prop_layer.add_child(pr)
+	props[id] = pr
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_prop_destroyed(id: int, attacker: int) -> void:
+	if not props.has(id):
+		return
+	var pr: Node2D = props[id]
+	props.erase(id)
+	if mode == "arena" and arena.submode == "siege" and arena.siege.is_struct(id):
+		if multiplayer.is_server():
+			arena.siege.host_prop_destroyed(id, attacker)
+		arena.siege.local_prop_gone(id)
+	var pos: Vector2 = pr.position
+	var barrel: bool = pr.kind == "barrel"
+	pr.queue_free()
+	if pr.is_shape():
+		spawn_fx(pos, pr.shape_r * 1.3, pr.shape_col, 0.3, true)
+		spawn_fx(pos, pr.shape_r * 1.8, Color.WHITE, 0.25, false)
+		Sfx.play("pickup", pos, -4.0)
+		var xpv: int = int(arena.poly.SHAPES[pr.kind][1])
+		if attacker == multiplayer.get_unique_id():
+			progress.event("shape")
+			float_text(pos, "+%d" % xpv, pr.shape_col.lightened(0.3))
+		if multiplayer.is_server() and mode == "arena" and arena.submode == "poly":
+			arena.poly.host_shape_destroyed(pr.kind, attacker)
+		return
+	if barrel:
+		spawn_fx(pos, BARREL_RADIUS, Color("ff7a2a"), 0.45, true)
+		spawn_fx(pos, BARREL_RADIUS * 1.3, Color.WHITE, 0.3, false)
+		Sfx.play("boom", pos, 3.0)
+		shake(10.0, pos)
+		if multiplayer.is_server():
+			# цепная реакция: взрыв задевает танки и соседние ящики/бочки
+			host_explosion(pos, attacker, BARREL_DMG, BARREL_RADIUS, -1, true)
+	elif pr.kind == "brick":
+		spawn_fx(pos, 34.0, Color("9a9a9a"), 0.4, true)
+		spawn_fx(pos, 22.0, Color("5a5a5a"), 0.5, true)
+		Sfx.play("hit", pos, 0.0)
+		shake(3.0, pos)
+	else:
+		spawn_fx(pos, 30.0, Color("8a5a2b"), 0.3, true)
+		Sfx.play("hit", pos, -2.0)
+
+
+func get_enemy_tank(my_id: int, from: Vector2 = Vector2.INF) -> Node2D:
+	var best: Node2D = null
+	var bd := INF
+	for id in tanks:
+		var t: Node2D = tanks[id]
+		if id == my_id or t.dead or same_team(id, my_id):
+			continue
+		var d := 0.0 if from == Vector2.INF else from.distance_squared_to(t.position)
+		if d < bd:
+			bd = d
+			best = t
+	return best
+
+
+func ai_point_of_interest(from: Vector2, my_id: int) -> Variant:
+	if mode == "arena":
+		if arena.zone_active and from.distance_to(arena.zone_center) > arena.zone_radius() * 0.8:
+			return arena.zone_center  # уходим из-под сужающейся зоны
+		if arena.submode == "siege":
+			return arena.siege.ai_goal(from, my_id)
+		if arena.submode == "poly":
+			var e2 := get_enemy_tank(my_id, from)
+			if e2 and from.distance_to(e2.position) < 450.0:
+				return e2.position + (from - e2.position).normalized() * 260.0
+			var sh: Node2D = arena.poly.nearest_shape(from)
+			if sh:
+				return sh.position + (from - sh.position).normalized() * 200.0
+			return null
+		if arena.submode == "coop":
+			var e := get_enemy_tank(my_id, from)
+			if e:
+				# держим дистанцию: подъезжаем, но не вплотную
+				return e.position + (from - e.position).normalized() * 220.0
+			return null
+		return arena.nearest_orb(from)
+	return null
+
+
+## «Штурм»: биты слоёв стен чужой команды (свои стены не мешают ни ехать, ни стрелять).
+func enemy_wall_bits(id: int) -> int:
+	if mode != "arena" or arena.submode != "siege" or not teams.has(id):
+		return 0
+	return 16 << (1 - int(teams[id]))
+
+
+func can_boost(id: int) -> bool:
+	return mode == "arena" and arena.active and arena.submode != "poly" and int(arena.xp.get(id, 0)) > 0
+
+
+func can_act() -> bool:
+	return phase == Phase.FIGHT
+
+
+func spawn_fx(pos: Vector2, radius: float, color: Color, duration: float, filled: bool) -> void:
+	var fx: Node2D = FxScript.new()
+	fx.position = pos
+	fx.radius = radius
+	fx.color = color
+	fx.duration = duration
+	fx.filled = filled
+	if filled:
+		# в спрайтовом стиле: крупное — взрыв, мелкое — искры
+		if radius >= 25.0:
+			fx.anim = "fx_explosion"
+			fx.anim_k = radius * 1.7 / 64.0
+			fx.duration = maxf(duration, 0.5)
+		else:
+			fx.anim = "fx_spark"
+			fx.anim_k = radius * 2.5 / 24.0
+		fx.rot = randf() * TAU
+	fx_layer.add_child(fx)
+
+
+## Тряска экрана: сила 0..20, затухает сама.
+func shake(amount: float, at: Variant = null) -> void:
+	if at != null:
+		var d: float = camera.get_screen_center_position().distance_to(at)
+		amount *= clampf(1.0 - d / 900.0, 0.0, 1.0)
+	shake_amount = minf(20.0, maxf(shake_amount, amount))
+
+
+func float_text(pos: Vector2, text: String, color: Color) -> void:
+	var f: Node2D = FxTextScript.new()
+	f.position = pos + Vector2(randf_range(-10, 10), -30)
+	f.text = text
+	f.color = color
+	fx_layer.add_child(f)
+
+
+func spawn_tank(id: int, pos: Vector2, rot: float) -> void:
+	var t: CharacterBody2D = TankScript.new()
+	var ai: bool = (ai_driven(id) and multiplayer.is_server()) or (autopilot and id == multiplayer.get_unique_id())
+	t.setup(self, id, team_color(id), stats[id], pos, rot, ai)
+	t.display_name = names.get(id, "") if (mode == "arena" or players.size() > 2 or not is_bot(id)) else ""
+	t.skin = profiles.get(id, {}).get("skin", "plain")
+	tank_layer.add_child(t)
+	tanks[id] = t
+
+
+## Общая подготовка к матчу любого режима (вызывается у всех).
+func begin_mode(p_mode: String, p_players: Array, p_names: Dictionary) -> void:
+	mode = p_mode
+	players = p_players.duplicate()  # копия: постройки/враги дописываются в players, а исходный список хост переиспользует
+	teams = {}
+	pending_picks = {}
+	for k in p_names:
+		names[k] = p_names[k]
+	stats = {}
+	cards_taken = {}
+	wins = {}
+	for id in players:
+		stats[id] = Cards.base_stats()
+		cards_taken[id] = []
+		wins[id] = 0
+	round_num = 0
+	arena.stop()
+	_clear_world()
+	menu_panel.visible = false
+	lobby_panel.visible = false
+	over_panel.visible = false
+	pick_panel.visible = false
+	hud.visible = true
+	var is_arena := mode == "arena"
+	Sfx.play_music("battle")
+	board_label.visible = is_arena
+	minimap.visible = is_arena
+	level_label.visible = is_arena
+	offer_row.visible = is_arena
+	cards_left.visible = not is_arena
+	cards_right.visible = not is_arena
+
+
+func start_countdown(t: float) -> void:
+	phase = Phase.COUNTDOWN
+	_clear_mines()
+	countdown = t
+
+
+func _process(delta: float) -> void:
+	shake_amount = maxf(0.0, shake_amount - delta * 30.0)
+	camera.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake_amount
+	hurt_overlay.color.a = maxf(0.0, hurt_overlay.color.a - delta * 1.5)
+	Sfx.listener_pos = camera.get_screen_center_position()
+	if pause_open and phase in [Phase.MATCH_OVER, Phase.MENU, Phase.WAITING]:
+		_set_pause(false)
+	if phase == Phase.COUNTDOWN:
+		countdown -= delta
+		if countdown <= 0.0:
+			phase = Phase.FIGHT
+			flash_text("В БОЙ!")
+			Sfx.play("round_start", null, -4.0)
+		else:
+			var head := "Арена" if mode == "arena" else "Раунд %d" % round_num
+			if mode == "arena" and arena.submode == "siege":
+				head = "Раунд %d" % arena.siege.round_no
+			center_label.text = "%s\n%d" % [head, int(ceil(countdown))]
+			if mode == "arena" and arena.submode == "siege" and countdown > 3.0:
+				center_label.text = ""  # идёт стройка — центр экрана свободен
+	if mode == "arena" and arena.active:
+		var me: Node2D = tanks.get(multiplayer.get_unique_id())
+		if me and not me.dead:
+			camera.position = camera.position.lerp(me.position, minf(1.0, delta * 8.0))
+		var want_zoom := 1.0 / float(stats.get(multiplayer.get_unique_id(), {}).get("zoom", 1.0))
+		camera.zoom = camera.zoom.lerp(Vector2(want_zoom, want_zoom), minf(1.0, delta * 3.0))
+		if arena.submode == "siege":
+			var sg: Node = arena.siege
+			var tl2 := maxf(0.0, arena.time_left)
+			var wins_txt := "Оранжевые %d : %d Синие" % [sg.team_wins[0], sg.team_wins[1]]
+			if sg.building and phase == Phase.COUNTDOWN:
+				score_label.text = "Раунд %d   %s   СТРОЙКА: %d с" % [sg.round_no, wins_txt, int(ceil(countdown))]
+			else:
+				score_label.text = "Раунд %d   %s   %d:%02d" % [sg.round_no, wins_txt, int(tl2) / 60, int(tl2) % 60]
+		elif arena.submode == "coop":
+			var left := 0
+			for id in tanks:
+				if teams.get(id, -1) == 1 and not tanks[id].dead:
+					left += 1
+			score_label.text = "Волна %d   врагов: %d" % [arena.wave, left]
+		else:
+			if arena.lives_per_round > 0:
+				var in_game: int = arena.lives.values().filter(func(v): return int(v) > 0).size()
+				var el := maxf(0.0, arena.cur_len - arena.time_left)
+				score_label.text = "Раунд %d   жизни: %d   в игре: %d   %d:%02d" % [arena.round_no, int(arena.lives.get(multiplayer.get_unique_id(), 0)), in_game, int(el) / 60, int(el) % 60]
+			else:
+				var tl := maxf(0.0, arena.time_left)
+				score_label.text = ("Раунд %d   " % arena.round_no if arena.rounds_mode else "") + "%d:%02d" % [int(tl) / 60, int(tl) % 60]
+		var out_of_lives: bool = arena.lives_per_round > 0 and int(arena.lives.get(multiplayer.get_unique_id(), 1)) <= 0
+		death_label.text = ("Танк уничтожен — %s" % ("вернётесь, когда союзники отобьют волну" if arena.submode == "coop" else ("жизни кончились, ждите конца раунда" if out_of_lives else "возрождение…"))) if me and me.dead and phase == Phase.FIGHT else ""
+	_update_arena_card_screen()
+
+
+# ---------- Экран выбора карточек (общий для всех режимов) ----------
+
+var _cs_opts: Array = []
+var _cs_cb: Callable
+var _cs_src := ""          # duel | arena | perm
+var arena_tab_open := false
+
+
+func card_screen_open() -> bool:
+	return pick_panel.visible and not _cs_opts.is_empty()
+
+
+func open_card_screen(options: Array, title: String, src: String, cb: Callable) -> void:
+	_cs_opts = options
+	_cs_cb = cb
+	_cs_src = src
+	_cs_sel = -1
+	_cs_gen += 1
+	_cs_ready = false
+	pick_title.text = title
+	pick_hint.text = "Прочитайте карточки…"
+	pick_confirm.visible = false
+	var mine: Array = []
+	for c in cards_taken.get(multiplayer.get_unique_id(), []):
+		mine.append(Cards.get_card(c)["name"])
+	pick_owned.text = ("Ваши карточки (%d): %s" % [mine.size(), ", ".join(mine)]) if not mine.is_empty() else ""
+	for c in pick_row.get_children():
+		pick_row.remove_child(c)
+		c.queue_free()
+	for i in options.size():
+		var btn: Button = CardButtonScript.new()
+		btn.setup(options[i], str(i + 1))
+		btn.disabled = true
+		var idx: int = i
+		btn.pressed.connect(func() -> void: _card_screen_select(idx))
+		pick_row.add_child(btn)
+	# Короткая блокировка: клик/выстрел, начатый в бою, не выбирает карточку случайно.
+	var gen := _cs_gen
+	get_tree().create_timer(1.0, true, false, true).timeout.connect(func() -> void:
+		if gen != _cs_gen or _cs_opts.is_empty():
+			return
+		_cs_ready = true
+		pick_hint.text = "Выберите карточку (клик или 1–%d), затем «Взять» / Enter" % _cs_opts.size()
+		for b in pick_row.get_children():
+			b.disabled = false
+			b.queue_redraw())
+	pick_panel.visible = true
+	pick_panel.move_to_front()
+	if pause_panel.visible:
+		pause_panel.move_to_front()
+
+
+## Первый клик/клавиша — выделить карточку, второй (или «Взять»/Enter) — подтвердить.
+func _card_screen_select(i: int) -> void:
+	if not _cs_ready or _cs_opts.is_empty() or i < 0 or i >= _cs_opts.size():
+		return
+	if _cs_sel == i:
+		_card_screen_choose(i)
+		return
+	_cs_sel = i
+	Sfx.play("ui_hover", null, -8.0)
+	for b in pick_row.get_children():
+		b.selected = (b.get_index() == i)
+		if not Art.enabled():
+			b.modulate = Color(0.6, 1.4, 0.6) if b.selected else Color.WHITE
+		b.queue_redraw()
+	pick_confirm.text = "Взять «%s»" % Cards.get_card(_cs_opts[i])["name"]
+	pick_confirm.visible = true
+
+
+func _card_screen_choose(i: int) -> void:
+	if _cs_opts.is_empty() or i < 0 or i >= _cs_opts.size():
+		return
+	var cb := _cs_cb
+	_cs_opts = []
+	_cs_sel = -1
+	pick_confirm.visible = false
+	pick_hint.text = ""
+	for b in pick_row.get_children():
+		b.disabled = true
+	cb.call(i)
+
+
+func close_card_screen() -> void:
+	_cs_opts = []
+	_cs_src = ""
+	pick_panel.visible = false
+
+
+## Арена/оборона: карточки не выбираются в бою. Экран открывается, когда танк погиб,
+## между волнами/раундами или по Tab.
+func _update_arena_card_screen() -> void:
+	if mode != "arena":
+		return
+	var me := multiplayer.get_unique_id()
+	var dead: bool = tanks.has(me) and tanks[me].dead
+	if not arena.my_perm_offer.is_empty():
+		if _cs_src != "perm" or _cs_opts.is_empty():
+			open_card_screen(arena.my_perm_offer, "Раунд окончен — возьмите карточку", "perm", func(i: int) -> void: arena.choose_perm(i))
+		return
+	var calm: bool = dead or arena_tab_open or phase != Phase.FIGHT or (arena.submode == "coop" and arena.intermission)
+	if not arena.my_offers.is_empty() and calm and phase != Phase.MENU:
+		if _cs_src != "arena" or _cs_opts.is_empty():
+			var left: int = arena.my_offers.size() - 1
+			var opts: Array = arena.my_offers[0]
+			var title := "Класс танка" if str(opts[0]).begins_with("cls_") else ("Новый класс танка — ветка развития" if str(opts[0]).begins_with("pc_") else "Новая карточка")
+			open_card_screen(opts, title + (" (ещё %d)" % left if left > 0 else ""), "arena", func(i: int) -> void: arena.choose(i))
+		return
+	if _cs_src in ["arena", "perm"]:
+		close_card_screen()
+		if arena.my_offers.is_empty():
+			arena_tab_open = false
+
+
+func flash_text(t: String, dur: float = 0.8) -> void:
+	_flash_id += 1
+	var my_id := _flash_id
+	center_label.text = t
+	get_tree().create_timer(dur).timeout.connect(func() -> void:
+		if _flash_id == my_id and center_label.text == t:
+			center_label.text = "")
+
+
+# ---------- Раунды (1 на 1 и 2 на 2) ----------
+
+## Раунды «каждый сам за себя», как в ROUNDS: у каждого своя «команда».
+func _make_ffa(humans: Array) -> Array:
+	var ids: Array = humans.duplicate()
+	var add: int = maxi(0, 3 - ids.size()) if bot_setting < 0 else mini(bot_setting, 4 - ids.size())
+	for i in maxi(0, add):
+		var b: int = BOT_ID + i
+		names[b] = "Бот %d" % (i + 1)
+		ids.append(b)
+	var t := {}
+	for i in ids.size():
+		t[ids[i]] = i
+	return [ids, t]
+
+
+func _start_bot_ffa() -> void:
+	Net.leave()
+	names = {1: my_name()}
+	profiles = {1: Profile.public_info()}
+	var r := _make_ffa([1])
+	_start_duel(r[0], r[1])
+
+
+func _lobby_start_ffa() -> void:
+	var r := _make_ffa(_lobby_humans())
+	if r[0].size() < 2:
+		lobby_status.text = "Нужно хотя бы двое: позовите друга или включите ботов."
+		return
+	_start_duel(r[0], r[1])
+
+
+func team_ids() -> Array:
+	var out: Array = []
+	for id in players:
+		var t: int = teams.get(id, -1)
+		if t >= 0 and not out.has(t):
+			out.append(t)
+	out.sort()
+	return out
+
+
+func is_ffa() -> bool:
+	return mode == "duel" and team_ids().size() > 2
+
+
+func _start_bot_match() -> void:
+	Net.leave()
+	names = {1: my_name(), BOT_ID: "Бот"}
+	profiles = {1: Profile.public_info()}
+	_start_duel([1, BOT_ID], {1: 0, BOT_ID: 1})
+
+
+func _start_balance(n: int, only: Array) -> void:
+	Net.leave()
+	names = {1: "A", BOT_ID: "B"}
+	profiles = {}
+	rpc_duel_init.rpc([1, BOT_ID], names, {1: 0, BOT_ID: 1})
+	balance.start(n, only)
+
+
+func _start_bot_teams() -> void:
+	Net.leave()
+	names = {1: my_name(), BOT_ID: "Напарник", BOT_ID + 1: "Бот 1", BOT_ID + 2: "Бот 2"}
+	profiles = {1: Profile.public_info()}
+	_start_duel([1, BOT_ID, BOT_ID + 1, BOT_ID + 2], {1: 0, BOT_ID: 0, BOT_ID + 1: 1, BOT_ID + 2: 1})
+
+
+func _start_bot_arena() -> void:
+	Net.leave()
+	names = {1: my_name()}
+	profiles = {1: Profile.public_info()}
+	if not autotest:
+		arena.rounds_mode = false
+	arena.host_start([1], "ffa")
+
+
+func _gallery() -> void:
+	var me: Node2D = tanks.get(multiplayer.get_unique_id())
+	if me == null:
+		return
+	var setups := [["boss", "brute"], ["boss", "hive"], ["boss", "fortress"], ["cls", "cls_phantom"], ["cls", "cls_buckshot"], ["cls", "cls_ram"]]
+	var i := 0
+	for id in tanks.keys():
+		if id == multiplayer.get_unique_id() or i >= setups.size():
+			continue
+		var t: Node2D = tanks[id]
+		var su: Array = setups[i]
+		if su[0] == "boss":
+			arena.bosses[id] = su[1]
+			t.set_growth(2.0, 0)
+			t.position = me.position + Vector2(-380 + 380 * i, -200)
+		else:
+			arena.bosses.erase(id)
+			t.st["class"] = su[1]
+			t.set_growth(1.3, 0)
+			t.position = me.position + Vector2(-380 + 380 * (i - 3), 170)
+		t.rotation = 0.0
+		t.turret_angle = 0.0
+		t.dead = false
+		t.queue_redraw()
+		i += 1
+	get_tree().paused = true
+
+
+func _start_bot_poly() -> void:
+	Net.leave()
+	names = {1: my_name()}
+	profiles = {1: Profile.public_info()}
+	arena.host_start([1], "poly")
+
+
+func _start_bot_siege() -> void:
+	Net.leave()
+	names = {1: my_name()}
+	profiles = {1: Profile.public_info()}
+	arena.host_start([1], "siege", bots_to_add(5) if bot_setting >= 0 else -1)
+
+
+func _lobby_start_siege() -> void:
+	var humans := _lobby_humans()
+	var bots := bots_to_add(6 - humans.size())
+	if humans.size() + bots < 2:
+		lobby_status.text = "В «Штурме» две команды: позовите друга или включите ботов."
+		return
+	arena.host_start(humans, "siege", bots)
+
+
+func _lobby_start_poly() -> void:
+	var humans := _lobby_humans()
+	var bots := bots_to_add(8 - humans.size())
+	if humans.size() + bots < 2:
+		lobby_status.text = "На полигоне нужно хотя бы двое: позовите друга или включите ботов."
+		return
+	arena.host_start(humans, "poly", bots)
+
+
+func _start_bot_coop() -> void:
+	Net.leave()
+	names = {1: my_name()}
+	profiles = {1: Profile.public_info()}
+	arena.host_start([1], "coop")
+
+
+## humans → команды: 2 игрока 1v1, иначе 2v2 с ботами-напарниками.
+func _make_teams(humans: Array, want_2v2: bool) -> Array:
+	var ids: Array = humans.duplicate()
+	var t := {}
+	if ids.size() == 2 and not want_2v2:
+		t[ids[0]] = 0
+		t[ids[1]] = 1
+		return [ids, t]
+	var bot_n := 0
+	for i in ids.size():
+		t[ids[i]] = i % 2
+	var limit: int = ids.size() + bots_to_add(4 - ids.size())
+	while ids.size() < limit:
+		var b: int = BOT_ID + bot_n
+		bot_n += 1
+		names[b] = "Бот %d" % bot_n
+		var counts := [0, 0]
+		for id in t:
+			counts[t[id]] += 1
+		t[b] = 0 if counts[0] < counts[1] else 1
+		ids.append(b)
+	return [ids, t]
+
+
+func _start_duel(p_players: Array, p_teams: Dictionary) -> void:
+	rpc_duel_init.rpc(p_players, names, p_teams)
+	_host_next_round()
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_duel_init(p_players: Array, p_names: Dictionary, p_teams: Dictionary) -> void:
+	begin_mode("duel", p_players, p_names)
+	teams = p_teams
+	wins = {}
+	for t in team_ids():
+		wins[t] = 0
+	if "--syn-test" in OS.get_cmdline_user_args():
+		for id in players:
+			for c in Cards.SYNERGIES:
+				Cards.apply(stats[id], c["id"])
+	set_world(DUEL_RECT, [])
+	_update_duel_hud()
+
+
+func team_members(t: int) -> Array:
+	var out: Array = []
+	for id in players:
+		if teams.get(id, -1) == t:
+			out.append(id)
+	return out
+
+
+func same_team(a: int, b: int) -> bool:
+	return a != b and teams.has(a) and teams.has(b) and teams[a] == teams[b]
+
+
+func team_color(id: int) -> Color:
+	if mode == "duel" and players.size() > 2 and not is_ffa():
+		var palette := [[Color("ff8a3d"), Color("ffc15e")], [Color("3dd6ff"), Color("7d8cff")]]
+		var t: int = teams[id]
+		return palette[t][team_members(t).find(id) % 2]
+	if mode == "arena" and arena.submode == "poly" and arena.poly.teams_on and teams.has(id):
+		var pal := [[Color("ff8a3d"), Color("ffc15e"), Color("ff6b3d"), Color("ffd27a")], [Color("3dd6ff"), Color("7d8cff"), Color("5ab0ff"), Color("8ae0ff")]]
+		var mates: Array = players.filter(func(x): return teams.get(x, -1) == teams[id])
+		return pal[int(teams[id])][mates.find(id) % 4]
+	if mode == "arena" and arena.submode == "siege" and teams.has(id):
+		var spal := [[Color("ff8a3d"), Color("ffc15e"), Color("ff6b3d"), Color("ffd27a")], [Color("3dd6ff"), Color("7d8cff"), Color("5ab0ff"), Color("8ae0ff")]]
+		if arena.siege.is_struct(id):
+			return spal[int(teams[id])][0].darkened(0.15)
+		var smates: Array = players.filter(func(x): return teams.get(x, -1) == teams[id] and not arena.siege.is_struct(x))
+		return spal[int(teams[id])][maxi(0, smates.find(id)) % 4]
+	if mode == "arena" and arena.submode == "coop":
+		if teams.get(id, 0) == 1:
+			return Color("d04a4a") if not arena.bosses.has(id) else Color("a01c5c")
+	var own: String = profiles.get(id, {}).get("color", "")
+	if own != "":
+		# если цвет уже занят другим игроком — берём стандартный
+		for other in players:
+			if other == id:
+				break
+			if profiles.get(other, {}).get("color", "") == own:
+				own = ""
+				break
+	if own != "":
+		return Color(own)
+	return PLAYER_COLORS[players.find(id) % PLAYER_COLORS.size()]
+
+
+func _host_next_round() -> void:
+	var layout := rng.randi_range(0, LAYOUTS.size() - 1)
+	round_over_sent = false
+	rpc_start_round.rpc(layout, round_num + 1, stats, wins, randi(), custom_map)
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_start_round(layout: int, rnum: int, s: Dictionary, w: Dictionary, seed: int, cmap: Dictionary) -> void:
+	stats = s
+	wins = w
+	round_num = rnum
+	if rnum == 1:
+		maybe_show_hint("ffa" if is_ffa() else ("teams" if players.size() > 2 else "duel"))
+	_clear_world()
+	var walls: Array = LAYOUTS[layout]["walls"]
+	var spawns: Array = LAYOUTS[layout]["spawns"]
+	if not cmap.is_empty():
+		walls = []
+		for wr in cmap.get("walls", []):
+			walls.append(Rect2(wr[0], wr[1], wr[2], wr[3]))
+		spawns = []
+		for sp0 in cmap.get("spawns", []):
+			spawns.append(Vector2(sp0[0], sp0[1]))
+	set_world(DUEL_RECT, walls)
+	var tids := team_ids()
+	if tids.size() > 2:
+		# каждый сам за себя: точки по углам и краям, которые не задевают стены
+		var cand: Array = spawns.duplicate()
+		for p in [Vector2(110, 110), Vector2(1170, 610), Vector2(1170, 110), Vector2(110, 610), Vector2(640, 70), Vector2(640, 650), Vector2(110, 360), Vector2(1170, 360)]:
+			var ok := true
+			for q in cand:
+				if q.distance_to(p) < 250.0:
+					ok = false
+			for wr in walls:
+				if wr.grow(50).has_point(p):
+					ok = false
+			if ok:
+				cand.append(p)
+		spawns = []
+		for i in tids.size():
+			spawns.append(cand[(i + rnum) % cand.size()])
+	for ti in tids.size():
+		var t: int = tids[ti]
+		var members := team_members(t)
+		for k in members.size():
+			var base: Vector2 = spawns[(ti + rnum) % 2] if tids.size() <= 2 else spawns[ti]  # стороны меняются каждый раунд
+			var off := (float(k) - float(members.size() - 1) / 2.0) * 90.0
+			var sp := Vector2(base.x, clampf(base.y + off, 60, 660))
+			spawn_tank(members[k], sp, 0.0 if sp.x < 640 else PI)
+	if cmap.is_empty():
+		spawn_props(seed, 9, 5, Rect2(180, 60, 920, 600), walls, spawns)
+	else:
+		_place_map_props(cmap)
+	pick_panel.visible = false
+	start_countdown(2.0)
+	_update_duel_hud()
+
+
+
+# ---------- Синхронизация танков ----------
+
+## Через Main, а не через узел танка: если танк уже удалён или ещё не создан, пакет тихо пропускаем.
+@rpc("any_peer", "call_remote", "unreliable", 1)
+func rpc_tank_sync(id: int, seq: int, p: Vector2, r: float, ta: float, boost: bool, v: Vector2) -> void:
+	var t: Node2D = tanks.get(id)
+	if t != null and is_instance_valid(t) and not t.is_queued_for_deletion():
+		t.sync_state(seq, p, r, ta, boost, v)
+
+
+# ---------- Стрельба ----------
+
+## wagon = -1 для основного орудия, иначе номер вагона-турели.
+func local_fire(t: Node2D, wagon: int, pos: Vector2, angle: float) -> void:
+	shot_counter += 1
+	rpc_spawn_shot.rpc(t.peer_id, pos, angle, shot_counter, wagon)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func rpc_spawn_shot(owner_id: int, pos: Vector2, angle: float, shot_id: int, wagon: int) -> void:
+	var sender := multiplayer.get_remote_sender_id()
+	if sender == 0:
+		sender = multiplayer.get_unique_id()
+	if ai_driven(owner_id):
+		if sender != 1:
+			return
+	elif sender != owner_id:
+		return
+	if not stats.has(owner_id) or not tanks.has(owner_id):
+		return
+	var s: Dictionary = stats[owner_id]
+	var n := 1 if wagon >= 0 else int(s["shots"])
+	var color: Color = tanks[owner_id].color.lightened(0.3)
+	var angles: Array = []
+	for i in n:
+		angles.append(angle + (float(i) - float(n - 1) / 2.0) * float(s["spread"]))
+	if wagon < 0:
+		for j in int(s.get("back_shots", 0)):
+			angles.append(angle + PI + (float(j) - float(int(s["back_shots"]) - 1) / 2.0) * 0.2)
+	for i in angles.size():
+		var b: Node2D = BulletScript.new()
+		b.name = "B_%d_%d_%d" % [owner_id, shot_id, i]
+		b.game = self
+		b.owner_id = owner_id
+		var a: float = angles[i]
+		b.dir = Vector2.RIGHT.rotated(a)
+		b.effects = wagon < 0
+		b.bounce_speed = 0.0 if wagon >= 0 else float(s.get("bounce_speed", 0.0))
+		b.max_life = 6.0 if wagon >= 0 else float(s.get("bullet_life", 6.0))
+		b.position = pos
+		b.ray_mask = 1 | enemy_wall_bits(owner_id)
+		if sender != multiplayer.get_unique_id():
+			b.catch_up = Net.latency_from(sender)
+		b.speed = float(s["bullet_speed"])
+		b.damage = float(s["damage"]) * (0.4 if wagon >= 0 else 1.0)
+		b.bounces_left = 0 if wagon >= 0 else int(s["bounces"])
+		b.radius = float(s["bullet_size"]) * (0.7 if wagon >= 0 else 1.0)
+		b.explode = 0.0 if wagon >= 0 else float(s["explode"])
+		b.homing = float(s["homing"])
+		b.split = int(s.get("split", 0)) if wagon < 0 else 0
+		b.pierce = int(s.get("pierce", 0)) > 0
+		b.color = color
+		if int(s.get("no_self", 0)) > 0:
+			b.owner_immune = true
+		if wagon >= 0:
+			b.owner_immune = true
+		bullet_layer.add_child(b)
+	if Art.enabled():
+		var mz: Node2D = FxScript.new()
+		mz.position = pos
+		mz.anim = "fx_muzzle"
+		mz.rot = angle
+		mz.anim_k = 1.0 if wagon < 0 else 0.6
+		mz.duration = 0.12
+		fx_layer.add_child(mz)
+	else:
+		spawn_fx(pos, 10.0 if wagon < 0 else 6.0, Color(1, 0.95, 0.7), 0.08, true)
+	spawn_fx(pos, 14.0 if wagon < 0 else 8.0, color, 0.15, false)
+	var snd := "wagon"
+	if wagon < 0:
+		match str(s.get("class", "")):
+			"cls_sniper": snd = "shot_sniper"
+			"cls_mortar": snd = "shot_mortar"
+			"cls_hive": snd = "shot_hive"
+			_: snd = "shot"
+	Sfx.play(snd, pos, 0.0 if wagon < 0 else -8.0)
+	if owner_id == multiplayer.get_unique_id() and wagon < 0:
+		shake(2.0)
+
+
+# ---------- Попадания (только хост) ----------
+
+func host_check_bullet(b: Node2D) -> void:
+	if phase != Phase.FIGHT and phase != Phase.ROUND_END:
+		return
+	for id in tanks:
+		var t: Node2D = tanks[id]
+		if t.dead:
+			continue
+		var own: bool = id == b.owner_id
+		if same_team(id, b.owner_id):
+			continue
+		if own and (b.bounces_done == 0 or b.owner_immune):
+			continue  # по себе можно попасть только рикошетом
+		var hit_mult := 0.0
+		if t.position.distance_to(b.position) < t.radius + b.radius:
+			hit_mult = 1.0
+		elif not own:
+			for wp in t.wagon_positions:
+				if wp.distance_to(b.position) < 12.0 * t.size_k + b.radius:
+					if _wagons_absorb():
+						# оборона: вагончик принимает пулю на себя и отваливается, танк цел
+						rpc_remove_bullet.rpc(String(b.name), b.position)
+						rpc_wagon_broken.rpc(id, wp)
+						return
+					hit_mult = 0.5  # попадание в вагон бьёт хозяина вполсилы
+					break
+		if hit_mult > 0.0 and b.hit_ids.has(id):
+			continue
+		if hit_mult > 0.0:
+			var os: Dictionary = stats[b.owner_id]
+			var mult: float = 1.0 + float(os["bounce_dmg"]) * b.bounces_done
+			if b.effects and randf() < float(os.get("crit", 0.0)):
+				mult *= float(os.get("crit_mult", 2.0))
+				rpc_float.rpc(t.position + Vector2(0, -30), "КРИТ!", Color(1, 0.85, 0.2))
+			if b.effects and float(os.get("execute", 0.0)) > 0.0 and t.hp < float(t.st["max_hp"]) * 0.35:
+				mult *= 1.0 + float(os["execute"])
+			var dmg: float = b.damage * mult * hit_mult
+			var pos: Vector2 = b.position
+			var owner_id: int = b.owner_id
+			var explode: float = b.explode
+			var bdir: Vector2 = b.dir
+			var fx_on: bool = b.effects
+			if b.pierce:
+				b.hit_ids.append(id)  # рельсотрон: летит дальше
+			else:
+				rpc_remove_bullet.rpc(String(b.name), pos)
+			host_damage(id, dmg, owner_id)
+			if fx_on:
+				host_hit_effects(id, owner_id, bdir)
+			if explode > 0.0:
+				host_explosion(pos, owner_id, dmg * 0.5, explode, id)
+			return
+
+
+func _wagons_absorb() -> bool:
+	return mode == "arena" and arena.submode == "coop"
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_wagon_broken(id: int, pos: Vector2) -> void:
+	if not tanks.has(id):
+		return
+	var t: Node2D = tanks[id]
+	t.wagons_lost = mini(t.wagons, t.wagons_lost + 1)
+	t._update_wagons()
+	if autotest:
+		print("[autotest] вагон сбит у %d, осталось %d" % [id, t.wagons - t.wagons_lost])
+	spawn_fx(pos, 16.0, Color(1.0, 0.6, 0.25), 0.25, false)
+	Sfx.play("hit", pos, -6.0)
+	if id == multiplayer.get_unique_id():
+		refresh_arena_hud()
+
+
+# ---------- Активные способности ----------
+
+var mines: Dictionary = {}   # имя → мина
+var _mine_counter := 0
+
+
+func local_ability(t: Node2D, kind: String) -> void:
+	if t.peer_id == multiplayer.get_unique_id() and not ai_driven(t.peer_id):
+		progress.event("ability")
+	_mine_counter += 1
+	rpc_ability.rpc(t.peer_id, kind, _mine_counter, t.turret_angle)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func rpc_ability(owner_id: int, kind: String, salt: int, aim: float = 0.0) -> void:
+	var sender := multiplayer.get_remote_sender_id()
+	if sender == 0:
+		sender = multiplayer.get_unique_id()
+	if sender != (1 if ai_driven(owner_id) else owner_id):
+		return
+	if not tanks.has(owner_id) or tanks[owner_id].dead:
+		return
+	var t: Node2D = tanks[owner_id]
+	if t.peer_id != multiplayer.get_unique_id() or ai_driven(owner_id):
+		t.ability_cd = float(Cards.ABILITIES.get(kind, ["", 5.0])[1]) * float(t.st.get("ab_cd_mult", 1.0))
+	var name_txt: String = Cards.ABILITIES.get(kind, [kind])[0]
+	# щит у хоста включается позже на время пинга игрока — продлеваем, чтобы не «пробивало» нажатый щит
+	var lag_bonus := Net.latency_from(sender) if multiplayer.is_server() and sender != 1 else 0.0
+	if autotest and multiplayer.is_server():
+		print("[ability] %d %s" % [owner_id, kind])
+	float_text(t.position + Vector2(0, -40), name_txt, Color(0.75, 1.0, 1.0))
+	match kind:
+		"block":
+			t.block_left = 0.7 + lag_bonus
+			Sfx.play("card_pick", t.position, -8.0)
+		"dash":
+			spawn_fx(t.position, 26.0 * t.size_k, Color(0.4, 1.0, 0.9), 0.25, false)
+			Sfx.play("boost", t.position, -2.0)
+		"mine":
+			var m: Node2D = MineScript.new()
+			m.name = "M_%d_%d" % [owner_id, salt]
+			m.owner_id = owner_id
+			m.color = t.color
+			m.position = t.position - Vector2.RIGHT.rotated(t.rotation) * (t.radius + 14.0)
+			bullet_layer.add_child(m)
+			mines[String(m.name)] = m
+			var own: Array = []
+			for k in mines:
+				if mines[k].owner_id == owner_id:
+					own.append(k)
+			if own.size() > 3:  # не больше трёх мин на танк
+				_remove_mine(own[0])
+		"repair":
+			spawn_fx(t.position, 34.0 * t.size_k, Color(0.5, 1.0, 0.5), 0.4, false)
+			Sfx.play("level", t.position, -6.0)
+			if multiplayer.is_server():
+				var nh := minf(float(t.st["max_hp"]), t.hp + 40.0)
+				rpc_set_hp.rpc(owner_id, nh, t.shield_left, false)
+		"pulse":
+			spawn_fx(t.position, 230.0, Color(0.7, 0.55, 1.0), 0.35, false)
+			spawn_fx(t.position, 120.0, Color(0.8, 0.7, 1.0, 0.5), 0.25, true)
+			Sfx.play("boom", t.position, -6.0)
+			shake(4.0, t.position)
+			if multiplayer.is_server():
+				for id in tanks:
+					var o: Node2D = tanks[id]
+					if id == owner_id or o.dead or same_team(id, owner_id):
+						continue
+					var d: float = o.position.distance_to(t.position)
+					if d < 230.0:
+						var heavy := 0.35 if arena.bosses.has(id) else 1.0
+						rpc_status.rpc(id, 0.6, 2.0, 0.0, (o.position - t.position).normalized() * 650.0 * heavy)
+		"volley":
+			rpc_hedgehog(owner_id, salt, 12)
+			Sfx.play("shot", t.position, 0.0)
+		"overdrive":
+			t.overdrive_left = 4.0
+			Sfx.play("boost", t.position, 0.0)
+		"shield":
+			t.block_left = 2.5 + lag_bonus
+			Sfx.play("card_pick", t.position, -2.0)
+		"rocket":
+			var s: Dictionary = stats[owner_id]
+			var b: Node2D = BulletScript.new()
+			b.name = "R_%d_%d" % [owner_id, salt]
+			b.game = self
+			b.owner_id = owner_id
+			b.owner_immune = true
+			b.dir = Vector2.RIGHT.rotated(aim)
+			b.position = t.position + b.dir * (t.radius + 10.0)
+			b.speed = 380.0
+			b.damage = float(s["damage"]) * 2.0
+			b.bounces_left = 0
+			b.radius = 8.0
+			b.explode = 70.0
+			b.homing = 3.5
+			b.color = Color(1, 0.35, 0.25)
+			bullet_layer.add_child(b)
+			Sfx.play("shot_mortar", t.position, 0.0)
+		"aura":
+			spawn_fx(t.position, 220.0, Color(0.5, 1.0, 0.5), 0.45, false)
+			spawn_fx(t.position, 220.0, Color(0.5, 1.0, 0.5, 0.25), 0.3, true)
+			Sfx.play("level", t.position, -4.0)
+			if multiplayer.is_server():
+				for id in tanks:
+					var o: Node2D = tanks[id]
+					if o.dead or (id != owner_id and not same_team(id, owner_id)):
+						continue
+					if o.position.distance_to(t.position) < 220.0:
+						rpc_set_hp.rpc(id, minf(float(o.st["max_hp"]), o.hp + 30.0), o.shield_left, false)
+
+
+func _remove_mine(key: String) -> void:
+	if mines.has(key):
+		var m: Node2D = mines[key]
+		mines.erase(key)
+		if is_instance_valid(m):
+			m.queue_free()
+
+
+func _clear_mines() -> void:
+	for k in mines.keys():
+		_remove_mine(k)
+
+
+func _host_mines() -> void:
+	for k in mines.keys():
+		var m: Node2D = mines[k]
+		if not is_instance_valid(m):
+			mines.erase(k)
+			continue
+		if not m.is_armed():
+			continue
+		for id in tanks:
+			var o: Node2D = tanks[id]
+			if o.dead or id == m.owner_id or same_team(id, m.owner_id):
+				continue
+			if o.position.distance_to(m.position) < o.radius + 24.0:
+				rpc_mine_boom.rpc(k, m.position)
+				host_explosion(m.position, m.owner_id, MINE_DAMAGE, MINE_RADIUS, 0)
+				break
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_mine_boom(key: String, pos: Vector2) -> void:
+	_remove_mine(key)
+	rpc_blast_fx(pos, MINE_RADIUS)
+
+
+func host_explosion(pos: Vector2, owner_id: int, dmg: float, radius: float, exclude: int, hurts_owner: bool = false) -> void:
+	for pid in props.keys():
+		if props.has(pid) and props[pid].position.distance_to(pos) < radius + 18.0:
+			host_damage_prop(pid, dmg * 1.5, owner_id)
+	for id in tanks.keys():
+		if id == exclude or tanks[id].dead or same_team(id, owner_id) or (id == owner_id and not hurts_owner):
+			continue
+		if tanks[id].position.distance_to(pos) < radius + tanks[id].radius:
+			host_damage(id, dmg, owner_id)
+			if stats.has(owner_id) and int(stats[owner_id].get("aoe_status", 0)) > 0:
+				host_hit_effects(id, owner_id, (tanks[id].position - pos).normalized())
+
+
+## Эффекты карточек при попадании: лёд, огонь, отбрасывание (решает хост).
+var _burns: Dictionary = {}      # id -> [осталось, урон/с, кто поджёг]
+var _last_hit: Dictionary = {}   # id -> мс последнего урона (для ремдрона)
+var _regen_acc: Dictionary = {}
+var _burn_acc := 0.0
+
+
+func host_hit_effects(victim: int, attacker: int, dir: Vector2) -> void:
+	if not stats.has(attacker) or not tanks.has(victim) or tanks[victim].dead or victim == attacker:
+		return
+	var s: Dictionary = stats[attacker]
+	var slow := float(s.get("slow", 0.0))
+	var knock := float(s.get("knock", 0.0))
+	var burn := float(s.get("burn", 0.0))
+	if burn > 0.0:
+		_burns[victim] = [3.0, burn, attacker]
+	if slow > 0.0 or knock > 0.0 or burn > 0.0:
+		var heavy := 0.35 if arena.bosses.has(victim) else 1.0  # боссов почти не сдвинуть
+		rpc_status.rpc(victim, slow, 1.5 if slow > 0.0 else 0.0, 3.0 if burn > 0.0 else 0.0, dir * knock * 7.0 * heavy)
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_float(pos: Vector2, text: String, col: Color) -> void:
+	float_text(pos, text, col)
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_blast_fx(pos: Vector2, radius: float) -> void:
+	spawn_fx(pos, radius, Color("ffb000"), 0.45, true)
+	spawn_fx(pos, radius * 1.2, Color.WHITE, 0.3, false)
+	Sfx.play("boom", pos, 2.0)
+	shake(8.0, pos)
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_status(id: int, slow: float, slow_t: float, burn_t: float, push: Vector2) -> void:
+	if not tanks.has(id):
+		return
+	var t: Node2D = tanks[id]
+	if slow_t > 0.0:
+		t.slow_left = slow_t
+		t.slow_amt = slow
+	if burn_t > 0.0:
+		t.burn_left = burn_t
+	t.push += push
+
+
+func _host_tick_effects(delta: float) -> void:
+	_burn_acc += delta
+	if _burn_acc >= 0.5:
+		_burn_acc = 0.0
+		for id in _burns.keys():
+			var b: Array = _burns[id]
+			b[0] -= 0.5
+			if not tanks.has(id) or tanks[id].dead or b[0] < 0.0:
+				_burns.erase(id)
+				continue
+			host_damage(id, float(b[1]) * 0.5, int(b[2]))
+	var now := Time.get_ticks_msec()
+	for id in tanks:
+		var t: Node2D = tanks[id]
+		var regen := float(t.st.get("regen", 0.0))
+		if regen <= 0.0 or t.dead or t.hp >= float(t.st["max_hp"]):
+			continue
+		if now - int(_last_hit.get(id, 0)) < 3000:
+			continue
+		_regen_acc[id] = float(_regen_acc.get(id, 0.0)) + delta
+		if _regen_acc[id] >= 0.5:
+			_regen_acc[id] = 0.0
+			rpc_set_hp.rpc(id, minf(t.hp + regen * 0.5, float(t.st["max_hp"])), t.shield_left, false)
+
+
+func host_damage(victim: int, dmg: float, attacker: int) -> void:
+	var t: Node2D = tanks.get(victim)
+	if t == null or t.dead:
+		return
+	if t.protect_left > 0.0:
+		return
+	if debug_god and victim > 0:
+		return  # отладка: игроки бессмертны
+	if t.block_left > 0.0 and attacker != victim:
+		return  # способность «Блок»
+	if t.boosting and int(t.st.get("phase_boost", 0)) > 0 and attacker != victim:
+		return  # Призрак: во время ускорения неуязвим
+	_last_hit[victim] = Time.get_ticks_msec()
+	if int(t.st.get("spikes", 0)) > 0 and attacker != victim:
+		var now := Time.get_ticks_msec()
+		if now - int(_hedgehog_cd.get(victim, -10000)) > 400:
+			_hedgehog_cd[victim] = now
+			rpc_hedgehog.rpc(victim, randi())
+	if t.shield_left > 0:
+		rpc_set_hp.rpc(victim, t.hp, t.shield_left - 1, true)
+		return
+	var new_hp: float = t.hp - dmg
+	rpc_set_hp.rpc(victim, new_hp, t.shield_left, true)
+	if attacker != victim and tanks.has(attacker) and not tanks[attacker].dead:
+		var ls := float(stats[attacker]["lifesteal"])
+		if ls > 0.0:
+			var a: Node2D = tanks[attacker]
+			rpc_set_hp.rpc(attacker, minf(a.hp + dmg * ls, float(stats[attacker]["max_hp"])), a.shield_left, false)
+	if new_hp <= 0.0:
+		if attacker != victim and tanks.has(attacker) and not tanks[attacker].dead and stats.has(attacker):
+			var kh := float(stats[attacker].get("kill_heal", 0.0))
+			if kh > 0.0:
+				var at: Node2D = tanks[attacker]
+				rpc_set_hp.rpc(attacker, minf(at.hp + kh, float(stats[attacker]["max_hp"])), at.shield_left, false)
+		var blast := float(t.st.get("death_blast", 0.0))
+		if blast > 0.0:
+			rpc_blast_fx.rpc(t.position, blast)
+			host_explosion(t.position, victim, float(t.st.get("death_dmg", 0.0)), blast, victim)
+		rpc_tank_died.rpc(victim, attacker)
+		if mode == "arena":
+			arena.host_on_death(victim, attacker)
+		else:
+			_host_check_round_end()
+
+
+var _hedgehog_cd: Dictionary = {}
+
+
+## «Ёж»: ответный залп во все стороны (запускает хост от имени танка).
+@rpc("authority", "call_local", "reliable")
+func rpc_hedgehog(id: int, salt: int, count: int = 0) -> void:
+	if not tanks.has(id) or tanks[id].dead:
+		return
+	var t: Node2D = tanks[id]
+	var s: Dictionary = stats[id]
+	var n := count if count > 0 else int(s.get("spikes", 8))
+	for i in n:
+		var b: Node2D = BulletScript.new()
+		b.name = "H_%d_%d_%d" % [id, salt, i]
+		b.game = self
+		b.owner_id = id
+		b.owner_immune = true
+		b.dir = Vector2.RIGHT.rotated(TAU * i / n + t.rotation)
+		b.position = t.position + b.dir * (t.radius + 6.0)
+		b.speed = 420.0
+		b.damage = float(s["damage"]) * 0.6
+		b.bounces_left = 0
+		b.radius = 4.0
+		b.color = t.color.lightened(0.4)
+		bullet_layer.add_child(b)
+	Sfx.play("shot", t.position, -4.0)
+
+
+## Синергия «Кровавый щит»: хост восстанавливает щит по таймеру.
+var _shield_timers: Dictionary = {}
+
+
+func _physics_process(delta: float) -> void:
+	if not multiplayer.is_server() or phase != Phase.FIGHT:
+		return
+	_host_tick_effects(delta)
+	_host_mines()
+	for id in tanks:
+		var t: Node2D = tanks[id]
+		var regen := float(t.st.get("shield_regen", 0.0))
+		if regen <= 0.0 or t.dead:
+			continue
+		_shield_timers[id] = float(_shield_timers.get(id, 0.0)) + delta
+		if _shield_timers[id] >= regen:
+			_shield_timers[id] = 0.0
+			if t.shield_left < int(t.st["shield"]):
+				rpc_set_hp.rpc(id, t.hp, t.shield_left + 1, false)
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_remove_bullet(bname: String, pos: Vector2) -> void:
+	var b := bullet_layer.get_node_or_null(bname)
+	if b:
+		b.dead = true
+		b.queue_free()
+	spawn_fx(pos, 16.0, Color.WHITE, 0.2, false)
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_set_hp(id: int, hp: float, shield: int, was_hit: bool) -> void:
+	if not tanks.has(id):
+		return
+	var t: Node2D = tanks[id]
+	var delta_hp: float = hp - t.hp
+	t.hp = hp
+	t.shield_left = shield
+	if was_hit:
+		t.hit_flash = 0.1
+		Sfx.play("hit", t.position, -3.0)
+		if delta_hp < -0.5:
+			float_text(t.position, str(int(round(-delta_hp))), Color(1, 0.85, 0.4))
+		else:
+			float_text(t.position, "щит", Color(0.4, 0.85, 1.0))
+		if id == multiplayer.get_unique_id():
+			shake(7.0)
+			hurt_overlay.color.a = 0.35
+	elif delta_hp > 0.5:
+		float_text(t.position, "+%d" % int(round(delta_hp)), Color(0.5, 1, 0.5))
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_tank_died(id: int, attacker: int = 0) -> void:
+	if not tanks.has(id):
+		return
+	var me := multiplayer.get_unique_id()
+	if id == me:
+		progress.event("death")
+	elif attacker == me and not same_team(id, me):
+		progress.event("kill")
+	var t: Node2D = tanks[id]
+	t.dead = true
+	t.hp = 0
+	spawn_fx(t.position, 60.0 * t.size_k, t.color, 0.5, true)
+	spawn_fx(t.position, 90.0 * t.size_k, Color.WHITE, 0.4, false)
+	Sfx.play("death", t.position, 2.0)
+	shake(14.0 if id == multiplayer.get_unique_id() else 9.0, t.position)
+
+
+func _host_check_round_end() -> void:
+	if round_over_sent:
+		return
+	var alive_teams := {}
+	for id in tanks:
+		if not tanks[id].dead:
+			alive_teams[teams[id]] = true
+	if alive_teams.size() > 1:
+		return
+	round_over_sent = true
+	var winner: int = alive_teams.keys()[0] if alive_teams.size() == 1 else -1
+	if balance:
+		phase = Phase.ROUND_END
+		balance.call_deferred("on_round", winner)
+		return
+	if winner != -1:
+		wins[winner] += 1
+	rpc_round_result.rpc(winner, wins)
+	await get_tree().create_timer(1.5).timeout
+	if mode != "duel" or phase == Phase.MENU:
+		return
+	if winner != -1 and wins[winner] >= WINS_TO_WIN:
+		rpc_match_over.rpc(winner)
+		return
+	if winner == -1:
+		_host_next_round()
+		return
+	# все, кто проиграл раунд, выбирают карточку
+	pending_picks = {}
+	var losers: Array = []
+	for t in team_ids():
+		if t != winner:
+			losers += team_members(t)
+	for id in losers:
+		pending_picks[id] = Cards.random_options(3, rng, cards_taken.get(id, []), card_pool_for(id))
+	rpc_show_pick.rpc(pending_picks)
+	for id in pending_picks.keys():
+		if ai_driven(id):
+			get_tree().create_timer(1.0).timeout.connect(func() -> void: _host_apply_pick(id, rng.randi_range(0, 2)))
+
+
+func _team_name(t: int) -> String:
+	var members := team_members(t)
+	if members.size() == 1:
+		return _player_name(members[0])
+	if members.has(multiplayer.get_unique_id()):
+		return "Ваша команда"
+	return "Оранжевые" if t == 0 else "Синие"
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_round_result(winner: int, w: Dictionary) -> void:
+	wins = w
+	phase = Phase.ROUND_END
+	if winner == -1:
+		center_label.text = "Ничья"
+	else:
+		var n := _team_name(winner)
+		center_label.text = "%s %s раунд" % [n, "выигрывают" if team_members(winner).size() > 1 and n != "Ваша команда" else "выигрывает"]
+	_update_duel_hud()
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_show_pick(picks: Dictionary) -> void:
+	phase = Phase.PICK
+	pending_picks = picks
+	center_label.text = ""
+	for c in pick_row.get_children():
+		pick_row.remove_child(c)
+		c.queue_free()
+	var me := multiplayer.get_unique_id()
+	var mine := picks.has(me)
+	if mine:
+		var options: Array = picks[me]
+		open_card_screen(options, "Раунд проигран — выберите карточку", "duel", func(i: int) -> void: rpc_request_pick.rpc_id(1, i))
+		if autopilot:
+			get_tree().create_timer(0.5).timeout.connect(func() -> void: rpc_request_pick.rpc_id(1, rng.randi_range(0, options.size() - 1)))
+	else:
+		_cs_opts = []
+		_cs_src = "duel"
+		pick_title.text = "Соперники выбирают карточки…"
+		pick_panel.visible = true
+
+
+@rpc("any_peer", "call_local", "reliable")
+func rpc_request_pick(idx: int) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	if sender == 0:
+		sender = multiplayer.get_unique_id()
+	_host_apply_pick(sender, idx)
+
+
+func _host_apply_pick(picker: int, idx: int) -> void:
+	if phase != Phase.PICK or not pending_picks.has(picker):
+		return
+	var opts: Array = pending_picks[picker]
+	if idx < 0 or idx >= opts.size():
+		return
+	pending_picks.erase(picker)
+	rpc_card_applied.rpc(picker, opts[idx])
+	if pending_picks.is_empty():
+		await get_tree().create_timer(0.8).timeout
+		if mode == "duel" and phase != Phase.MENU:
+			_host_next_round()
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_card_applied(picker: int, card_id: String) -> void:
+	Cards.apply(stats[picker], card_id)
+	cards_taken[picker].append(card_id)
+	pending_picks.erase(picker)
+	if picker == multiplayer.get_unique_id():
+		progress.event("card")
+		if card_id.begins_with("syn_"):
+			progress.event("synergy")
+	if picker == multiplayer.get_unique_id() or pending_picks.is_empty():
+		pick_panel.visible = false
+	center_label.text = "%s: «%s»" % [_player_name(picker), Cards.get_card(card_id)["name"]]
+	if picker == multiplayer.get_unique_id():
+		Sfx.play("card_pick")
+	if autotest:
+		print("[autotest] %s взял %s" % [picker, card_id])
+	_update_duel_hud()
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_match_over(winner: int) -> void:
+	phase = Phase.MATCH_OVER
+	center_label.text = ""
+	if is_ffa():
+		var parts: Array = []
+		for t in team_ids():
+			parts.append("%s: %d" % [_team_name(t), int(wins.get(t, 0))])
+		over_label.text = "%s — победа в матче!\n%s" % [_team_name(winner), "   ".join(parts)]
+	else:
+		over_label.text = "%s — победа в матче!\n%d : %d" % [_team_name(winner), wins[0], wins[1]]
+	var me_won: bool = teams.get(multiplayer.get_unique_id(), -1) == winner
+	Sfx.play("victory" if me_won else "defeat")
+	progress.match_end(me_won)
+	over_label.text += _award_xp(15 + wins.get(teams.get(multiplayer.get_unique_id(), 0), 0) * 5 + (30 if me_won else 0))
+	rematch_btn.visible = multiplayer.is_server()
+	lobby_back_btn.visible = is_net_host()
+	over_panel.visible = true
+	if autotest:
+		print("[autotest] MATCH OVER winner_team=%s wins=%s rounds=%d" % [winner, wins, round_num])
+		_autotest_end()
+
+
+
+func show_arena_over(order: Array) -> void:
+	phase = Phase.MATCH_OVER
+	center_label.text = ""
+	var lines: Array = ["Время вышло!", ""]
+	if arena.submode == "siege":
+		var w: Array = arena.siege.team_wins
+		lines[0] = "Матч окончен!"
+		lines[1] = "%s  (оранжевые %d : %d синие)\n" % ["Победили оранжевые!" if w[0] > w[1] else ("Победили синие!" if w[1] > w[0] else "Ничья!"), w[0], w[1]]
+		arena.siege.stop()
+	if arena.submode == "poly" and arena.poly.teams_on:
+		var tt: Array = arena.poly.team_totals()
+		lines[1] = "%s  (оранжевые %d : %d синие)\n" % ["Победили оранжевые!" if tt[0] > tt[1] else ("Победили синие!" if tt[1] > tt[0] else "Ничья!"), tt[0], tt[1]]
+	for i in order.size():
+		var id: int = order[i]
+		lines.append("%d. %s — %d очков, %d уничтожено" % [i + 1, _player_name(id), arena.score[id], arena.kills[id]])
+	over_label.text = "\n".join(lines)
+	var me := multiplayer.get_unique_id()
+	var won_a: bool = order.size() > 0 and order[0] == me
+	if arena.submode == "siege":
+		var sw: Array = arena.siege.team_wins
+		won_a = sw[int(teams.get(me, 0))] > sw[1 - int(teams.get(me, 0))]
+	elif arena.submode == "poly" and arena.poly.teams_on:
+		var pt: Array = arena.poly.team_totals()
+		won_a = pt[int(teams.get(me, 0))] > pt[1 - int(teams.get(me, 0))]
+	progress.match_end(won_a)
+	Sfx.play("victory" if won_a else "defeat")
+	over_label.text += _award_xp(10 + int(arena.score.get(me, 0)) / 8 + int(arena.kills.get(me, 0)) * 3)
+	rematch_btn.visible = multiplayer.is_server()
+	lobby_back_btn.visible = is_net_host()
+	over_panel.visible = true
+	if autotest and arena.submode == "poly":
+		for id in order:
+			print("[polystat] %d ур.%d опыт %d классы %s прокачка %s команда %s" % [id, arena.level.get(id, 0), arena.score.get(id, 0), arena.poly.classes.get(id, []), arena.poly.stat_lv.get(id, []), teams.get(id, -1)])
+		if arena.poly.teams_on:
+			print("[polystat] команды ", arena.poly.team_totals())
+	if autotest:
+		print("[autotest] ARENA OVER ", lines)
+		for id in order:
+			print("[arenastat] %s %d %d" % [stats.get(id, {}).get("class", "-"), arena.score[id], arena.kills[id]])
+		_autotest_end()
+
+
+func _round_table() -> String:
+	var ids: Array = arena.score.keys()
+	ids.sort_custom(func(a, b): return int(arena.round_wins.get(a, 0)) * 100000 + int(arena.score[a]) > int(arena.round_wins.get(b, 0)) * 100000 + int(arena.score[b]))
+	var lines: Array = []
+	for id in ids:
+		var pc: Array = arena.perm.get(id, [])
+		lines.append("%s — побед: %d   очки за раунд: %d   постоянных карточек: %d" % [_player_name(id), int(arena.round_wins.get(id, 0)), int(arena.score[id]), pc.size()])
+	return "\n".join(lines)
+
+
+func show_round_over(winner: int, no: int) -> void:
+	phase = Phase.MATCH_OVER
+	center_label.text = ""
+	death_label.text = ""
+	offer_hint.text = ""
+	_set_pause(false)
+	round_waiting = arena.perm_offers.keys() if multiplayer.is_server() else []
+	var me := multiplayer.get_unique_id()
+	round_title.text = "Раунд %d — победил %s!" % [no, "ты" if winner == me else _player_name(winner)]
+	Sfx.play("victory" if winner == me else "defeat")
+	round_panel.visible = true
+	refresh_round_panel()
+	if autotest:
+		print("[autotest] ROUND %d OVER winner=%s wins=%s t=%ds perm=%s" % [no, winner, arena.round_wins, int(arena.cur_len - arena.time_left), arena.perm])
+		if multiplayer.is_server():
+			get_tree().create_timer(1.5).timeout.connect(func() -> void:
+				if no < 3:
+					arena.host_next_round()
+				else:
+					arena.host_finish_rounds())
+
+
+func refresh_round_panel() -> void:
+	if round_panel == null or not round_panel.visible:
+		return
+	round_label.text = _round_table()
+	for c in round_cards.get_children():
+		round_cards.remove_child(c)
+		c.queue_free()
+	if false:
+		pass
+	else:
+		var wait_names: Array = []
+		for id in round_waiting:
+			wait_names.append(_player_name(id))
+		round_status.text = ("Ещё выбирают карточку: " + ", ".join(wait_names) + "\n" if wait_names.size() > 0 else "") + \
+			("Играем дальше или заканчиваем?" if multiplayer.is_server() else "Хост решает, играть ли дальше")
+	round_next_btn.visible = multiplayer.is_server()
+	round_finish_btn.visible = multiplayer.is_server()
+	round_lobby_btn.visible = is_net_host()
+
+
+func hide_round_panel() -> void:
+	if round_panel:
+		round_panel.visible = false
+
+
+func show_rounds_final(no: int) -> void:
+	phase = Phase.MATCH_OVER
+	center_label.text = ""
+	var ids: Array = arena.score.keys()
+	var best := -1
+	for id in ids:
+		best = maxi(best, int(arena.round_wins.get(id, 0)))
+	var champs: Array = []
+	for id in ids:
+		if int(arena.round_wins.get(id, 0)) == best:
+			champs.append(_player_name(id))
+	var lines: Array = ["Матч окончен после %d раундов" % no, "Чемпион: " + ", ".join(champs), ""]
+	ids.sort_custom(func(a, b): return int(arena.round_wins.get(a, 0)) > int(arena.round_wins.get(b, 0)))
+	for id in ids:
+		lines.append("%s — побед в раундах: %d" % [_player_name(id), int(arena.round_wins.get(id, 0))])
+	over_label.text = "\n".join(lines)
+	var me := multiplayer.get_unique_id()
+	var won := int(arena.round_wins.get(me, 0)) == best
+	progress.match_end(won)
+	Sfx.play("victory" if won else "defeat")
+	over_label.text += _award_xp(10 + no * 12 + int(arena.round_wins.get(me, 0)) * 15)
+	rematch_btn.visible = multiplayer.is_server()
+	lobby_back_btn.visible = is_net_host()
+	over_panel.visible = true
+	if autotest:
+		print("[autotest] ROUNDS FINAL ", lines)
+		_autotest_end()
+
+
+func show_coop_over(w: int, order: Array) -> void:
+	phase = Phase.MATCH_OVER
+	center_label.text = ""
+	var lines: Array = ["Оборона пала на волне %d" % w, ""]
+	progress.record("best_wave", w)
+	progress.match_end(false)
+	for id in order:
+		lines.append("%s — уничтожено врагов: %d" % [_player_name(id), arena.kills[id]])
+	over_label.text = "\n".join(lines)
+	var me := multiplayer.get_unique_id()
+	Sfx.play("defeat")
+	over_label.text += _award_xp(10 + w * 8 + int(arena.kills.get(me, 0)) * 2)
+	rematch_btn.visible = multiplayer.is_server()
+	lobby_back_btn.visible = is_net_host()
+	over_panel.visible = true
+	if autotest:
+		print("[autotest] COOP OVER ", lines)
+		_autotest_end()
+
+
+## Опыт профиля за матч. Возвращает строку для экрана итогов.
+func _award_xp(amount: int) -> String:
+	var opened: Array = Profile.add_xp(amount)
+	var txt := "\n\n+%d опыта · уровень профиля %d" % [amount, Profile.level()]
+	if opened.size() > 0:
+		txt += "\nОткрыто: " + ", ".join(opened)
+		profiles[multiplayer.get_unique_id()] = Profile.public_info()
+	if autotest:
+		print("[autotest] profile +%d xp, level %d, opened %s" % [amount, Profile.level(), opened])
+	return txt
+
+
+func _player_name(id: int) -> String:
+	if id == multiplayer.get_unique_id():
+		return "Вы"
+	return names.get(id, "Бот" if is_bot(id) else "Противник")
+
+
+# ---------- Сеть и лобби ----------
+
+func _on_host_ip() -> void:
+	Net.leave()
+	Net.host_enet()
+
+
+func _diag_on() -> void:
+	diag.panel.visible = true
+
+
+func _start_netlog() -> void:
+	Engine.time_scale = 1.0
+	var t := Timer.new()
+	t.wait_time = 0.1
+	t.ignore_time_scale = true
+	t.autostart = true
+	add_child(t)
+	t.timeout.connect(func() -> void:
+		if tanks.is_empty():
+			return
+		var parts: Array = []
+		for id in tanks:
+			var tk: Node2D = tanks[id]
+			if is_instance_valid(tk):
+				parts.append("%d:%.1f:%.1f" % [id, tk.position.x, tk.position.y])
+		print("[nl] %d %d %s" % [Time.get_unix_time_from_system() * 1000.0, multiplayer.get_unique_id(), " ".join(parts)]))
+
+
+func _on_join_ip() -> void:
+	Net.leave()
+	var addr := ip_edit.text.strip_edges()
+	if addr == "":
+		addr = "127.0.0.1"
+	if addr.is_valid_int() and addr.length() >= 15:
+		# длинное число — это код Steam-лобби (запасной путь, если не открылся оверлей Steam)
+		Net.join_steam_lobby(int(addr))
+		_show_lobby(false)
+		return
+	if Net.join_enet(addr):
+		_show_lobby(false)
+
+
+func _on_hosting_started() -> void:
+	names = {1: my_name()}
+	profiles = {1: Profile.public_info()}
+	_show_lobby(true)
+
+
+func _on_peer_connected(id: int) -> void:
+	diag.log_event("Подключился игрок id %d" % id)
+	if not multiplayer.is_server():
+		return
+	Net.tune_timeout(id)
+	if phase != Phase.WAITING or names.size() >= MAX_PLAYERS:
+		# матч уже идёт или мест нет: объясняем и отключаем
+		rpc_kicked.rpc_id(id, "Матч уже идёт — подождите конца матча." if phase != Phase.WAITING else "В лобби нет мест (максимум %d)." % MAX_PLAYERS)
+		if multiplayer.multiplayer_peer is ENetMultiplayerPeer:
+			# отключить сразу после отправки причины
+			(multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(id).peer_disconnect_later()
+		else:
+			get_tree().create_timer(0.5).timeout.connect(func() -> void:
+				if multiplayer.multiplayer_peer and multiplayer.get_peers().has(id):
+					multiplayer.multiplayer_peer.disconnect_peer(id))
+		return
+	names[id] = "Игрок %d" % (id % 1000)
+	rpc_lobby.rpc(names, profiles)
+
+
+@rpc("any_peer", "reliable")
+func rpc_register_profile(info: Dictionary) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	if names.has(sender):
+		var n := str(info.get("name", "Игрок")).substr(0, 24)
+		names[sender] = n
+		profiles[sender] = {"name": n, "color": str(info.get("color", "ffffff")), "skin": str(info.get("skin", "plain")),
+			"cards": info.get("cards", []), "classes": info.get("classes", [])}
+		rpc_lobby.rpc(names, profiles)
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_lobby(p_names: Dictionary, p_profiles: Dictionary) -> void:
+	names = p_names
+	profiles = p_profiles
+	if phase == Phase.MENU or phase == Phase.WAITING:
+		_show_lobby(multiplayer.is_server())
+	_refresh_lobby()
+	if multiplayer.is_server() and autostart_mode != "" and names.size() >= autostart_players:
+		var m := autostart_mode
+		autostart_mode = ""
+		get_tree().create_timer(0.5).timeout.connect(_autostart.bind(m))
+
+
+func _autostart(m: String) -> void:
+	match m:
+		"arena": _lobby_start_arena()
+		"coop": _lobby_start_coop()
+		"teams": _lobby_start_teams()
+		"ffa": _lobby_start_ffa()
+		"poly": _lobby_start_poly()
+		"siege": _lobby_start_siege()
+		_: _lobby_start_duel()
+
+
+func _on_peer_disconnected(id: int) -> void:
+	diag.log_event("Отключился игрок %s (id %d)" % [str(names.get(id, "?")), id])
+	if not multiplayer.is_server():
+		return
+	if phase == Phase.WAITING:
+		names.erase(id)
+		profiles.erase(id)
+		rpc_lobby.rpc(names, profiles)
+	elif phase != Phase.MENU and players.has(id):
+		# игрок вышел посреди матча: его танк доигрывает бот, матч не обрывается
+		rpc_player_left.rpc(id)
+		if mode == "duel" and pending_picks.has(id):
+			_host_apply_pick(id, rng.randi_range(0, 2))
+		if mode == "arena" and arena.pending.has(id):
+			for opts in arena.pending[id]:
+				arena.rpc_arena_card.rpc(id, opts[rng.randi_range(0, opts.size() - 1)])
+			arena.pending[id] = []
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_player_left(id: int) -> void:
+	takeover[id] = true
+	var n: String = names.get(id, "Игрок")
+	names[id] = n + " (бот)"
+	if tanks.has(id):
+		tanks[id].use_ai = multiplayer.is_server()
+		tanks[id].display_name = names[id]
+	flash_text("%s вышел, его танк ведёт бот" % n)
+	if mode == "arena":
+		refresh_arena_hud()
+	else:
+		_update_duel_hud()
+
+
+@rpc("authority", "reliable")
+func rpc_kicked(reason: String) -> void:
+	_kick_reason = reason
+
+
+func _on_connected_to_server() -> void:
+	Net.tune_timeout(1)
+	lobby_status.text = "Подключено. Ждём, пока хост начнёт игру."
+	rpc_register_profile.rpc_id(1, Profile.public_info())
+
+
+func _on_connection_failed() -> void:
+	_back_to_menu("Не удалось подключиться: хост недоступен или матч уже идёт.")
+
+
+func _on_server_disconnected() -> void:
+	var msg := _kick_reason if _kick_reason != "" else "Хост отключился."
+	_kick_reason = ""
+	if autotest:
+		print("[autotest] disconnected: ", msg)
+	_back_to_menu(msg)
+
+
+func _lobby_humans() -> Array:
+	var ids: Array = names.keys().filter(func(i): return not is_bot(i))
+	ids.sort()
+	return ids
+
+
+func _refresh_settings() -> void:
+	if bots_btn == null:
+		return
+	bots_btn.text = "Боты: %s" % ("авто" if bot_setting < 0 else ("нет" if bot_setting == 0 else str(bot_setting)))
+	skill_btn.text = "Сложность: %s" % SKILL_NAMES[bot_skill]
+	format_btn.text = "Арена: %s" % ["один матч 5 мин", "раунды по 2 мин", "раунды, 1 жизнь", "раунды, 3 жизни", "раунды, 5 жизней"][arena_format]
+	teams_btn.footer = "боты в пару" if bot_setting != 0 else "только люди"
+	teams_btn.queue_redraw()
+	coop_btn.footer = "запустить для всех" if bot_setting <= 0 else "+%d бота-союзника" % mini(bot_setting, 3)
+	coop_btn.queue_redraw()
+	poly_teams_btn.text = "Полигон: %s" % ("2 команды" if arena.poly_teams else "каждый сам")
+	poly_btn.footer = "2 команды" if arena.poly_teams else "каждый сам за себя"
+	poly_btn.queue_redraw()
+
+
+## Сколько ботов добавить, если до полного состава не хватает `missing`.
+func bots_to_add(missing: int) -> int:
+	return maxi(0, missing) if bot_setting < 0 else mini(bot_setting, maxi(0, missing))
+
+
+func _lobby_start_duel() -> void:
+	var humans := _lobby_humans()
+	if humans.size() != 2:
+		lobby_status.text = "Дуэль 1 на 1 — ровно на двоих. Втроём выберите «2 на 2» или арену."
+		return
+	var r := _make_teams(humans, false)
+	_start_duel(r[0], r[1])
+
+
+func _lobby_start_teams() -> void:
+	var r := _make_teams(_lobby_humans(), true)
+	if r[0].size() < 2:
+		lobby_status.text = "Нужно хотя бы двое: позовите друга или включите ботов."
+		return
+	_start_duel(r[0], r[1])
+
+
+func _lobby_start_arena() -> void:
+	var humans := _lobby_humans()
+	var bots := bots_to_add(arena.TOTAL_TANKS - humans.size())
+	if humans.size() + bots < 2:
+		lobby_status.text = "На арене нужно хотя бы двое: позовите друга или включите ботов."
+		return
+	arena.rounds_mode = arena_format > 0
+	arena.lives_per_round = ARENA_LIVES[arena_format]
+	arena.host_start(humans, "ffa", bots)
+
+
+func _lobby_start_coop() -> void:
+	arena.host_start(_lobby_humans(), "coop", 0 if bot_setting <= 0 else mini(bot_setting, 3))
+
+
+func _input(event: InputEvent) -> void:
+	if pad_aiming and event is InputEventMouseMotion and event.relative.length() > 3.0:
+		pad_aiming = false
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	# геймпад: выбор карточки крестовиной, «взять» — A
+	if event is InputEventJoypadButton and event.pressed and card_screen_open():
+		for i in 3:
+			if event.is_action_pressed("card_%d" % (i + 1)):
+				_card_screen_select(i)
+				return
+		if _cs_sel >= 0 and event.is_action_pressed("ui_accept"):
+			_card_screen_choose(_cs_sel)
+			return
+	if (event is InputEventKey or event is InputEventJoypadButton) and event.pressed and not event.is_echo():
+		if settings_panel != null and settings_panel.visible:
+			return
+		if event.is_action_pressed("cards") and mode == "arena" and phase == Phase.FIGHT:
+			arena_tab_open = not arena_tab_open
+			return
+		if event.is_action_pressed("pause") and phase in [Phase.COUNTDOWN, Phase.FIGHT, Phase.ROUND_END, Phase.PICK]:
+			_set_pause(not pause_open)
+			return
+	if event is InputEventKey and event.pressed and not event.echo:
+		var kc: int = event.physical_keycode
+		if card_screen_open() and kc >= KEY_1 and kc <= KEY_4:
+			_card_screen_select(kc - KEY_1)
+		elif card_screen_open() and _cs_sel >= 0 and kc in [KEY_ENTER, KEY_KP_ENTER]:
+			_card_screen_choose(_cs_sel)
+			return
+		if mode == "arena" and arena.submode == "poly" and not card_screen_open() and kc >= KEY_1 and kc <= KEY_8 and phase == Phase.FIGHT:
+			arena.poly.request_stat(kc - KEY_1)
+			return
+		if event.physical_keycode == KEY_F11:
+			_toggle_fullscreen()
+
+
+func _set_pause(on: bool) -> void:
+	pause_open = on
+	if pause_panel:
+		pause_panel.visible = on
+		if on:
+			_refresh_pause()
+
+
+func _refresh_pause() -> void:
+	pause_music_btn.text = "Музыка: вкл" if Profile.music_on else "Музыка: выкл"
+	pause_lobby_btn.visible = is_net_host()
+
+
+func _show_menu_mock(v: int) -> void:
+	menu_panel.visible = false
+	var m: Control = load("res://scripts/mock/menu_mock.gd").new()
+	m.variant = v
+	ui.add_child(m)
+
+
+func is_net_host() -> bool:
+	return multiplayer.is_server() and Net.mode in ["enet", "steam"]
+
+
+func _quit_game() -> void:
+	Net.leave()
+	get_tree().quit()
+
+
+## Хост: закончить матч и вернуть всех в лобби (группа не распадается, можно выбрать другой режим).
+func host_back_to_lobby() -> void:
+	if not is_net_host():
+		_back_to_menu("")
+		return
+	var keep := {}
+	var keep_p := {}
+	for id in names:
+		if id == 1 or multiplayer.get_peers().has(id):
+			keep[id] = str(profiles.get(id, {}).get("name", str(names[id]).trim_suffix(" (бот)")))
+			if profiles.has(id):
+				keep_p[id] = profiles[id]
+	names = keep
+	profiles = keep_p
+	rpc_back_to_lobby.rpc()
+	rpc_lobby.rpc(names, profiles)
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_back_to_lobby() -> void:
+	hide_round_panel()
+	close_card_screen()
+	arena_tab_open = false
+	_set_pause(false)
+	death_label.text = ""
+	offer_hint.text = ""
+	center_label.text = ""
+	arena.stop()
+	arena.active = false
+	mode = "duel"
+	_clear_world()
+	set_world(DUEL_RECT, LAYOUTS[0]["walls"])
+	players = []
+	takeover.clear()
+	pending_picks = {}
+	pick_panel.visible = false
+	over_panel.visible = false
+	Sfx.play_music("menu")
+	_show_lobby(multiplayer.is_server())
+	if autotest:
+		print("[autotest] back in lobby, players: ", names.size())
+	var m := relobby_mode
+	relobby_mode = ""
+	if multiplayer.is_server() and m != "":
+		get_tree().create_timer(1.0).timeout.connect(_autostart.bind(m))
+
+
+func _autotest_end() -> void:
+	if relobby_mode != "":
+		if multiplayer.is_server():
+			get_tree().create_timer(1.0).timeout.connect(host_back_to_lobby)
+		return
+	get_tree().create_timer(1.0).timeout.connect(func() -> void: get_tree().quit())
+
+
+func _toggle_fullscreen() -> void:
+	var w := get_window()
+	w.mode = Window.MODE_WINDOWED if w.mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN] else Window.MODE_FULLSCREEN
+
+
+func _back_to_menu(msg: String) -> void:
+	Net.leave()
+	if autotest:
+		print("[autotest] back to menu: ", msg)
+		get_tree().quit()
+		return
+	_show_menu(msg)
+
+
+# ---------- Интерфейс ----------
+
+func _show_menu(msg: String) -> void:
+	phase = Phase.MENU
+	refresh_progress_btn()
+	hide_round_panel()
+	close_card_screen()
+	arena_tab_open = false
+	_set_pause(false)
+	death_label.text = ""
+	offer_hint.text = ""
+	mode = "duel"
+	arena.stop()
+	_clear_world()
+	set_world(DUEL_RECT, LAYOUTS[0]["walls"])
+	hud.visible = false
+	pick_panel.visible = false
+	over_panel.visible = false
+	lobby_panel.visible = false
+	menu_panel.visible = true
+	garage_panel.visible = false
+	editor.visible = false
+	takeover.clear()
+	Sfx.play_music("menu")
+	status_label.text = msg
+	_refresh_map_btns()
+	_refresh_profile_label()
+
+
+func _show_lobby(is_host: bool) -> void:
+	phase = Phase.WAITING
+	menu_panel.visible = false
+	over_panel.visible = false
+	hud.visible = false
+	lobby_panel.visible = true
+	duel_btn.visible = is_host
+	ffa_btn.visible = is_host
+	arena_btn.visible = is_host
+	teams_btn.visible = is_host
+	coop_btn.visible = is_host
+	poly_btn.visible = is_host
+	lobby_wait_label.visible = not is_host
+	settings_row.visible = is_host
+	_refresh_settings()
+	invite_btn.visible = is_host and Net.mode == "steam"
+	_refresh_map_btns()
+	_refresh_lobby()
+
+
+func _refresh_lobby() -> void:
+	var lines: Array = ["Игроки (%d/%d):" % [names.size(), MAX_PLAYERS]]
+	var ids: Array = names.keys()
+	ids.sort()
+	for id in ids:
+		lines.append(("★ " if id == 1 else "• ") + str(names[id]))
+	lobby_label.text = "\n".join(lines)
+
+
+func _update_duel_hud() -> void:
+	if mode != "duel" or players.size() < 2:
+		return
+	if is_ffa():
+		var parts: Array = []
+		for t in team_ids():
+			parts.append("%s: %d" % [_team_name(t), int(wins.get(t, 0))])
+		score_label.text = "   ".join(parts) + "     (до %d побед)" % WINS_TO_WIN
+		cards_left.text = _cards_text(multiplayer.get_unique_id())
+		cards_right.text = ""
+		return
+	score_label.text = "%s  %d  :  %d  %s     (до %d побед)" % [
+		_team_name(0), wins[0], wins[1], _team_name(1), WINS_TO_WIN]
+	for t in 2:
+		var parts: Array = []
+		for id in team_members(t):
+			var c := _cards_text(id)
+			if c != "":
+				parts.append(("— %s —\n" % _player_name(id) if team_members(t).size() > 1 else "") + c)
+		(cards_left if t == 0 else cards_right).text = "\n".join(parts)
+
+
+func refresh_arena_hud() -> void:
+	if mode != "arena":
+		return
+	var coop: bool = arena.submode == "coop"
+	var lines: Array = ["Уничтожено" if coop else "Очки"]
+	var order: Array = arena.ranking()
+	for id in tanks:
+		tanks[id].is_leader = not coop and order.size() > 0 and id == order[0] and int(arena.score.get(id, 0)) > 0
+	for id in order:
+		var hearts := ("  ♥%d" % int(arena.lives.get(id, 0))) if arena.lives_per_round > 0 else ""
+		lines.append("%s  %d%s" % [_player_name(id), arena.kills[id] if coop else arena.score[id], hearts])
+	if arena.submode == "poly" and arena.poly.teams_on:
+		var tt: Array = arena.poly.team_totals()
+		lines[0] = "Оранжевые %d : %d Синие\nОчки" % [tt[0], tt[1]]
+	if arena.submode == "siege":
+		var sg: Node = arena.siege
+		lines = ["Оранжевые %d : %d Синие" % [sg.team_wins[0], sg.team_wins[1]], "монеты · уничтожено"]
+		for tm in 2:
+			for id in order:
+				if int(teams.get(id, -1)) == tm:
+					var fl := "  ⚑" if sg.flags.size() == 2 and int(sg.flags[1 - tm]["carrier"]) == id else ""
+					lines.append("%s%s  %d · %d%s" % ["● " if tm == 0 else "○ ", _player_name(id), int(sg.coins.get(id, 0)), int(arena.kills.get(id, 0)), fl])
+	board_label.text = "\n".join(lines)
+	var me := multiplayer.get_unique_id()
+	if coop and tanks.has(me):
+		var cls2: String = stats.get(me, {}).get("class", "")
+		level_label.text = "Карточек %d   вагонов %d/%d   %s" % [cards_taken.get(me, []).size(), tanks[me].wagons - tanks[me].wagons_lost, tanks[me].wagons,
+			Cards.get_card(cls2)["name"] if cls2 != "" else "класс после %d-й волны" % Cards.CLASS_LEVEL]
+	elif arena.submode == "siege":
+		var sg2: Node = arena.siege
+		var my_t: int = int(teams.get(me, 0))
+		var fl_txt := ""
+		if sg2.flags.size() == 2:
+			var mine: Dictionary = sg2.flags[my_t]
+			var theirs: Dictionary = sg2.flags[1 - my_t]
+			fl_txt = "   ваш флаг: %s   флаг врага: %s" % [{"home": "на базе", "carried": "УКРАДЕН", "dropped": "брошен"}[mine["state"]],
+				"У ВАС — везите домой!" if int(theirs["carrier"]) == me else {"home": "на их базе", "carried": "у вашей команды", "dropped": "брошен"}[theirs["state"]]]
+		level_label.text = "Монеты %d   улучшений %d%s" % [int(sg2.coins.get(me, 0)), cards_taken.get(me, []).size(), fl_txt]
+	elif arena.submode == "poly" and arena.level.has(me):
+		var plv: int = arena.level[me]
+		var chain: Array = arena.poly.classes.get(me, [])
+		var names_c: Array = chain.map(func(c): return Cards.get_card(c)["name"])
+		var nxt := ""
+		if chain.size() < arena.poly.TIERS.size():
+			nxt = "  · след. класс на %d ур." % arena.poly.TIERS[chain.size()]
+		level_label.text = "Уровень %d   опыт %d/%d   %s%s" % [plv, arena.xp[me], arena.poly.xp_need(plv) if plv < arena.poly.MAX_LEVEL else 0,
+			(" → ".join(names_c)) if not names_c.is_empty() else "без класса", nxt]
+	elif arena.level.has(me):
+		var lvl: int = arena.level[me]
+		var cls: String = stats.get(me, {}).get("class", "")
+		var cls_text: String = Cards.get_card(cls)["name"] if cls != "" else "класс на %d ур." % Cards.CLASS_LEVEL
+		var wag: int = tanks[me].wagons if tanks.has(me) else 0
+		level_label.text = "Уровень %d   энергия %d/%d   вагонов %d   %s" % [
+			lvl, arena.xp[me], arena.xp_needed(lvl), wag, cls_text]
+	_refresh_poly_panel()
+	refresh_siege_panel()
+	offer_hint.text = ""
+	var n_off: int = arena.my_offers.size()
+	if n_off > 0 and phase == Phase.FIGHT and not card_screen_open():
+		if arena.submode == "poly":
+			offer_hint.text = "Доступен новый класс танка — нажмите Tab"
+		elif arena.submode == "siege":
+			offer_hint.text = "Улучшение ждёт выбора — Tab"
+		else:
+			offer_hint.text = "Карточек ждёт: %d — выбор после гибели%s (или Tab)" % [n_off, " и между волнами" if arena.submode == "coop" else (" и между раундами" if arena.rounds_mode else "")]
+
+
+func _siege_button(key: String) -> void:
+	var sg: Node = arena.siege
+	match key:
+		"upgrade":
+			sg.tool = ""
+			sg.buy_upgrade()
+		"ready":
+			sg.tool = ""
+			sg.set_ready()
+		_:
+			sg.tool = "" if sg.tool == key else key
+	refresh_siege_panel()
+
+
+func refresh_siege_panel() -> void:
+	if siege_panel == null:
+		return
+	var sg: Node = arena.siege
+	var on: bool = mode == "arena" and arena.submode == "siege" and sg.on and sg.building and phase == Phase.COUNTDOWN
+	siege_panel.visible = on
+	if not on:
+		return
+	var me := multiplayer.get_unique_id()
+	var c: int = int(sg.coins.get(me, 0))
+	for key in ["wall", "turret", "mini"]:
+		var b: Button = siege_btns[key]
+		b.text = "%s%s  %d" % ["▶ " if sg.tool == key else "", sg.ITEMS[key][0], int(sg.ITEMS[key][1])]
+		b.disabled = c < int(sg.ITEMS[key][1])
+	var ub: Button = siege_btns["upgrade"]
+	ub.text = "Улучшить танк  %d" % sg.upgrade_cost(me)
+	ub.disabled = c < sg.upgrade_cost(me) or not arena.my_offers.is_empty()
+	var rb: Button = siege_btns["ready"]
+	rb.text = "Готов ✓" if sg.ready_ids.has(me) else "Готов"
+	rb.disabled = sg.ready_ids.has(me)
+	if sg.tool != "":
+		siege_hint.text = "Монеты: %d   ·   ЛКМ — поставить на своей базе, ПКМ или R — повернуть стену" % c
+	else:
+		siege_hint.text = "Монеты: %d   ·   Стройка перед раундом: выберите постройку или улучшение" % c
+
+
+func _refresh_poly_panel() -> void:
+	if poly_panel == null:
+		return
+	var on: bool = mode == "arena" and arena.submode == "poly" and arena.active
+	poly_panel.visible = on
+	if not on:
+		return
+	var me := multiplayer.get_unique_id()
+	var lv: Array = arena.poly.stat_lv.get(me, [])
+	if lv.is_empty():
+		return
+	var pts: int = arena.poly.points_left(me)
+	poly_rows[0].text = ("Очки прокачки: %d  (клавиши 1–8)" % pts) if pts > 0 else "Прокачка"
+	poly_rows[0].modulate = Color(1, 0.9, 0.4) if pts > 0 else Color(1, 1, 1, 0.7)
+	for i in arena.poly.STATS.size():
+		var b: Button = poly_rows[i + 1]
+		var n: int = int(lv[i])
+		var bar := ""
+		for j in arena.poly.STAT_MAX:
+			bar += "■" if j < n else "□"
+		b.text = "%d  %-18s %s" % [i + 1, arena.poly.STATS[i][1], bar]
+		b.disabled = pts <= 0 or n >= arena.poly.STAT_MAX
+
+
+func _cards_text(id: int) -> String:
+	var out: Array = []
+	for c in cards_taken.get(id, []):
+		out.append(Cards.get_card(c)["name"])
+	return "\n".join(out)
+
+
+func _card_button(card_id: String, min_size: Vector2, font: int, prefix: String) -> Button:
+	var card: Dictionary = Cards.get_card(card_id)
+	var btn := Button.new()
+	btn.custom_minimum_size = min_size
+	btn.text = "%s%s%s\n%s" % [prefix, card["name"], "\nредкая синергия" if card_id.begins_with("syn_") else "", card["desc"]]
+	btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.add_theme_font_size_override("font_size", font)
+	btn.add_theme_color_override("font_color", card["color"])
+	btn.add_theme_color_override("font_hover_color", Color.WHITE)
+	var ic := Art.icon(card_id) if Art.enabled() else null
+	if ic:
+		btn.icon = ic
+		btn.expand_icon = true
+		btn.add_theme_constant_override("icon_max_width", 44)
+	return btn
+
+
+func _make_label(size: int) -> Label:
+	var l := Label.new()
+	l.add_theme_font_size_override("font_size", size)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return l
+
+
+## Кнопка нижней панели меню: цветная, со скруглением и тенью.
+func _bar_button(text: String, w: int, bg: Color, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(w, 54)
+	b.add_theme_font_size_override("font_size", 20)
+	_style_bar(b, bg)
+	b.pressed.connect(cb)
+	return b
+
+
+func _style_bar(b: Button, bg: Color) -> void:
+	b.add_theme_color_override("font_color", Color.WHITE)
+	b.add_theme_color_override("font_hover_color", Color.WHITE)
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = bg.lightened(0.15) if st == "hover" else (bg.darkened(0.1) if st == "pressed" else (bg.darkened(0.35) if st == "disabled" else bg))
+		sb.border_color = Color(1, 1, 1, 0.5) if st == "hover" else Color(1, 1, 1, 0.22)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(10)
+		sb.content_margin_left = 14
+		sb.content_margin_right = 14
+		sb.shadow_color = Color(0, 0, 0, 0.45)
+		sb.shadow_size = 6
+		sb.shadow_offset = Vector2(0, 4)
+		b.add_theme_stylebox_override(st, sb)
+
+
+func _make_button(text: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(320, 44)
+	b.add_theme_font_size_override("font_size", 20)
+	b.pressed.connect(cb)
+	return b
+
+
+func _overlay(alpha: float) -> ColorRect:
+	var r := ColorRect.new()
+	r.color = Color(0.03, 0.04, 0.06, alpha)
+	r.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ui.add_child(r)
+	return r
+
+
+func _center_box(parent: Control, sep: int) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_CENTER)
+	box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	box.grow_vertical = Control.GROW_DIRECTION_BOTH
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", sep)
+	parent.add_child(box)
+	return box
+
+
+func _build_ui() -> void:
+	ui = CanvasLayer.new()
+	add_child(ui)
+
+	# --- меню ---
+	# --- главное меню: режимы карточками (вариант «Карточки режимов», выбран Иваном) ---
+	menu_panel = _overlay(0.8)
+	var title := Label.new()
+	title.text = "RCFT"
+	title.add_theme_font_size_override("font_size", 80)
+	title.add_theme_color_override("font_outline_color", Color.BLACK)
+	title.add_theme_constant_override("outline_size", 12)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	title.position = Vector2(-300, 8)
+	title.size = Vector2(600, 100)
+	menu_panel.add_child(title)
+	var sub := _make_label(18)
+	sub.text = "выберите режим — сыграть одному с ботами, или соберите друзей в лобби (Steam / IP)"
+	sub.modulate = Color(1, 1, 1, 0.65)
+	sub.position = Vector2(0, 108)
+	sub.size = Vector2(1280, 26)
+	menu_panel.add_child(sub)
+	var cards_row := HBoxContainer.new()
+	cards_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	cards_row.add_theme_constant_override("separation", 16)
+	cards_row.position = Vector2(0, 150)
+	cards_row.size = Vector2(1280, 300)
+	menu_panel.add_child(cards_row)
+	for m in MENU_MODES:
+		var c: Button = ModeCardScript.new()
+		c.setup(m[0], m[1], m[2], m[3], "играть с ботами", 0.8)
+		c.pressed.connect(Callable(self, m[4]))
+		cards_row.add_child(c)
+	profile_label = _make_label(16)
+	profile_label.modulate = Color(1, 1, 1, 0.6)
+	profile_label.position = Vector2(0, 462)
+	profile_label.size = Vector2(1280, 24)
+	menu_panel.add_child(profile_label)
+	var mid := HBoxContainer.new()
+	mid.alignment = BoxContainer.ALIGNMENT_CENTER
+	mid.add_theme_constant_override("separation", 10)
+	mid.position = Vector2(0, 492)
+	mid.size = Vector2(1280, 40)
+	menu_panel.add_child(mid)
+	var mb := _bar_button("", 280, Color(0.2, 0.24, 0.3), _cycle_map)
+	mb.custom_minimum_size = Vector2(280, 38)
+	mb.add_theme_font_size_override("font_size", 16)
+	map_btns.append(mb)
+	mid.add_child(mb)
+	progress_btn = _bar_button("", 300, Color(0.36, 0.28, 0.12), func() -> void: progress.open())
+	progress_btn.custom_minimum_size = Vector2(300, 38)
+	progress_btn.add_theme_font_size_override("font_size", 16)
+	mid.add_child(progress_btn)
+	status_label = _make_label(16)
+	status_label.position = Vector2(140, 538)
+	status_label.size = Vector2(1000, 60)
+	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	menu_panel.add_child(status_label)
+	var bar := HBoxContainer.new()
+	bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	bar.add_theme_constant_override("separation", 14)
+	bar.position = Vector2(0, 610)
+	bar.size = Vector2(1280, 60)
+	menu_panel.add_child(bar)
+	steam_host_btn = _bar_button("Steam: лобби с друзьями", 320, Color("ff8a3d"), func() -> void:
+		Net.leave()
+		Net.host_steam())
+	bar.add_child(steam_host_btn)
+	bar.add_child(_bar_button("Игра по IP", 180, Color(0.2, 0.24, 0.3), func() -> void: ip_panel.visible = true))
+	bar.add_child(_bar_button("Гараж", 160, Color(0.2, 0.24, 0.3), _show_garage))
+	bar.add_child(_bar_button("Редактор", 150, Color(0.2, 0.24, 0.3), _open_editor))
+	bar.add_child(_bar_button("Настройки", 160, Color(0.2, 0.24, 0.3), open_settings))
+	bar.add_child(_bar_button("Выход", 150, Color(0.38, 0.14, 0.12), _quit_game))
+	var help := _make_label(13)
+	help.text = "WASD — езда · мышь — прицел · ЛКМ/пробел — огонь · ПКМ/E — способность · R — перезарядка · Shift — ускорение (арена)"
+	help.modulate = Color(1, 1, 1, 0.45)
+	help.position = Vector2(0, 690)
+	help.size = Vector2(1280, 20)
+	menu_panel.add_child(help)
+	# окно «Игра по IP»
+	ip_panel = _overlay(0.6)
+	ip_panel.visible = false
+	ui.remove_child(ip_panel)
+	menu_panel.add_child(ip_panel)
+	var ibox := _center_box(ip_panel, 12)
+	var it := _make_label(30)
+	it.text = "Игра по IP"
+	ibox.add_child(it)
+	var ih := _make_label(15)
+	ih.text = "Через Radmin VPN / ZeroTier / Tailscale или с открытым UDP-портом 24567.\nКод Steam-лобби тоже можно вписать сюда."
+	ih.modulate = Color(1, 1, 1, 0.7)
+	ibox.add_child(ih)
+	ibox.add_child(_bar_button("Создать игру (я хост)", 360, Color("ff8a3d"), func() -> void:
+		ip_panel.visible = false
+		_on_host_ip()))
+	ip_edit = LineEdit.new()
+	ip_edit.placeholder_text = "IP хоста (по умолчанию 127.0.0.1)"
+	ip_edit.custom_minimum_size = Vector2(360, 42)
+	ibox.add_child(ip_edit)
+	ibox.add_child(_bar_button("Подключиться", 360, Color(0.2, 0.4, 0.3), func() -> void:
+		ip_panel.visible = false
+		_on_join_ip()))
+	ibox.add_child(_bar_button("Назад", 360, Color(0.2, 0.24, 0.3), func() -> void: ip_panel.visible = false))
+	if not Net.steam_available():
+		steam_host_btn.tooltip_text = Net.steam_problem()
+
+	# --- редактор ---
+	editor = MapEditorScript.new()
+	editor.visible = false
+	ui.add_child(editor)
+	editor.closed.connect(func() -> void:
+		menu_panel.visible = true
+		_refresh_map_btns())
+	editor.test_requested.connect(func(m: Dictionary) -> void:
+		custom_map = m
+		_start_bot_match())
+
+	# --- гараж ---
+	garage_panel = _overlay(0.92)
+	var gbox := _center_box(garage_panel, 12)
+	var gt := _make_label(36)
+	gt.text = "Гараж"
+	gbox.add_child(gt)
+	var prev: Control = PreviewScript.new()
+	prev.custom_minimum_size = Vector2(240, 170)
+	gbox.add_child(prev)
+	var nick := LineEdit.new()
+	nick.text = Profile.nickname
+	nick.max_length = 20
+	nick.placeholder_text = "Ваш ник"
+	nick.custom_minimum_size = Vector2(320, 40)
+	nick.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nick.text_changed.connect(func(t: String) -> void:
+		if t.strip_edges() != "":
+			Profile.nickname = t.strip_edges()
+			Profile.save())
+	gbox.add_child(nick)
+	garage_colors = HBoxContainer.new()
+	garage_colors.alignment = BoxContainer.ALIGNMENT_CENTER
+	garage_colors.add_theme_constant_override("separation", 6)
+	gbox.add_child(garage_colors)
+	garage_skins = HBoxContainer.new()
+	garage_skins.alignment = BoxContainer.ALIGNMENT_CENTER
+	garage_skins.add_theme_constant_override("separation", 6)
+	gbox.add_child(garage_skins)
+	garage_settings = HBoxContainer.new()
+	garage_settings.alignment = BoxContainer.ALIGNMENT_CENTER
+	garage_settings.add_theme_constant_override("separation", 6)
+	gbox.add_child(garage_settings)
+	garage_info = _make_label(15)
+	garage_info.custom_minimum_size = Vector2(700, 90)
+	garage_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	gbox.add_child(garage_info)
+	gbox.add_child(_make_button("Назад", func() -> void:
+		garage_panel.visible = false
+		menu_panel.visible = true
+		_refresh_profile_label()))
+	garage_panel.visible = false
+
+	# --- лобби ---
+	lobby_panel = _overlay(0.85)
+	var lbox := _center_box(lobby_panel, 12)
+	var lt := _make_label(36)
+	lt.text = "Лобби"
+	lbox.add_child(lt)
+	lobby_label = _make_label(20)
+	lbox.add_child(lobby_label)
+	lobby_wait_label = _make_label(18)
+	lobby_wait_label.text = "Хост выбирает режим…"
+	lobby_wait_label.modulate = Color(1, 1, 1, 0.7)
+	lbox.add_child(lobby_wait_label)
+	var lcards := HBoxContainer.new()
+	lcards.alignment = BoxContainer.ALIGNMENT_CENTER
+	lcards.add_theme_constant_override("separation", 18)
+	lbox.add_child(lcards)
+	var lbtns: Array = []
+	for m in MENU_MODES:
+		var c: Button = ModeCardScript.new()
+		c.setup(m[0], m[1], m[2], m[3], "запустить для всех", 0.74)
+		c.pressed.connect(Callable(self, m[5]))
+		lcards.add_child(c)
+		lbtns.append(c)
+	ffa_btn = lbtns[0]
+	arena_btn = lbtns[1]
+	coop_btn = lbtns[2]
+	duel_btn = lbtns[3]
+	teams_btn = lbtns[4]
+	poly_btn = lbtns[5]
+	settings_row = HBoxContainer.new()
+	settings_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	settings_row.add_theme_constant_override("separation", 8)
+	lbox.add_child(settings_row)
+	bots_btn = _make_button("", func() -> void:
+		bot_setting = bot_setting + 1 if bot_setting < 5 else -1
+		_refresh_settings())
+	skill_btn = _make_button("", func() -> void:
+		bot_skill = (bot_skill + 1) % 3
+		_refresh_settings())
+	format_btn = _make_button("", func() -> void:
+		arena_format = (arena_format + 1) % 5
+		_refresh_settings())
+	poly_teams_btn = _make_button("", func() -> void:
+		arena.poly_teams = not arena.poly_teams
+		_refresh_settings())
+	for b in [bots_btn, skill_btn, format_btn, poly_teams_btn]:
+		b.custom_minimum_size = Vector2(0, 40)
+		b.add_theme_font_size_override("font_size", 15)
+		_style_bar(b, Color(0.2, 0.24, 0.3))
+		settings_row.add_child(b)
+	_refresh_settings()
+	var lmb := _make_button("", _cycle_map)
+	_style_bar(lmb, Color(0.2, 0.24, 0.3))
+	lmb.custom_minimum_size = Vector2(360, 40)
+	lmb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	map_btns.append(lmb)
+	lbox.add_child(lmb)
+	var lrow := HBoxContainer.new()
+	lrow.alignment = BoxContainer.ALIGNMENT_CENTER
+	lrow.add_theme_constant_override("separation", 14)
+	lbox.add_child(lrow)
+	invite_btn = _bar_button("Пригласить друга в Steam", 320, Color("ff8a3d"), Net.invite_friend)
+	lrow.add_child(invite_btn)
+	lrow.add_child(_bar_button("Выйти из лобби", 220, Color(0.38, 0.14, 0.12), func() -> void: _back_to_menu("")))
+	lobby_status = _make_label(16)
+	lobby_status.custom_minimum_size = Vector2(520, 40)
+	lobby_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbox.add_child(lobby_status)
+
+	# --- HUD ---
+	hurt_overlay = ColorRect.new()
+	hurt_overlay.color = Color(0.8, 0.05, 0.05, 0.0)
+	hurt_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hurt_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(hurt_overlay)
+	hud = Control.new()
+	hud.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(hud)
+	score_label = _make_label(18)
+	score_label.position = Vector2(340, 0)
+	score_label.size = Vector2(600, 22)
+	hud.add_child(score_label)
+	center_label = _make_label(42)
+	center_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	center_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	center_label.add_theme_constant_override("outline_size", 8)
+	center_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(center_label)
+	death_label = _make_label(24)
+	death_label.position = Vector2(340, 150)
+	death_label.size = Vector2(600, 70)
+	death_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	death_label.add_theme_constant_override("outline_size", 6)
+	death_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(death_label)
+	cards_left = Label.new()
+	cards_left.position = Vector2(28, 560)
+	cards_left.size = Vector2(260, 140)
+	cards_left.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	cards_left.add_theme_color_override("font_color", PLAYER_COLORS[0])
+	hud.add_child(cards_left)
+	cards_right = Label.new()
+	cards_right.position = Vector2(992, 560)
+	cards_right.size = Vector2(260, 140)
+	cards_right.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	cards_right.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	cards_right.add_theme_color_override("font_color", PLAYER_COLORS[1])
+	hud.add_child(cards_right)
+	# --- «Полигон»: панель прокачки ---
+	poly_panel = VBoxContainer.new()
+	poly_panel.position = Vector2(14, 440)
+	poly_panel.size = Vector2(300, 260)
+	poly_panel.add_theme_constant_override("separation", 2)
+	poly_panel.visible = false
+	hud.add_child(poly_panel)
+	var ph := _make_label(15)
+	ph.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	ph.add_theme_color_override("font_outline_color", Color.BLACK)
+	ph.add_theme_constant_override("outline_size", 4)
+	poly_panel.add_child(ph)
+	poly_rows = [ph]
+	var stat_cols := [Color("7ee0b0"), Color("ff8a8a"), Color("ff9f5a"), Color("8fd0ff"), Color("ffe066"), Color("ff6b6b"), Color("c9a0ff"), Color("6ec6ff")]
+	for i in 8:
+		var sb := Button.new()
+		sb.custom_minimum_size = Vector2(290, 25)
+		sb.add_theme_font_size_override("font_size", 13)
+		sb.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		sb.focus_mode = Control.FOCUS_NONE
+		_style_bar(sb, stat_cols[i].darkened(0.55))
+		sb.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.75))
+		var si: int = i
+		sb.pressed.connect(func() -> void: arena.poly.request_stat(si))
+		poly_panel.add_child(sb)
+		poly_rows.append(sb)
+	# --- «Штурм»: панель стройки ---
+	siege_panel = Control.new()
+	siege_panel.position = Vector2(0, 588)
+	siege_panel.size = Vector2(1280, 110)
+	siege_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	siege_panel.visible = false
+	hud.add_child(siege_panel)
+	siege_hint = _make_label(17)
+	siege_hint.size = Vector2(1280, 26)
+	siege_hint.add_theme_color_override("font_outline_color", Color.BLACK)
+	siege_hint.add_theme_constant_override("outline_size", 5)
+	siege_panel.add_child(siege_hint)
+	var srow := HBoxContainer.new()
+	srow.alignment = BoxContainer.ALIGNMENT_CENTER
+	srow.add_theme_constant_override("separation", 10)
+	srow.position = Vector2(0, 34)
+	srow.size = Vector2(1280, 54)
+	srow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	siege_panel.add_child(srow)
+	for spec in [["wall", Color("6b6f78")], ["turret", Color("8a5a2b")], ["mini", Color("3a6b4a")], ["upgrade", Color("7a4ab0")], ["ready", Color("2f8a4a")]]:
+		var key: String = spec[0]
+		var sbtn := _bar_button("", 170 if key != "upgrade" else 230, spec[1], func() -> void: _siege_button(key))
+		sbtn.add_theme_font_size_override("font_size", 16)
+		sbtn.focus_mode = Control.FOCUS_NONE
+		srow.add_child(sbtn)
+		siege_btns[key] = sbtn
+	var abh: Control = preload("res://scripts/ability_hud.gd").new()
+	abh.game = self
+	abh.position = Vector2(500, 632)
+	abh.size = Vector2(280, 40)
+	abh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(abh)
+	minimap = MinimapScript.new()
+	minimap.game = self
+	minimap.position = Vector2(16, 16)
+	minimap.size = Vector2(180, 120)
+	minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(minimap)
+	board_label = Label.new()
+	board_label.position = Vector2(960, 30)
+	board_label.size = Vector2(300, 220)
+	board_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	board_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	board_label.add_theme_constant_override("outline_size", 4)
+	hud.add_child(board_label)
+	level_label = _make_label(16)
+	level_label.position = Vector2(340, 690)
+	level_label.size = Vector2(600, 24)
+	level_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	level_label.add_theme_constant_override("outline_size", 4)
+	hud.add_child(level_label)
+	offer_row = HBoxContainer.new()
+	offer_row.position = Vector2(240, 570)
+	offer_row.size = Vector2(800, 112)
+	offer_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	offer_row.add_theme_constant_override("separation", 12)
+	hud.add_child(offer_row)
+	offer_hint = _make_label(15)
+	offer_hint.position = Vector2(340, 546)
+	offer_hint.size = Vector2(600, 22)
+	offer_hint.add_theme_color_override("font_outline_color", Color.BLACK)
+	offer_hint.add_theme_constant_override("outline_size", 4)
+	offer_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(offer_hint)
+
+	# --- выбор карточки (дуэль) ---
+	pick_panel = _overlay(0.6)
+	var pbox := _center_box(pick_panel, 20)
+	pick_title = _make_label(32)
+	pbox.add_child(pick_title)
+	pick_hint = _make_label(18)
+	pbox.add_child(pick_hint)
+	pick_row = HBoxContainer.new()
+	pick_row.add_theme_constant_override("separation", 24)
+	pick_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	pbox.add_child(pick_row)
+	pick_confirm = _make_button("Взять", func() -> void: _card_screen_choose(_cs_sel))
+	pick_confirm.custom_minimum_size = Vector2(320, 54)
+	pick_confirm.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	pbox.add_child(pick_confirm)
+	pick_owned = _make_label(16)
+	pick_owned.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pick_owned.custom_minimum_size = Vector2(900, 0)
+	pbox.add_child(pick_owned)
+
+	# --- конец матча ---
+	over_panel = _overlay(0.7)
+	var obox := _center_box(over_panel, 14)
+	over_label = _make_label(30)
+	obox.add_child(over_label)
+	rematch_btn = _make_button("Реванш", _rematch)
+	obox.add_child(rematch_btn)
+	lobby_back_btn = _make_button("В лобби — выбрать другой режим", host_back_to_lobby)
+	obox.add_child(lobby_back_btn)
+	obox.add_child(_make_button("Выйти в меню", func() -> void: _back_to_menu("")))
+	obox.add_child(_make_button("Выйти из игры", _quit_game))
+
+	# --- между раундами арены ---
+	round_panel = _overlay(0.78)
+	round_panel.visible = false
+	var rbox := _center_box(round_panel, 10)
+	round_title = _make_label(30)
+	rbox.add_child(round_title)
+	round_label = _make_label(17)
+	rbox.add_child(round_label)
+	round_cards = HBoxContainer.new()
+	round_cards.alignment = BoxContainer.ALIGNMENT_CENTER
+	round_cards.add_theme_constant_override("separation", 18)
+	rbox.add_child(round_cards)
+	round_status = _make_label(16)
+	rbox.add_child(round_status)
+	var rrow := HBoxContainer.new()
+	rrow.alignment = BoxContainer.ALIGNMENT_CENTER
+	rrow.add_theme_constant_override("separation", 12)
+	rbox.add_child(rrow)
+	round_next_btn = _make_button("Следующий раунд", func() -> void: arena.host_next_round())
+	round_finish_btn = _make_button("Закончить матч", func() -> void: arena.host_finish_rounds())
+	rrow.add_child(round_next_btn)
+	rrow.add_child(round_finish_btn)
+	round_lobby_btn = _make_button("В лобби", host_back_to_lobby)
+	rrow.add_child(round_lobby_btn)
+	rrow.add_child(_make_button("Выйти в меню", func() -> void: _back_to_menu("")))
+
+	# --- пауза (Esc) — игра по сети не останавливается ---
+	pause_panel = _overlay(0.55)
+	pause_panel.visible = false
+	var pzbox := _center_box(pause_panel, 12)
+	var pt := _make_label(30)
+	pt.text = "Пауза\n(матч идёт дальше, ваш танк стоит)"
+	pzbox.add_child(pt)
+	pzbox.add_child(_make_button("Продолжить (Esc)", func() -> void: _set_pause(false)))
+	pzbox.add_child(_make_button("Полный экран (F11)", _toggle_fullscreen))
+	pzbox.add_child(_make_button("Настройки", open_settings))
+	pause_music_btn = _make_button("", func() -> void:
+		Profile.music_on = not Profile.music_on
+		Profile.save()
+		Sfx.play_music(Sfx.wanted_music)
+		_refresh_pause())
+	pzbox.add_child(pause_music_btn)
+	pzbox.add_child(_make_button("Папка с логами сети (F3 — таблица)", func() -> void: diag.open_logs_folder()))
+	pause_lobby_btn = _make_button("Завершить матч — все в лобби", func() -> void:
+		_set_pause(false)
+		host_back_to_lobby())
+	pzbox.add_child(pause_lobby_btn)
+	pzbox.add_child(_make_button("Выйти в меню", func() -> void:
+		_set_pause(false)
+		_back_to_menu("")))
+	pzbox.add_child(_make_button("Выйти из игры", _quit_game))
+
+
+const HINTS := {
+	"duel": "Дуэль 1 на 1. WASD — езда, мышь — прицел, ЛКМ — огонь, ПКМ или E — способность (щит).\nСнаряды отскакивают от стен. Проигравший раунд берёт карточку-улучшение. Игра до 5 побед.",
+	"ffa": "«Раунды»: каждый сам за себя. Последний выживший выигрывает раунд, остальные берут карточку.\nКарточки копятся — ищите сочетания (★ синергии). ПКМ или E — способность.",
+	"teams": "2 на 2: союзники не ранят друг друга. Проигравшая команда берёт карточки.\nДержитесь вместе и прикрывайте напарника.",
+	"ffa_arena": "«Арена»: собирайте жёлтую энергию — растёт уровень, за уровни копятся карточки (выбор — Tab или после гибели).\nНа 5-м уровне — класс. Shift — ускорение за энергию. У лидера корона: за него больше очков.",
+	"coop": "«Оборона»: вместе против волн врагов. После каждой волны все берут карточку, павшие возвращаются.\nКаждая 5-я волна — босс, за него трофей-способность.",
+	"poly": "«Полигон»: стреляйте по фигурам за опыт. Клавиши 1–8 или панель слева — прокачка характеристик.\nНа 15, 30 и 45 уровне — новый класс (Tab). После гибели остаётся 60% опыта.",
+	"siege": "«Штурм»: сейчас стройка. Выберите внизу постройку и ставьте ЛКМ на своей базе (ПКМ или R — повернуть стену).\n«Улучшить танк» — карточка до конца матча. В бою везите вражеский флаг к себе на базу. Свои стены пропускают своих.",
+}
+
+
+func maybe_show_hint(key: String) -> void:
+	if autotest or not Profile.hints_on or Profile.hints_seen.has(key) or not HINTS.has(key):
+		return
+	Profile.hints_seen.append(key)
+	Profile.save()
+	if hint_panel != null:
+		hint_panel.queue_free()
+	var p := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.08, 0.12, 0.88)
+	sb.border_color = Color(1, 0.85, 0.4, 0.7)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(10)
+	sb.set_content_margin_all(14)
+	p.add_theme_stylebox_override("panel", sb)
+	p.position = Vector2(190, 74)
+	p.custom_minimum_size = Vector2(900, 0)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	p.add_child(box)
+	var l := Label.new()
+	l.text = HINTS[key]
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(870, 0)
+	l.add_theme_font_size_override("font_size", 17)
+	box.add_child(l)
+	var b := Button.new()
+	b.text = "Понятно"
+	b.focus_mode = Control.FOCUS_NONE
+	b.size_flags_horizontal = Control.SIZE_SHRINK_END
+	b.pressed.connect(func() -> void: p.queue_free())
+	box.add_child(b)
+	ui.add_child(p)
+	hint_panel = p
+	get_tree().create_timer(25.0).timeout.connect(func() -> void:
+		if is_instance_valid(p):
+			p.queue_free())
+
+
+func refresh_progress_btn() -> void:
+	if progress_btn:
+		progress_btn.text = "Задания дня %d/3 · достижения" % progress.quests_done()
+
+
+func open_settings() -> void:
+	if settings_panel == null:
+		settings_panel = SettingsScript.new()
+		settings_panel.game = self
+		ui.add_child(settings_panel)
+	settings_panel.open()
+	settings_panel.move_to_front()
+
+
+func _refresh_map_btns() -> void:
+	var n: String = custom_map.get("name", "")
+	for b in map_btns:
+		b.text = "Карта раундов: %s" % (n if n != "" else "случайная")
+		b.disabled = phase == Phase.WAITING and not multiplayer.is_server()
+
+
+func _cycle_map() -> void:
+	var names_list: Array = [""] + MapEditorScript.list_maps()
+	var cur: String = custom_map.get("name", "")
+	var i := (names_list.find(cur) + 1) % names_list.size()
+	custom_map = {} if names_list[i] == "" else MapEditorScript.load_map(names_list[i])
+	_refresh_map_btns()
+
+
+func _editor_selftest() -> void:
+	# отладка: имитирует мышь — рисует стену, ставит ящик, печатает, что попало в карту
+	var send := func(pos: Vector2, pressed: bool, btn := MOUSE_BUTTON_LEFT) -> void:
+		var m := InputEventMouseMotion.new()
+		m.position = pos
+		m.global_position = pos
+		Input.parse_input_event(m)
+		var e := InputEventMouseButton.new()
+		e.button_index = btn
+		e.pressed = pressed
+		e.position = pos
+		e.global_position = pos
+		Input.parse_input_event(e)
+	send.call(Vector2(300, 200), true)
+	await get_tree().process_frame
+	send.call(Vector2(500, 260), false)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var hovered := get_viewport().gui_get_hovered_control()
+	print("[editor] rect=", editor.get_global_rect(), " vis=", editor.is_visible_in_tree(), " filter=", editor.mouse_filter)
+	print("[editor] walls=%d hovered=%s" % [editor.map["walls"].size(), hovered.get_path() if hovered else "none"])
+	editor._name_edit.text = "selftest"
+	editor._save()
+	print("[editor] status: ", editor._status.text, " maps=", MapEditorScript.list_maps())
+	editor._test()
+	await get_tree().create_timer(2.0).timeout
+	print("[editor] after test: mode=%s tanks=%d custom=%s" % [mode, tanks.size(), custom_map.get("name", "")])
+
+
+func _open_editor() -> void:
+	menu_panel.visible = false
+	editor.open_editor()
+
+
+func _refresh_profile_label() -> void:
+	var into := Profile.xp % Profile.XP_PER_LEVEL
+	profile_label.text = "%s · уровень профиля %d (%d/%d)" % [Profile.nickname, Profile.level(), into, Profile.XP_PER_LEVEL]
+
+
+func _show_garage() -> void:
+	for c in garage_colors.get_children():
+		c.queue_free()
+	for c in garage_skins.get_children():
+		c.queue_free()
+	for hex in Profile.COLORS:
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(36, 36)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(hex)
+		sb.set_corner_radius_all(6)
+		if hex == Profile.color:
+			sb.set_border_width_all(3)
+			sb.border_color = Color.WHITE
+		for st_name in ["normal", "hover", "pressed"]:
+			b.add_theme_stylebox_override(st_name, sb)
+		var h: String = hex
+		b.pressed.connect(func() -> void:
+			Profile.color = h
+			Profile.save()
+			_show_garage())
+		garage_colors.add_child(b)
+	for sk in Profile.SKINS:
+		var open := Profile.is_unlocked(sk["id"])
+		var b := Button.new()
+		b.text = sk["name"] if open else "%s (ур. %d)" % [sk["name"], Profile.unlock_level(sk["id"])]
+		b.disabled = not open
+		b.toggle_mode = true
+		b.button_pressed = sk["id"] == Profile.skin
+		var sid: String = sk["id"]
+		b.pressed.connect(func() -> void:
+			Profile.skin = sid
+			Profile.save()
+			_show_garage())
+		garage_skins.add_child(b)
+	for c in garage_settings.get_children():
+		c.queue_free()
+	var gl := Label.new()
+	gl.text = "Графика:"
+	garage_settings.add_child(gl)
+	for pair in [["cartoon", "Мультяшная"], ["pixel", "Пиксельная"], ["classic", "Простая"]]:
+		var b := Button.new()
+		b.text = pair[1]
+		b.toggle_mode = true
+		b.button_pressed = Profile.gfx_style == pair[0]
+		var st_id: String = pair[0]
+		b.pressed.connect(func() -> void:
+			Profile.gfx_style = st_id
+			Profile.save()
+			Art.set_style(st_id)
+			set_world(DUEL_RECT, LAYOUTS[0]["walls"])
+			_show_garage())
+		garage_settings.add_child(b)
+	var mb := Button.new()
+	mb.text = "Музыка: вкл" if Profile.music_on else "Музыка: выкл"
+	mb.pressed.connect(func() -> void:
+		Profile.music_on = not Profile.music_on
+		Profile.save()
+		Sfx.play_music("menu")
+		_show_garage())
+	garage_settings.add_child(mb)
+	var locked: Array = []
+	for lvl in Profile.UNLOCKS:
+		if Profile.level() < lvl:
+			for id in Profile.UNLOCKS[lvl]:
+				locked.append("ур. %d — %s" % [lvl, Profile.display_name(id)])
+	garage_info.text = "Уровень профиля %d · опыт %d. Опыт дают любые матчи.\n%s" % [Profile.level(), Profile.xp,
+		("Впереди: " + "; ".join(locked)) if locked.size() > 0 else "Всё открыто!"]
+	garage_panel.visible = true
+	menu_panel.visible = false
+
+
+func _rematch() -> void:
+	var humans: Array = []
+	for id in players:
+		if ai_driven(id):
+			continue
+		if id != 1 and not multiplayer.get_peers().has(id):
+			continue
+		humans.append(id)
+	if mode == "arena":
+		var ally := 0
+		for id in players:
+			if id < 0 and arena.score.has(id) and teams.get(id, 0) == 0 and not arena.bosses.has(id):
+				ally += 1
+		arena.host_start(humans, arena.submode, ally)
+		return
+	# состав прежний, если все люди на месте
+	for id in players:
+		if not ai_driven(id) and not humans.has(id):
+			_back_to_menu("Игрок отключился.")
+			return
+	_start_duel(players.duplicate(), teams.duplicate())
