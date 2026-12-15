@@ -44,7 +44,7 @@ func _ready() -> void:
 	sb.border_color = Color(0.4, 0.8, 1.0, 0.5)
 	sb.set_border_width_all(1)
 	panel.add_theme_stylebox_override("panel", sb)
-	panel.position = Vector2(12, 60)
+	panel.position = Vector2(220, 56)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.visible = false
 	layer.add_child(panel)
@@ -61,7 +61,7 @@ func _ready() -> void:
 	foot_label = _lbl(12, Color(0.75, 0.78, 0.85))
 	vb.add_child(foot_label)
 	warn_label = _lbl(15, Color("ff7a6b"))
-	warn_label.position = Vector2(12, 40)
+	warn_label.position = Vector2(220, 34)
 	warn_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(warn_label)
 	_win_start = _now()

@@ -12,8 +12,9 @@ const ACTIONS := {
 	"reload": ["Перезарядка", KEY_R, []],
 	"boost": ["Ускорение", KEY_SHIFT, []],
 	"cards": ["Карточки / выбор", KEY_TAB, []],
+	"ping": ["Метка (и колёсико)", KEY_G, []],
 }
-const PAD_HINT := "Геймпад: левый стик — езда, правый — прицел, RT/RB — огонь, LT/LB — способность, A — ускорение, X — перезарядка, Y — карточки, крестовина ←↑→ — выбор карточки, A — взять, Start — пауза"
+const PAD_HINT := "Геймпад: стики — езда и прицел, RT — огонь, LT — способность, A — ускорение, X — перезарядка, Y — карточки, крестовина — выбор, Start — пауза, R3 — метка, Back — сеть. F3 — таблица сети."
 
 static var _primary: Dictionary = {}   # действие -> клавиша, что сейчас стоит основной
 
@@ -41,6 +42,9 @@ static func setup() -> void:
 	var rb := InputEventMouseButton.new()
 	rb.button_index = MOUSE_BUTTON_RIGHT
 	InputMap.action_add_event("ability", rb)
+	var mmb := InputEventMouseButton.new()
+	mmb.button_index = MOUSE_BUTTON_MIDDLE
+	InputMap.action_add_event("ping", mmb)
 	# геймпад
 	_add_axis("move_fwd", JOY_AXIS_LEFT_Y, -1.0)
 	_add_axis("move_back", JOY_AXIS_LEFT_Y, 1.0)
@@ -58,6 +62,7 @@ static func setup() -> void:
 	_add_button("card_2", JOY_BUTTON_DPAD_UP)
 	_add_button("card_3", JOY_BUTTON_DPAD_RIGHT)
 	_add_button("pause", JOY_BUTTON_START)
+	_add_button("ping", JOY_BUTTON_RIGHT_STICK)
 	apply_binds()
 
 

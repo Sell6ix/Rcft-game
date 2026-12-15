@@ -37,6 +37,8 @@ const ControlsScript := preload("res://scripts/controls.gd")
 const SettingsScript := preload("res://scripts/settings.gd")
 const ProgressScript := preload("res://scripts/progress.gd")
 const NetDiagScript := preload("res://scripts/net_diag.gd")
+const PingsScript := preload("res://scripts/pings.gd")
+var pings: Node2D
 var diag: Node
 const CardButtonScript := preload("res://scripts/card_button.gd")
 const PLAYER_COLORS := [Color("ff8a3d"), Color("3dd6ff"), Color("a3ff6b"), Color("ff5ad1"),
@@ -209,6 +211,10 @@ func _ready() -> void:
 	camera.make_current()
 	_build_world()
 	_build_ui()
+	pings = PingsScript.new()
+	pings.name = "Pings"
+	pings.game = self
+	add_child(pings)
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
@@ -325,6 +331,31 @@ func _handle_cmdline() -> void:
 			get_tree().create_timer(1.0).timeout.connect(func() -> void:
 				_start_bot_match()
 				rpc_show_pick({1: ids}))
+		elif a == "--spec-demo":
+			# отладка: через 6 с наш танк «погибает» от ближайшего бота, а свой — ставит метки
+			get_tree().create_timer(16.0).timeout.connect(func() -> void:
+				var me := multiplayer.get_unique_id()
+				var e: Node2D = get_enemy_tank(me, tanks[me].position)
+				pings.rpc_ping("go", tanks[me].position + Vector2(380, -120), 0)
+				if e == null:
+					return
+				pings.rpc_ping("enemy", e.position, e.peer_id)
+				pings.rpc_ping("help", world_rect.position + Vector2(60, 60), 0)
+				rpc_tank_died(me, e.peer_id))
+		elif a == "--ping-test":
+			var pt := Timer.new()
+			pt.wait_time = 5.0
+			pt.autostart = true
+			add_child(pt)
+			pt.timeout.connect(func() -> void:
+				var me := multiplayer.get_unique_id()
+				if tanks.has(me) and phase == Phase.FIGHT:
+					pings._send("go", tanks[me].position, 0))
+		elif a == "--radial-demo":
+			get_tree().create_timer(5.0).timeout.connect(func() -> void:
+				pings._press_screen = Vector2(640, 360)
+				pings._press_t = 0.0
+				pings._radial = true)
 		elif a == "--diag":
 			call_deferred("_diag_on")
 		elif a == "--netlog":
@@ -808,6 +839,11 @@ func _process(delta: float) -> void:
 		var me: Node2D = tanks.get(multiplayer.get_unique_id())
 		if me and not me.dead:
 			camera.position = camera.position.lerp(me.position, minf(1.0, delta * 8.0))
+			spec_id = 0
+		elif phase == Phase.FIGHT:
+			var st: Node2D = _spectate_target()
+			if st:
+				camera.position = camera.position.lerp(st.position, minf(1.0, delta * 5.0))
 		var want_zoom := 1.0 / float(stats.get(multiplayer.get_unique_id(), {}).get("zoom", 1.0))
 		camera.zoom = camera.zoom.lerp(Vector2(want_zoom, want_zoom), minf(1.0, delta * 3.0))
 		if arena.submode == "siege":
@@ -834,6 +870,8 @@ func _process(delta: float) -> void:
 				score_label.text = ("Раунд %d   " % arena.round_no if arena.rounds_mode else "") + "%d:%02d" % [int(tl) / 60, int(tl) % 60]
 		var out_of_lives: bool = arena.lives_per_round > 0 and int(arena.lives.get(multiplayer.get_unique_id(), 1)) <= 0
 		death_label.text = ("Танк уничтожен — %s" % ("вернётесь, когда союзники отобьют волну" if arena.submode == "coop" else ("жизни кончились, ждите конца раунда" if out_of_lives else "возрождение…"))) if me and me.dead and phase == Phase.FIGHT else ""
+		if death_label.text != "" and spec_id != 0 and tanks.has(spec_id):
+			death_label.text += "\nНаблюдение: %s · ЛКМ / Пробел — следующий" % _spec_name(spec_id)
 	_update_arena_card_screen()
 
 
@@ -1781,6 +1819,7 @@ func rpc_tank_died(id: int, attacker: int = 0) -> void:
 	var me := multiplayer.get_unique_id()
 	if id == me:
 		progress.event("death")
+		spec_id = attacker if attacker != me else 0
 	elif attacker == me and not same_team(id, me):
 		progress.event("kill")
 	var t: Node2D = tanks[id]
@@ -2345,6 +2384,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _cs_sel >= 0 and event.is_action_pressed("ui_accept"):
 			_card_screen_choose(_cs_sel)
 			return
+	if event.is_action_pressed("fire") and not event.is_echo() and _is_spectating() and not card_screen_open() and not pause_open:
+		_spectate_next()
+		return
 	if (event is InputEventKey or event is InputEventJoypadButton) and event.pressed and not event.is_echo():
 		if settings_panel != null and settings_panel.visible:
 			return
@@ -2366,6 +2408,66 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if event.physical_keycode == KEY_F11:
 			_toggle_fullscreen()
+
+
+# ---------- Наблюдение после гибели ----------
+
+var spec_id := 0
+
+
+func _spec_candidates() -> Array:
+	var me := multiplayer.get_unique_id()
+	var allies: Array = []
+	var others: Array = []
+	for id in tanks:
+		var t: Node2D = tanks[id]
+		if id == me or not is_instance_valid(t) or t.dead or int(id) <= -5000:
+			continue  # постройки «Штурма» не показываем
+		if same_team(id, me):
+			allies.append(id)
+		else:
+			others.append(id)
+	var by_human := func(a, b) -> bool:
+		if (int(a) > 0) != (int(b) > 0):
+			return int(a) > 0
+		return int(a) < int(b)
+	allies.sort_custom(by_human)
+	others.sort_custom(by_human)
+	if mode == "arena" and arena.submode == "coop":
+		return allies  # в «Обороне» смотрим только на своих
+	return allies + others
+
+
+func _spectate_target() -> Node2D:
+	var c := _spec_candidates()
+	if spec_id != 0 and c.has(spec_id):
+		return tanks[spec_id]
+	spec_id = int(c[0]) if not c.is_empty() else 0
+	return tanks.get(spec_id)
+
+
+func _spectate_next() -> void:
+	var c := _spec_candidates()
+	if c.is_empty():
+		return
+	var i := c.find(spec_id)
+	spec_id = int(c[(i + 1) % c.size()])
+
+
+func _spec_name(id: int) -> String:
+	var n := str(names.get(id, ""))
+	if n == "":
+		n = "бот"
+	if same_team(id, multiplayer.get_unique_id()):
+		n += " (союзник)"
+	return n
+
+
+func _is_spectating() -> bool:
+	if mode != "arena" or not arena.active or phase != Phase.FIGHT:
+		return false
+	var me: Node2D = tanks.get(multiplayer.get_unique_id())
+	return me != null and me.dead
 
 
 func _set_pause(on: bool) -> void:
@@ -3214,11 +3316,11 @@ func _build_ui() -> void:
 const HINTS := {
 	"duel": "Дуэль 1 на 1. WASD — езда, мышь — прицел, ЛКМ — огонь, ПКМ или E — способность (щит).\nСнаряды отскакивают от стен. Проигравший раунд берёт карточку-улучшение. Игра до 5 побед.",
 	"ffa": "«Раунды»: каждый сам за себя. Последний выживший выигрывает раунд, остальные берут карточку.\nКарточки копятся — ищите сочетания (★ синергии). ПКМ или E — способность.",
-	"teams": "2 на 2: союзники не ранят друг друга. Проигравшая команда берёт карточки.\nДержитесь вместе и прикрывайте напарника.",
+	"teams": "2 на 2: союзники не ранят друг друга. Проигравшая команда берёт карточки.\nДержитесь вместе и прикрывайте напарника. Колёсико мыши (G) — метка: нажать — «Сюда/Враг», держать — меню.",
 	"ffa_arena": "«Арена»: собирайте жёлтую энергию — растёт уровень, за уровни копятся карточки (выбор — Tab или после гибели).\nНа 5-м уровне — класс. Shift — ускорение за энергию. У лидера корона: за него больше очков.",
-	"coop": "«Оборона»: вместе против волн врагов. После каждой волны все берут карточку, павшие возвращаются.\nКаждая 5-я волна — босс, за него трофей-способность.",
+	"coop": "«Оборона»: вместе против волн врагов. После каждой волны все берут карточку, павшие возвращаются.\nКаждая 5-я волна — босс, за него трофей-способность. Колёсико мыши (G) — метка для союзников.",
 	"poly": "«Полигон»: стреляйте по фигурам за опыт. Клавиши 1–8 или панель слева — прокачка характеристик.\nНа 15, 30 и 45 уровне — новый класс (Tab). После гибели остаётся 60% опыта.",
-	"siege": "«Штурм»: сейчас стройка. Выберите внизу постройку и ставьте ЛКМ на своей базе (ПКМ или R — повернуть стену).\n«Улучшить танк» — карточка до конца матча. В бою везите вражеский флаг к себе на базу. Свои стены пропускают своих.",
+	"siege": "«Штурм»: сейчас стройка. Выберите внизу постройку и ставьте ЛКМ на своей базе (ПКМ или R — повернуть стену).\n«Улучшить танк» — карточка до конца матча. В бою везите вражеский флаг к себе на базу. Свои стены пропускают своих. Колёсико (G) — метка союзникам.",
 }
 
 
