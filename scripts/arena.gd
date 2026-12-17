@@ -9,7 +9,9 @@ const SiegeScript := preload("res://scripts/siege.gd")
 var poly: Node
 var siege: Node
 var poly_teams := false          # «Полигон»: две команды вместо «каждый сам»
-const WORLD := Rect2(0, 0, 2400, 1600)
+var WORLD := Rect2(0, 0, 2400, 1600)  # меняется по режиму: «Полигону» нужна большая карта
+const WORLD_DEFAULT := Rect2(0, 0, 2400, 1600)
+const WORLD_POLY := Rect2(0, 0, 4200, 3000)
 var match_time := 300.0
 var round_time := 120.0
 var cur_len := 300.0             # длина текущего матча/раунда
@@ -27,7 +29,8 @@ var _round_ids: Array = []
 var _round_names: Dictionary = {}
 var intermission := false        # оборона: пауза между волнами (можно спокойно выбрать карточку)
 const NEUTRAL_ORBS := 170
-const TOTAL_TANKS := 6
+const TOTAL_TANKS := 6   # «Штурм»
+const ARENA_TANKS := 4   # «Арена»: меньше ботов — есть где развернуться
 const RESPAWN_TIME := 3.0
 const KILL_SCORE := 15
 const MAX_WAGONS := 10
@@ -104,7 +107,7 @@ func host_start(humans: Array, p_sub: String, bot_n: int = -1) -> void:
 	perm.clear()
 	var ids: Array = humans.duplicate()
 	if bot_n < 0:
-		bot_n = maxi(0, TOTAL_TANKS - humans.size()) if p_sub in ["ffa", "siege"] else (maxi(0, 8 - humans.size()) if p_sub == "poly" else 0)
+		bot_n = maxi(0, (ARENA_TANKS if p_sub == "ffa" else TOTAL_TANKS) - humans.size()) if p_sub in ["ffa", "siege"] else (maxi(0, 6 - humans.size()) if p_sub == "poly" else 0)
 	for i in bot_n:
 		ids.append(game.BOT_ID + 1 + i)
 	var names: Dictionary = game.names.duplicate()
@@ -128,7 +131,8 @@ func _host_launch(ids: Array, names: Dictionary, p_sub: String) -> void:
 	_crate_timer = 3.0
 	var seed := randi()
 	rng.seed = seed
-	wall_rects = _gen_walls(seed, 12 if p_sub == "poly" else 26)
+	WORLD = WORLD_POLY if p_sub == "poly" else WORLD_DEFAULT
+	wall_rects = _gen_walls(seed, 0 if p_sub == "poly" else 26)
 	if p_sub == "siege":
 		wall_rects = siege.make_walls(siege.map_seed)
 	var spawns: Array = []
@@ -197,7 +201,8 @@ func rpc_arena_start(ids: Array, names: Dictionary, seed: int, spawns: Array, or
 	if submode == "coop":
 		for id in ids:
 			game.teams[id] = 0
-	wall_rects = _gen_walls(seed, 12 if p_sub == "poly" else 26)
+	WORLD = WORLD_POLY if p_sub == "poly" else WORLD_DEFAULT
+	wall_rects = _gen_walls(seed, 0 if p_sub == "poly" else 26)
 	if p_sub == "siege":
 		siege.game = game
 		wall_rects = siege.make_walls(int(rinfo["siege"].get("seed", 0)))
@@ -466,6 +471,8 @@ func _host_collect(id: int, orb_id: int, value: int) -> void:
 		rpc_orb_taken.rpc(orb_id, id, xp[id], level[id], score[id])
 		siege.rpc_coins.rpc(siege.coins, siege.upgrades)
 		return
+	if submode == "ffa" and game.ai_driven(id) and rng.randf() < 0.35:
+		value = 0  # боты арены растут медленнее людей
 	xp[id] += value
 	score[id] += value
 	var offers: Array = []

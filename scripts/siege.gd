@@ -12,7 +12,7 @@ const CAPTURE_R := 80.0
 const BUILD_TIME := 30.0
 const ROUND_TIME := 180.0
 const WIN_ROUNDS := 3
-const START_COINS := 40
+const START_COINS := 50
 const COINS_ON_MAP := 45
 const KILL_COINS := 8
 const STRUCT_KILL_COINS := 5
@@ -21,8 +21,8 @@ const RESPAWN := 4.0
 ## вид: [название, цена, лимит на команду]
 const ITEMS := {
 	"wall": ["Стена", 4, 40],
-	"turret": ["Турель", 25, 5],
-	"mini": ["Мини-танк", 30, 4],
+	"turret": ["Турель", 20, 5],
+	"mini": ["Мини-танк", 25, 4],
 }
 const WALL_SIZE := Vector2(80, 24)
 const STRUCT_PROP_BASE := 30000      # стены — разрушаемые блоки с id от 30000
@@ -46,6 +46,9 @@ var map_seed := 0
 var _struct_counter := 0
 var layer: Node2D                    # рисует базы, флаги и «призрак» постройки
 var tool := ""                       # что ставим мышью (у себя)
+var shop_open := false               # у себя: можно строить/улучшаться (стройка или стоим на своей базе в бою)
+var last_deny := ""
+var last_deny_t := 0.0
 var tool_vertical := false
 var _t := 0.0
 var _round_over := false
@@ -65,12 +68,25 @@ func host_setup(ids: Array) -> void:
 		upgrades[id] = 0
 
 
+## Стоит ли живой танк игрока на своей базе.
+func at_base(id: int) -> bool:
+	var t: Node2D = game.tanks.get(id)
+	return t != null and is_instance_valid(t) and not t.dead and t.position.distance_to(BASES[team_of(id)]) <= BASE_R
+
+
+## Можно ли тратить монеты: во время стройки — всем, в бою — тем, кто заехал на свою базу.
+func can_shop(id: int) -> bool:
+	if not on or _round_over:
+		return false
+	return building or (arena.active and int(game.phase) == 3 and at_base(id))
+
+
 func team_of(id: int) -> int:
 	return int(game.teams.get(id, 0))
 
 
 func upgrade_cost(id: int) -> int:
-	return 20 + 10 * int(upgrades.get(id, 0))
+	return mini(15 + 5 * int(upgrades.get(id, 0)), 40)
 
 
 ## Стены в середине карты, базы свободны — там строят игроки.
@@ -163,6 +179,8 @@ func local_start(info: Dictionary) -> void:
 	game.start_countdown(BUILD_TIME)
 	if game.autopilot and not multiplayer.is_server():
 		_autopilot_build()
+	if game.siege_ui_test:
+		game.siege_ui_step()
 	game.refresh_arena_hud()
 	game.refresh_siege_panel()
 
@@ -288,10 +306,14 @@ func rpc_build(kind: String, pos: Vector2, vert: bool) -> void:
 
 
 func host_try_build(id: int, kind: String, pos: Vector2, vert: bool) -> String:
-	if not building or not ITEMS.has(kind):
-		return "Строить можно только перед раундом"
+	if not ITEMS.has(kind):
+		return "Неизвестная постройка"
+	if not can_shop(id):
+		return "Строить можно на стройке или заехав на свою базу"
 	var cost: int = int(ITEMS[kind][1])
 	if int(coins.get(id, 0)) < cost:
+		if game.autotest:
+			print("[siege] no coins for %d (%s): %s" % [id, typeof(id), coins])
 		return "Не хватает монет"
 	var team := team_of(id)
 	pos = snap(kind, pos, vert)
@@ -299,6 +321,8 @@ func host_try_build(id: int, kind: String, pos: Vector2, vert: bool) -> String:
 	if err != "":
 		return err
 	coins[id] = int(coins[id]) - cost
+	if game.autotest and id > 1:
+		print("[siege] host build %s for %d, left %d" % [kind, id, coins[id]])
 	_struct_counter += 1
 	var sid: int = (STRUCT_PROP_BASE + _struct_counter) if kind == "wall" else (STRUCT_TANK_BASE - _struct_counter)
 	rpc_struct_add.rpc(sid, {"kind": kind, "team": team, "pos": pos, "vert": vert, "owner": id}, coins)
@@ -321,9 +345,12 @@ func rpc_struct_add(sid: int, e: Dictionary, p_coins: Dictionary) -> void:
 
 @rpc("authority", "call_local", "reliable")
 func rpc_build_denied(why: String) -> void:
-	if game.autotest:
+	if game.autotest or game.siege_ui_test:
 		print("[siege] denied: ", why)
-	game.flash_text(why, 1.0)
+	game.flash_text(why, 1.6)
+	last_deny = why
+	last_deny_t = 2.5
+	game.refresh_siege_panel()
 	Sfx.play("ui_hover", null, -4.0)
 
 
@@ -342,11 +369,21 @@ func rpc_buy_upgrade() -> void:
 
 
 func host_buy_upgrade(id: int) -> bool:
-	if not building or int(coins.get(id, 0)) < upgrade_cost(id) or not arena.pending.has(id):
+	if not can_shop(id):
+		_deny(id, "Улучшаться можно на стройке или заехав на свою базу")
 		return false
+	if int(coins.get(id, 0)) < upgrade_cost(id):
+		_deny(id, "Не хватает монет на улучшение")
+		return false
+	if not arena.pending.has(id):
+		arena.pending[id] = []
 	if not arena.pending[id].is_empty():
-		return false  # сначала выберите уже купленную карточку
+		_deny(id, "Сначала выберите уже купленную карточку")
+		arena._send_offers(id)
+		return false
 	coins[id] = int(coins[id]) - upgrade_cost(id)
+	if game.autotest and id > 1:
+		print("[siege] host upgrade for %d, left %d" % [id, coins[id]])
 	upgrades[id] = int(upgrades.get(id, 0)) + 1
 	rpc_coins.rpc(coins, upgrades)
 	var opts: Array = Cards.random_options(3, arena.rng, game.cards_taken.get(id, []), _upgrade_pool(id))
@@ -361,6 +398,15 @@ func host_buy_upgrade(id: int) -> bool:
 	return true
 
 
+func _deny(id: int, why: String) -> void:
+	if id <= 0 or game.ai_driven(id):
+		return
+	if id == multiplayer.get_unique_id():
+		rpc_build_denied(why)
+	else:
+		rpc_build_denied.rpc_id(id, why)
+
+
 func _upgrade_pool(id: int) -> Array:
 	var pool: Array = game.card_pool_for(id)
 	if pool.is_empty():
@@ -372,6 +418,8 @@ func _upgrade_pool(id: int) -> Array:
 
 @rpc("authority", "call_local", "reliable")
 func rpc_coins(p_coins: Dictionary, p_upg: Dictionary) -> void:
+	if game.siege_ui_test:
+		print("[sui] rpc_coins mine=%s" % p_coins.get(multiplayer.get_unique_id()))
 	coins = p_coins
 	upgrades = p_upg
 	game.refresh_arena_hud()
@@ -422,9 +470,9 @@ func host_bot_build() -> void:
 			if c >= upgrade_cost(int(id)) and (roll < 0.3 or c > 70) and arena.pending.get(id, []).is_empty():
 				host_buy_upgrade(int(id))
 				continue
-			if c >= 25 and roll < 0.65:
+			if c >= 20 and roll < 0.65:
 				kind = "turret"
-			elif c >= 30 and roll < 0.85:
+			elif c >= 25 and roll < 0.85:
 				kind = "mini"
 			elif c >= 4:
 				kind = "wall"
@@ -694,7 +742,7 @@ func ai_goal(from: Vector2, my_id: int) -> Variant:
 # ---------- Ввод и отрисовка (у себя) ----------
 
 func _unhandled_input(ev: InputEvent) -> void:
-	if not on or not building or tool == "" or not is_instance_valid(layer) or game.card_screen_open() or game.pause_open:
+	if not on or not shop_open or tool == "" or not is_instance_valid(layer) or game.card_screen_open() or game.pause_open:
 		return
 	if ev is InputEventMouseButton and ev.pressed:
 		if ev.button_index == MOUSE_BUTTON_LEFT:
@@ -711,10 +759,24 @@ func _unhandled_input(ev: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if not on or layer == null or not is_instance_valid(layer):
 		return
-	if building and game.phase == game.Phase.FIGHT:
+	if building and int(game.phase) == 3:
 		building = false
 		tool = ""
 		game.refresh_siege_panel()
+	var s_now := can_shop(multiplayer.get_unique_id())
+	if s_now != shop_open:
+		shop_open = s_now
+		if not s_now:
+			tool = ""
+		elif not building:
+			game.flash_text("Вы на своей базе — можно строить и улучшать танк", 1.4)
+		game.refresh_siege_panel()
+		game.refresh_arena_hud()
+	if last_deny_t > 0.0:
+		last_deny_t -= delta
+		if last_deny_t <= 0.0:
+			last_deny = ""
+			game.refresh_siege_panel()
 	for t in flags.size():
 		if flags[t]["state"] == "carried":
 			var ct: Node2D = game.tanks.get(int(flags[t]["carrier"]))
@@ -758,7 +820,7 @@ func _draw_layer() -> void:
 			var left := FLAG_RETURN_TIME - float(f["t"])
 			layer.draw_arc(p, 30, -PI / 2, -PI / 2 + TAU * clampf(left / FLAG_RETURN_TIME, 0, 1), 32, Color(c2, 0.8), 3.0)
 	# «призрак» постройки под мышью
-	if building and tool != "":
+	if shop_open and tool != "":
 		var me := multiplayer.get_unique_id()
 		var mp := snap(tool, layer.get_global_mouse_position(), tool_vertical)
 		var err := can_place(team_of(me), tool, mp, tool_vertical)

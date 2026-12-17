@@ -24,7 +24,7 @@ const SHAPES := {
 	"gem": [420.0, 220, Color("d46bff"), 6, 34.0, 1],
 }
 const SHAPE_BASE := 20000
-const SHAPE_COUNT := 115
+const SHAPE_COUNT := 260  # карта 4200×3000
 const MATCH_TIME := 600.0
 
 var arena: Node

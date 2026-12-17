@@ -93,7 +93,7 @@ func reset_state(p_stats: Dictionary, pos: Vector2, rot: float) -> void:
 	slow_left = 0.0
 	burn_left = 0.0
 	push = Vector2.ZERO
-	protect_left = 2.5 if game.mode == "arena" else 0.0
+	protect_left = 4.0 if game.mode == "arena" else 0.0  # снимается первым выстрелом
 	_ai_goal = pos
 	trail = [pos]
 	set_growth(1.0, 0)
@@ -235,7 +235,7 @@ func _local_control(delta: float) -> void:
 			game.pad_aiming = true
 		elif not game.pad_aiming:
 			turret_angle = (get_global_mouse_position() - global_position).angle()
-		want_fire = Input.is_action_pressed("fire")
+		want_fire = Input.is_action_pressed("fire") and not (game.mode == "arena" and game.arena.submode == "siege" and game.arena.siege.tool != "")
 		want_reload = Input.is_action_just_pressed("reload")
 		want_boost = Input.is_action_pressed("boost")
 		want_ability = Input.is_action_just_pressed("ability") and not game.card_screen_open()

@@ -342,6 +342,13 @@ func _handle_cmdline() -> void:
 				pings.rpc_ping("enemy", e.position, e.peer_id)
 				pings.rpc_ping("help", world_rect.position + Vector2(60, 60), 0)
 				rpc_tank_died(me, e.peer_id))
+		elif a == "--siege-ui-test":
+			# отладка: как живой игрок (без автопилота) жмём «Улучшить танк» и ставим турель кликом
+			siege_ui_test = true
+			autopilot = false
+			Engine.time_scale = 2.0
+			if not Array(OS.get_cmdline_user_args()).any(func(x): return str(x).begins_with("--test-")):
+				call_deferred("_start_bot_siege")
 		elif a == "--ping-test":
 			var pt := Timer.new()
 			pt.wait_time = 5.0
@@ -682,8 +689,8 @@ func get_enemy_tank(my_id: int, from: Vector2 = Vector2.INF) -> Node2D:
 	var bd := INF
 	for id in tanks:
 		var t: Node2D = tanks[id]
-		if id == my_id or t.dead or same_team(id, my_id):
-			continue
+		if id == my_id or t.dead or same_team(id, my_id) or t.protect_left > 0.0:
+			continue  # только что появившихся не трогаем
 		var d := 0.0 if from == Vector2.INF else from.distance_squared_to(t.position)
 		if d < bd:
 			bd = d
@@ -975,7 +982,7 @@ func _update_arena_card_screen() -> void:
 		if _cs_src != "perm" or _cs_opts.is_empty():
 			open_card_screen(arena.my_perm_offer, "Раунд окончен — возьмите карточку", "perm", func(i: int) -> void: arena.choose_perm(i))
 		return
-	var calm: bool = dead or arena_tab_open or phase != Phase.FIGHT or (arena.submode == "coop" and arena.intermission)
+	var calm: bool = dead or arena_tab_open or phase != Phase.FIGHT or (arena.submode == "coop" and arena.intermission) or (arena.submode == "siege" and arena.siege.shop_open)
 	if not arena.my_offers.is_empty() and calm and phase != Phase.MENU:
 		if _cs_src != "arena" or _cs_opts.is_empty():
 			var left: int = arena.my_offers.size() - 1
@@ -1301,6 +1308,24 @@ func rpc_tank_sync(id: int, seq: int, p: Vector2, r: float, ta: float, boost: bo
 
 # ---------- Стрельба ----------
 
+## Правила снарядов по режимам: в «Арене» меньше рикошетов и дальность ограничена,
+## в «Полигоне» как в io-играх — без отскоков, снаряд гаснет, пролетев своё расстояние.
+const ARENA_BULLET_RANGE := 1100.0
+const POLY_BULLET_RANGE := 800.0
+
+
+func _mode_bullet_rules(b: Node2D) -> void:
+	if mode != "arena":
+		return
+	match arena.submode:
+		"ffa":
+			b.bounces_left = maxi(0, b.bounces_left - 1)
+			b.max_life = minf(b.max_life, ARENA_BULLET_RANGE / maxf(1.0, b.speed) * (1.0 + 0.25 * b.bounces_left))
+		"poly":
+			b.bounces_left = 0
+			# дальность растёт вместе с прокачкой скорости снаряда, как в io-играх
+			b.max_life = minf(b.max_life, POLY_BULLET_RANGE / 560.0 * (1.0 + (b.speed / 560.0 - 1.0) * 0.6))
+
 ## wagon = -1 для основного орудия, иначе номер вагона-турели.
 func local_fire(t: Node2D, wagon: int, pos: Vector2, angle: float) -> void:
 	shot_counter += 1
@@ -1320,6 +1345,8 @@ func rpc_spawn_shot(owner_id: int, pos: Vector2, angle: float, shot_id: int, wag
 	if not stats.has(owner_id) or not tanks.has(owner_id):
 		return
 	var s: Dictionary = stats[owner_id]
+	if wagon < 0:
+		tanks[owner_id].protect_left = 0.0  # выстрелил — защита после появления снимается
 	var n := 1 if wagon >= 0 else int(s["shots"])
 	var color: Color = tanks[owner_id].color.lightened(0.3)
 	var angles: Array = []
@@ -1345,6 +1372,7 @@ func rpc_spawn_shot(owner_id: int, pos: Vector2, angle: float, shot_id: int, wag
 		b.speed = float(s["bullet_speed"])
 		b.damage = float(s["damage"]) * (0.4 if wagon >= 0 else 1.0)
 		b.bounces_left = 0 if wagon >= 0 else int(s["bounces"])
+		_mode_bullet_rules(b)
 		b.radius = float(s["bullet_size"]) * (0.7 if wagon >= 0 else 1.0)
 		b.explode = 0.0 if wagon >= 0 else float(s["explode"])
 		b.homing = float(s["homing"])
@@ -2410,6 +2438,48 @@ func _unhandled_input(event: InputEvent) -> void:
 			_toggle_fullscreen()
 
 
+# ---------- Отладка «Штурма»: действия живого игрока ----------
+
+var siege_ui_test := false
+
+
+func siege_ui_step() -> void:
+	var sg: Node = arena.siege
+	var me := multiplayer.get_unique_id()
+	await get_tree().create_timer(2.0).timeout
+	print("[sui] me=%d round=%d building=%s phase=%d coins=%s panel=%s" % [me, sg.round_no, sg.building, phase, sg.coins.get(me), siege_panel.visible])
+	var before: int = cards_taken.get(me, []).size()
+	_siege_button("upgrade")
+	await get_tree().create_timer(1.0).timeout
+	print("[sui] after upgrade click: coins=%s offers=%d card_screen=%s" % [sg.coins.get(me), arena.my_offers.size(), card_screen_open()])
+	if card_screen_open():
+		_card_screen_select(0)
+		_card_screen_choose(0)
+	await get_tree().create_timer(1.0).timeout
+	print("[sui] cards %d -> %d, coins=%s offers=%d" % [before, cards_taken.get(me, []).size(), sg.coins.get(me), arena.my_offers.size()])
+	var team: int = sg.team_of(me)
+	var base: Vector2 = sg.BASES[team]
+	var n0: int = sg.structs.size()
+	_siege_button("turret")
+	for off in [Vector2(140, 0), Vector2(-140, 0), Vector2(0, 160), Vector2(100, -120)]:
+		var p: Vector2 = base + off
+		sg.request_build(sg.tool, sg.snap(sg.tool, p, false), false)
+		await get_tree().create_timer(0.4).timeout
+	print("[sui] turret: tool=%s structs %d -> %d coins=%s" % [sg.tool, n0, sg.structs.size(), sg.coins.get(me)])
+	if sg.round_no == 2:
+		# в бою: ждём начала боя и проверяем покупку на своей базе
+		while phase != Phase.FIGHT:
+			await get_tree().create_timer(0.5).timeout
+		await get_tree().create_timer(3.0).timeout
+		var t: Node2D = tanks.get(me)
+		print("[sui] fight: at_base=%s shop=%s coins=%s panel=%s" % [sg.at_base(me), sg.shop_open, sg.coins.get(me), siege_panel.visible])
+		_siege_button("upgrade")
+		await get_tree().create_timer(1.0).timeout
+		print("[sui] fight upgrade: coins=%s offers=%d screen=%s" % [sg.coins.get(me), arena.my_offers.size(), card_screen_open()])
+		if card_screen_open():
+			_card_screen_choose(0)
+
+
 # ---------- Наблюдение после гибели ----------
 
 var spec_id := 0
@@ -2686,6 +2756,8 @@ func refresh_arena_hud() -> void:
 			fl_txt = "   ваш флаг: %s   флаг врага: %s" % [{"home": "на базе", "carried": "УКРАДЕН", "dropped": "брошен"}[mine["state"]],
 				"У ВАС — везите домой!" if int(theirs["carrier"]) == me else {"home": "на их базе", "carried": "у вашей команды", "dropped": "брошен"}[theirs["state"]]]
 		level_label.text = "Монеты %d   улучшений %d%s" % [int(sg2.coins.get(me, 0)), cards_taken.get(me, []).size(), fl_txt]
+		if phase == Phase.FIGHT and not sg2.shop_open and int(sg2.coins.get(me, 0)) >= 20:
+			level_label.text += "   · заедьте на свою базу, чтобы потратить монеты"
 	elif arena.submode == "poly" and arena.level.has(me):
 		var plv: int = arena.level[me]
 		var chain: Array = arena.poly.classes.get(me, [])
@@ -2733,7 +2805,7 @@ func refresh_siege_panel() -> void:
 	if siege_panel == null:
 		return
 	var sg: Node = arena.siege
-	var on: bool = mode == "arena" and arena.submode == "siege" and sg.on and sg.building and phase == Phase.COUNTDOWN
+	var on: bool = mode == "arena" and arena.submode == "siege" and sg.on and sg.shop_open and phase in [Phase.COUNTDOWN, Phase.FIGHT]
 	siege_panel.visible = on
 	if not on:
 		return
@@ -2747,12 +2819,19 @@ func refresh_siege_panel() -> void:
 	ub.text = "Улучшить танк  %d" % sg.upgrade_cost(me)
 	ub.disabled = c < sg.upgrade_cost(me) or not arena.my_offers.is_empty()
 	var rb: Button = siege_btns["ready"]
+	rb.visible = sg.building
 	rb.text = "Готов ✓" if sg.ready_ids.has(me) else "Готов"
 	rb.disabled = sg.ready_ids.has(me)
-	if sg.tool != "":
-		siege_hint.text = "Монеты: %d   ·   ЛКМ — поставить на своей базе, ПКМ или R — повернуть стену" % c
+	siege_hint.remove_theme_color_override("font_color")
+	if sg.last_deny != "":
+		siege_hint.text = "Монеты: %d   ·   %s" % [c, sg.last_deny]
+		siege_hint.add_theme_color_override("font_color", Color("ff8a7a"))
+	elif sg.tool != "":
+		siege_hint.text = "Монеты: %d   ·   ЛКМ — поставить на своей базе (в кругу), ПКМ или R — повернуть стену, ещё раз на кнопку — отмена" % c
+	elif sg.building:
+		siege_hint.text = "Монеты: %d   ·   Стройка перед раундом: выберите постройку или «Улучшить танк»" % c
 	else:
-		siege_hint.text = "Монеты: %d   ·   Стройка перед раундом: выберите постройку или улучшение" % c
+		siege_hint.text = "Монеты: %d   ·   Вы на своей базе: можно строить и улучшать танк" % c
 
 
 func _refresh_poly_panel() -> void:
@@ -3320,7 +3399,7 @@ const HINTS := {
 	"ffa_arena": "«Арена»: собирайте жёлтую энергию — растёт уровень, за уровни копятся карточки (выбор — Tab или после гибели).\nНа 5-м уровне — класс. Shift — ускорение за энергию. У лидера корона: за него больше очков.",
 	"coop": "«Оборона»: вместе против волн врагов. После каждой волны все берут карточку, павшие возвращаются.\nКаждая 5-я волна — босс, за него трофей-способность. Колёсико мыши (G) — метка для союзников.",
 	"poly": "«Полигон»: стреляйте по фигурам за опыт. Клавиши 1–8 или панель слева — прокачка характеристик.\nНа 15, 30 и 45 уровне — новый класс (Tab). После гибели остаётся 60% опыта.",
-	"siege": "«Штурм»: сейчас стройка. Выберите внизу постройку и ставьте ЛКМ на своей базе (ПКМ или R — повернуть стену).\n«Улучшить танк» — карточка до конца матча. В бою везите вражеский флаг к себе на базу. Свои стены пропускают своих. Колёсико (G) — метка союзникам.",
+	"siege": "«Штурм»: сейчас стройка. Выберите внизу постройку и ставьте ЛКМ на своей базе (ПКМ или R — повернуть стену).\n«Улучшить танк» — карточка до конца матча. В бою везите вражеский флаг к себе на базу; монеты можно тратить и в бою — заедьте в круг своей базы. Свои стены пропускают своих. Колёсико (G) — метка союзникам.",
 }
 
 
