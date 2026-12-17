@@ -12,6 +12,8 @@ var poly_teams := false          # «Полигон»: две команды в�
 var WORLD := Rect2(0, 0, 2400, 1600)  # меняется по режиму: «Полигону» нужна большая карта
 const WORLD_DEFAULT := Rect2(0, 0, 2400, 1600)
 const WORLD_POLY := Rect2(0, 0, 4200, 3000)
+const WORLD_SIEGE := Rect2(0, 0, 3600, 2400)
+var siege_solo := false  # лобби: «Штурм» — каждый со своей базой
 var match_time := 300.0
 var round_time := 120.0
 var cur_len := 300.0             # длина текущего матча/раунда
@@ -34,6 +36,9 @@ const ARENA_TANKS := 4   # «Арена»: меньше ботов — есть 
 const RESPAWN_TIME := 3.0
 const KILL_SCORE := 15
 const MAX_WAGONS := 10
+const WAGON_HP := 45.0          # «Арена»: столько урона держит вагончик
+var bonus_w: Dictionary = {}    # id -> вагончики за уничтоженных врагов
+var _wagon_pool: Dictionary = {}  # хост: накопленный урон по вагончикам
 const BOUNTY_SCORE := 15         # доп. очки за уничтожение лидера
 const MAX_CRATES := 3
 const CRATE_EVERY := 10.0
@@ -119,11 +124,7 @@ func host_start(humans: Array, p_sub: String, bot_n: int = -1) -> void:
 	_round_names = names.duplicate()
 	if p_sub == "siege":
 		siege.game = game
-		# команды: люди поровну по сторонам, боты добирают
-		game.teams = {}
-		for i in ids.size():
-			game.teams[ids[i]] = i % 2
-		siege.host_setup(ids)
+		siege.host_setup(ids, siege_solo)
 	_host_launch(ids, names, p_sub)
 
 
@@ -131,7 +132,7 @@ func _host_launch(ids: Array, names: Dictionary, p_sub: String) -> void:
 	_crate_timer = 3.0
 	var seed := randi()
 	rng.seed = seed
-	WORLD = WORLD_POLY if p_sub == "poly" else WORLD_DEFAULT
+	WORLD = WORLD_POLY if p_sub == "poly" else (WORLD_SIEGE if p_sub == "siege" else WORLD_DEFAULT)
 	wall_rects = _gen_walls(seed, 0 if p_sub == "poly" else 26)
 	if p_sub == "siege":
 		wall_rects = siege.make_walls(siege.map_seed)
@@ -150,7 +151,7 @@ func _host_launch(ids: Array, names: Dictionary, p_sub: String) -> void:
 				spawns.append(_near_free_point(Vector2(side, WORLD.size.y * (0.3 + 0.4 * float(i / 2) / maxf(1.0, ids.size() / 2.0)))))
 	elif p_sub == "siege":
 		spawns.clear()
-		var per_team := [0, 0]
+		var per_team: Array = siege._zeros(siege.BASES.size())
 		for id in ids:
 			var tm: int = int(game.teams.get(id, 0))
 			spawns.append(siege.spawn_point(tm, per_team[tm]))
@@ -183,6 +184,10 @@ func _host_launch(ids: Array, names: Dictionary, p_sub: String) -> void:
 func rpc_arena_start(ids: Array, names: Dictionary, seed: int, spawns: Array, orb_list: Array, p_sub: String, rinfo: Dictionary = {}) -> void:
 	game.begin_mode("arena", ids, names)
 	submode = p_sub
+	Cards.arena_cards = p_sub in ["ffa", "coop"]
+	if not rounds_mode or int(rinfo.get("no", 1)) <= 1:
+		bonus_w.clear()
+	_wagon_pool.clear()
 	rounds_mode = bool(rinfo.get("on", false))
 	round_no = int(rinfo.get("no", 1))
 	round_wins = rinfo.get("wins", {}).duplicate()
@@ -201,10 +206,11 @@ func rpc_arena_start(ids: Array, names: Dictionary, seed: int, spawns: Array, or
 	if submode == "coop":
 		for id in ids:
 			game.teams[id] = 0
-	WORLD = WORLD_POLY if p_sub == "poly" else WORLD_DEFAULT
+	WORLD = WORLD_POLY if p_sub == "poly" else (WORLD_SIEGE if p_sub == "siege" else WORLD_DEFAULT)
 	wall_rects = _gen_walls(seed, 0 if p_sub == "poly" else 26)
 	if p_sub == "siege":
 		siege.game = game
+		siege.setup_bases(int(rinfo["siege"].get("nb", 2)), bool(rinfo["siege"].get("solo", false)))
 		wall_rects = siege.make_walls(int(rinfo["siege"].get("seed", 0)))
 		for k in rinfo["siege"]["teams"]:
 			game.teams[int(k)] = int(rinfo["siege"]["teams"][k])
@@ -242,7 +248,7 @@ func rpc_arena_start(ids: Array, names: Dictionary, seed: int, spawns: Array, or
 		poly.local_start(ids, orb_list, bool(rinfo.get("teams", false)))
 		game.spawn_props(seed + 1, 10, 10, WORLD.grow(-60), wall_rects, spawns)
 	elif p_sub == "siege":
-		game.spawn_props(seed + 1, 14, 8, Rect2(560, 60, WORLD.size.x - 1120, WORLD.size.y - 120), wall_rects, spawns)
+		game.spawn_props(seed + 1, 18, 10, Rect2(WORLD.size.x * 0.25, WORLD.size.y * 0.2, WORLD.size.x * 0.5, WORLD.size.y * 0.6), wall_rects, spawns)
 	else:
 		game.spawn_props(seed + 1, 46, 22, WORLD.grow(-60), wall_rects, spawns)
 	time_left = cur_len
@@ -317,7 +323,37 @@ func _near_free_point(p: Vector2) -> Vector2:
 	return p
 
 
+## Точка внутри зоны (с запасом), подальше от стен.
+func _zone_point() -> Vector2:
+	var r: float = maxf(60.0, minf(zone_radius(), zone_r1 + (zone_radius() - zone_r1) * 0.5) * 0.8)
+	for i in 40:
+		var p: Vector2 = zone_center + Vector2.RIGHT.rotated(rng.randf() * TAU) * rng.randf_range(0.0, r)
+		p = p.clamp(Vector2(50, 50), WORLD.size - Vector2(50, 50))
+		var ok := true
+		for w in wall_rects:
+			if w.grow(40).has_point(p):
+				ok = false
+				break
+		if ok:
+			return p
+	return zone_center
+
+
 func find_spawn(avoid_team: int = -1) -> Vector2:
+	if zone_active and submode == "ffa":
+		# в зоне: появляемся внутри неё, подальше от врагов
+		var bz := _zone_point()
+		var bzd := -1.0
+		for i in 10:
+			var q := _zone_point()
+			var dq := 99999.0
+			for id in game.tanks:
+				if not game.tanks[id].dead:
+					dq = minf(dq, q.distance_to(game.tanks[id].position))
+			if dq > bzd:
+				bzd = dq
+				bz = q
+		return bz
 	var best := _random_free_point()
 	var best_d := -1.0
 	for i in 12:
@@ -619,6 +655,9 @@ func host_on_death(victim: int, attacker: int) -> void:
 		_respawn_at[victim] = clock + RESPAWN_TIME
 		return
 	var leader_before := ranking()
+	_wagon_pool.erase(victim)
+	if attacker != victim and game.tanks.has(attacker) and not game.tanks[attacker].dead and submode == "ffa":
+		rpc_wagon_gain.rpc(attacker)  # за уничтоженного врага — вагончик
 	if attacker != victim and kills.has(attacker):
 		kills[attacker] += 1
 		score[attacker] += KILL_SCORE
@@ -660,6 +699,24 @@ func host_on_death(victim: int, attacker: int) -> void:
 			return
 		if int(lives[victim]) <= 0:
 			return  # выбыл до конца раунда
+	if zone_active and submode == "ffa":
+		# финал с зоной: возрождений нет — выживает сильнейший
+		var alive: Array = []
+		for id in _round_ids:
+			if game.tanks.has(id) and not game.tanks[id].dead:
+				alive.append(id)
+		if alive.size() <= 1:
+			active = false
+			var w: int = alive[0] if alive.size() == 1 else (ranking()[0] if ranking().size() > 0 else victim)
+			if alive.size() == 1 and score.has(w):
+				score[w] += 20  # последний выживший
+				rpc_scores.rpc(score, kills)
+			get_tree().create_timer(1.2 / Engine.time_scale).timeout.connect(func() -> void:
+				if rounds_mode:
+					_host_round_over(w)
+				else:
+					rpc_arena_over.rpc(score, kills))
+		return
 	_respawn_at[victim] = clock + RESPAWN_TIME
 
 
@@ -667,6 +724,44 @@ func host_on_death(victim: int, attacker: int) -> void:
 func rpc_scores(s: Dictionary, k: Dictionary) -> void:
 	score = s
 	kills = k
+	game.refresh_arena_hud()
+
+
+## «Арена»: попадание по вагончику — урон ему, а не танку. Набрал WAGON_HP — вагончик отваливается.
+func host_wagon_hit(id: int, wp: Vector2, dmg: float) -> void:
+	var t: Node2D = game.tanks.get(id)
+	if t == null:
+		return
+	var hp: float = WAGON_HP * float(t.st.get("wagon_hp", 1.0))
+	var pool: float = float(_wagon_pool.get(id, 0.0)) + dmg
+	if pool >= hp:
+		pool -= hp
+		game.rpc_wagon_broken.rpc(id, wp)
+		if int(t.st.get("wagon_regen", 0)) > 0:
+			get_tree().create_timer(12.0).timeout.connect(func() -> void:
+				if active and game.tanks.has(id) and not game.tanks[id].dead and game.tanks[id].wagons_lost > 0:
+					rpc_wagon_gain.rpc(id))
+	else:
+		game.rpc_float.rpc(wp + Vector2(0, -16), "-%d" % int(dmg), Color(1, 0.8, 0.5))
+	_wagon_pool[id] = pool
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_wagon_gain(id: int) -> void:
+	var t: Node2D = game.tanks.get(id)
+	if t == null:
+		return
+	if t.wagons_lost > 0:
+		t.wagons_lost -= 1
+	else:
+		var s: Dictionary = game.stats.get(id, {})
+		if t.wagons >= MAX_WAGONS + int(s.get("wagon_cap", 0)):
+			return
+		bonus_w[id] = int(bonus_w.get(id, 0)) + 1
+		t.set_growth(t.size_k, t.wagons + 1)
+	t._update_wagons()
+	if id == multiplayer.get_unique_id():
+		game.float_text(t.position + Vector2(0, -40), "+вагончик", Color(0.6, 1, 0.6))
 	game.refresh_arena_hud()
 
 
@@ -761,7 +856,7 @@ func rpc_arena_card(id: int, card_id: String) -> void:
 	if (rounds_mode and submode == "ffa") or submode == "siege":
 		_add_perm(id, card_id)
 	var n: int = game.cards_taken[id].size()
-	var wag: int = 0 if submode == "siege" else mini(n + int(s["wagon_extra"]), MAX_WAGONS + int(s["wagon_cap"]))
+	var wag: int = 0 if submode == "siege" else mini(n + int(s["wagon_extra"]) + int(bonus_w.get(id, 0)), MAX_WAGONS + int(s["wagon_cap"]))
 	t.set_growth(1.0 + minf(n, 12) * 0.05, wag)
 	if id == multiplayer.get_unique_id():
 		Sfx.play("card_pick")
@@ -794,7 +889,7 @@ func _apply_perm(id: int) -> void:
 	t.shield_left = int(s["shield"])
 	t.ammo = int(s["ammo"])
 	var n: int = list.size()
-	t.set_growth(1.0 + minf(n, 12) * 0.05, 0 if submode == "siege" else mini(n + int(s["wagon_extra"]), MAX_WAGONS + int(s["wagon_cap"])))
+	t.set_growth(1.0 + minf(n, 12) * 0.05, 0 if submode == "siege" else mini(n + int(s["wagon_extra"]) + int(bonus_w.get(id, 0)), MAX_WAGONS + int(s["wagon_cap"])))
 
 
 @rpc("authority", "call_local", "reliable")
@@ -1028,7 +1123,7 @@ func rpc_zone_start(c: Vector2, r0: float, r1: float, dur: float) -> void:
 	zone_r1 = r1
 	zone_dur = dur
 	zone_t = 0.0
-	game.flash_text("Зона сужается!")
+	game.flash_text("Зона сужается! Возрождений больше нет" if submode == "ffa" else "Зона сужается!", 2.0)
 	Sfx.play("level", null, -6.0)
 
 

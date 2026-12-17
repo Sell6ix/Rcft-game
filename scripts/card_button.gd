@@ -7,11 +7,13 @@ var _hover := false
 var selected := false
 
 
-const K := 1.3   # масштаб карточки на экране выбора
+const K_DEFAULT := 1.3   # масштаб карточки на экране выбора
+var K := K_DEFAULT       # меньше, когда вариантов много (выбор класса)
 var key_hint := ""
 
 
-func setup(id: String, hint: String = "") -> void:
+func setup(id: String, hint: String = "", k: float = K_DEFAULT) -> void:
+	K = k
 	card_id = id
 	key_hint = hint
 	var card: Dictionary = Cards.get_card(id)
@@ -21,7 +23,7 @@ func setup(id: String, hint: String = "") -> void:
 	if not Art.enabled():
 		text = "%s%s%s\n\n%s" % [("[%s] " % hint) if hint != "" else "", card["name"], "\nредкая синергия" if id.begins_with("syn_") else "", card["desc"]]
 		autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		add_theme_font_size_override("font_size", 22)
+		add_theme_font_size_override("font_size", int(22.0 * K / K_DEFAULT))
 		add_theme_color_override("font_color", card["color"])
 		add_theme_color_override("font_hover_color", Color.WHITE)
 		return

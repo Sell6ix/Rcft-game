@@ -5,7 +5,9 @@ extends Node
 ## В раунде ездите, собираете монеты и пытаетесь привезти чужой флаг к себе на базу.
 ## Хост решает всё: покупки, флаги, монеты. Постройки переживают раунды, пока их не разрушат.
 
-const BASES := [Vector2(240, 800), Vector2(2160, 800)]
+var BASES: Array = [Vector2(300, 1200), Vector2(3300, 1200)]  # считается в setup_bases()
+const WORLD_SIZE := Vector2(3600, 2400)
+var solo := false                   # «каждый со своей базой»: у каждого игрока своя база и флаг
 const BASE_R := 300.0
 const FLAG_TOUCH := 34.0
 const CAPTURE_R := 80.0
@@ -13,7 +15,7 @@ const BUILD_TIME := 30.0
 const ROUND_TIME := 180.0
 const WIN_ROUNDS := 3
 const START_COINS := 50
-const COINS_ON_MAP := 45
+const COINS_ON_MAP := 70
 const KILL_COINS := 8
 const STRUCT_KILL_COINS := 5
 const FLAG_RETURN_TIME := 20.0
@@ -27,8 +29,9 @@ const ITEMS := {
 const WALL_SIZE := Vector2(80, 24)
 const STRUCT_PROP_BASE := 30000      # стены — разрушаемые блоки с id от 30000
 const STRUCT_TANK_BASE := -5000      # турели и мини-танки — танки под управлением хоста
-const TEAM_NAMES := ["Оранжевые", "Синие"]
-const TEAM_COLORS := [Color("ff8a3d"), Color("3dd6ff")]
+const TEAM_NAMES := ["Оранжевые", "Синие", "Зелёные", "Фиолетовые", "Жёлтые", "Красные"]
+const TEAM_COLORS := [Color("ff8a3d"), Color("3dd6ff"), Color("7ee081"), Color("c58bff"), Color("ffe066"), Color("ff5e6b")]
+const MAX_BASES := 6
 
 var arena: Node
 var game: Node
@@ -54,10 +57,69 @@ var _t := 0.0
 var _round_over := false
 
 
-func host_setup(ids: Array) -> void:
+## Базы: 2 команды — слева и справа; «каждый сам» — по кругу у краёв карты.
+func setup_bases(n: int, p_solo: bool) -> void:
+	solo = p_solo
+	BASES = []
+	var c := WORLD_SIZE / 2.0
+	if not solo or n <= 2:
+		BASES = [Vector2(300, c.y), Vector2(WORLD_SIZE.x - 300, c.y)]
+		if n <= 2:
+			return
+	BASES = []
+	for i in n:
+		var a := PI + TAU * float(i) / float(n)
+		BASES.append(c + Vector2(cos(a) * (c.x - 330.0), sin(a) * (c.y - 330.0)))
+
+
+func n_teams() -> int:
+	return BASES.size()
+
+
+func team_name(t: int) -> String:
+	if solo:
+		for id in game.teams:
+			if int(game.teams[id]) == t and not is_struct(int(id)) and game.names.has(id):
+				return game._player_name(int(id))
+	return TEAM_NAMES[t % TEAM_NAMES.size()]
+
+
+## «Оранжевые 1 : 0 Синие» или для многих баз «Иван 1 · Бот 1 0 · …»
+func wins_text() -> String:
+	if BASES.size() == 2 and not solo:
+		return "%s %d : %d %s" % [TEAM_NAMES[0], team_wins[0], team_wins[1], TEAM_NAMES[1]]
+	var parts: Array = []
+	for t in team_wins.size():
+		parts.append("%s %d" % [team_name(t), team_wins[t]])
+	return " · ".join(parts)
+
+
+func _zeros(n: int) -> Array:
+	var a: Array = []
+	a.resize(n)
+	a.fill(0)
+	return a
+
+
+func dir_in(t: int) -> Vector2:
+	return (WORLD_SIZE / 2.0 - BASES[t]).normalized()
+
+
+func host_setup(ids: Array, p_solo: bool = false) -> void:
 	on = true
 	round_no = 1
-	team_wins = [0, 0]
+	# команды: «каждый сам» — у каждого танка своя база, иначе люди поровну по двум сторонам
+	game.teams = {}
+	if p_solo:
+		var n := mini(ids.size(), MAX_BASES)
+		for i in ids.size():
+			game.teams[ids[i]] = i % n
+		setup_bases(n, true)
+	else:
+		for i in ids.size():
+			game.teams[ids[i]] = i % 2
+		setup_bases(2, false)
+	team_wins = _zeros(BASES.size())
 	coins.clear()
 	upgrades.clear()
 	structs.clear()
@@ -78,7 +140,7 @@ func at_base(id: int) -> bool:
 func can_shop(id: int) -> bool:
 	if not on or _round_over:
 		return false
-	return building or (arena.active and int(game.phase) == 3 and at_base(id))
+	return building  # Иван: покупки только перед раундом
 
 
 func team_of(id: int) -> int:
@@ -96,33 +158,39 @@ func make_walls(seed: int) -> Array:
 	var out: Array = []
 	var tries := 0
 	var w: Rect2 = arena.WORLD
-	while out.size() < 18 and tries < 400:
+	while out.size() < 26 and tries < 600:
 		tries += 1
 		var horiz := r.randf() < 0.5
 		var long := r.randf_range(90, 240)
 		var thick := r.randf_range(26, 40)
 		var size := Vector2(long, thick) if horiz else Vector2(thick, long)
-		var pos := Vector2(r.randf_range(620, w.size.x - 620 - size.x), r.randf_range(80, w.size.y - 80 - size.y))
+		var pos := Vector2(r.randf_range(120, w.size.x - 120 - size.x), r.randf_range(80, w.size.y - 80 - size.y))
 		var rect := Rect2(pos, size)
 		var ok := true
+		for b in BASES:
+			if rect.grow(BASE_R + 60.0).has_point(b):
+				ok = false
 		for o in out:
 			if o.grow(90).intersects(rect):
 				ok = false
 				break
 		if ok:
 			out.append(rect)
-	# укрытия на подходе к базам — зеркально
-	for side in 2:
-		var x := 560.0 if side == 0 else w.size.x - 560.0 - 30.0
-		out.append(Rect2(x, 560, 30, 150))
-		out.append(Rect2(x, 890, 30, 150))
+	# укрытия на подходе к каждой базе
+	for t in BASES.size():
+		var d := dir_in(t)
+		var side := Vector2(-d.y, d.x)
+		for k in [-1.0, 1.0]:
+			var p: Vector2 = BASES[t] + d * (BASE_R + 70.0) + side * k * 150.0
+			var sz := Vector2(30, 150) if absf(d.x) > absf(d.y) else Vector2(150, 30)
+			out.append(Rect2(p - sz / 2.0, sz))
 	return out
 
 
 func spawn_point(team: int, i: int = 0) -> Vector2:
 	var b: Vector2 = BASES[team]
-	var dir := 1.0 if team == 0 else -1.0
-	return b + Vector2(dir * 110.0, (float(i % 4) - 1.5) * 70.0)
+	var d := dir_in(team)
+	return b + d * 110.0 + Vector2(-d.y, d.x) * (float(i % 4) - 1.5) * 70.0
 
 
 func host_make_coins() -> Array:
@@ -134,8 +202,11 @@ func host_make_coins() -> Array:
 
 func _coin_point() -> Vector2:
 	for i in 40:
-		var p := Vector2(arena.rng.randf_range(520, arena.WORLD.size.x - 520), arena.rng.randf_range(60, arena.WORLD.size.y - 60))
+		var p := Vector2(arena.rng.randf_range(60, arena.WORLD.size.x - 60), arena.rng.randf_range(60, arena.WORLD.size.y - 60))
 		var ok := true
+		for b in BASES:
+			if p.distance_to(b) < BASE_R + 80.0:
+				ok = false
 		for wr in arena.wall_rects:
 			if wr.grow(16).has_point(p):
 				ok = false
@@ -146,7 +217,7 @@ func _coin_point() -> Vector2:
 
 
 func pack() -> Dictionary:
-	return {"seed": map_seed, "wins": team_wins, "coins": coins, "structs": structs, "teams": game.teams.duplicate(),
+	return {"seed": map_seed, "wins": team_wins, "solo": solo, "nb": BASES.size(), "coins": coins, "structs": structs, "teams": game.teams.duplicate(),
 		"upg": upgrades, "round": round_no, "counter": _struct_counter}
 
 
@@ -154,18 +225,19 @@ func pack() -> Dictionary:
 
 func local_start(info: Dictionary) -> void:
 	on = true
+	setup_bases(int(info.get("nb", 2)), bool(info.get("solo", false)))
 	team_wins = info.get("wins", [0, 0]).duplicate()
 	coins = info.get("coins", {}).duplicate()
 	upgrades = info.get("upg", {}).duplicate()
 	round_no = int(info.get("round", 1))
 	_struct_counter = int(info.get("counter", 0))
 	structs = {}
-	round_kills = [0, 0]
+	round_kills = _zeros(BASES.size())
 	ready_ids.clear()
 	_round_over = false
 	tool = ""
 	flags = []
-	for t in 2:
+	for t in BASES.size():
 		flags.append({"home": BASES[t], "pos": BASES[t], "state": "home", "carrier": 0, "t": 0.0})
 	layer = Node2D.new()
 	layer.name = "SiegeLayer"
@@ -181,6 +253,8 @@ func local_start(info: Dictionary) -> void:
 		_autopilot_build()
 	if game.siege_ui_test:
 		game.siege_ui_step()
+	if game.siege_click_test:
+		game.siege_click_step()
 	game.refresh_arena_hud()
 	game.refresh_siege_panel()
 
@@ -309,7 +383,7 @@ func host_try_build(id: int, kind: String, pos: Vector2, vert: bool) -> String:
 	if not ITEMS.has(kind):
 		return "Неизвестная постройка"
 	if not can_shop(id):
-		return "Строить можно на стройке или заехав на свою базу"
+		return "Строить можно только перед раундом"
 	var cost: int = int(ITEMS[kind][1])
 	if int(coins.get(id, 0)) < cost:
 		if game.autotest:
@@ -345,7 +419,7 @@ func rpc_struct_add(sid: int, e: Dictionary, p_coins: Dictionary) -> void:
 
 @rpc("authority", "call_local", "reliable")
 func rpc_build_denied(why: String) -> void:
-	if game.autotest or game.siege_ui_test:
+	if game.autotest or game.siege_ui_test or game.siege_click_test:
 		print("[siege] denied: ", why)
 	game.flash_text(why, 1.6)
 	last_deny = why
@@ -370,7 +444,7 @@ func rpc_buy_upgrade() -> void:
 
 func host_buy_upgrade(id: int) -> bool:
 	if not can_shop(id):
-		_deny(id, "Улучшаться можно на стройке или заехав на свою базу")
+		_deny(id, "Улучшать танк можно только перед раундом")
 		return false
 	if int(coins.get(id, 0)) < upgrade_cost(id):
 		_deny(id, "Не хватает монет на улучшение")
@@ -480,7 +554,7 @@ func host_bot_build() -> void:
 				break
 			var ang: float = arena.rng.randf_range(-1.1, 1.1)
 			var dist: float = arena.rng.randf_range(90, 150) if kind != "wall" else arena.rng.randf_range(170, 250)
-			var pos: Vector2 = BASES[team] + Vector2(dir, 0).rotated(ang) * dist
+			var pos: Vector2 = BASES[team] + dir_in(team).rotated(ang) * dist
 			var vert := absf(ang) < 0.6
 			host_try_build(int(id), kind, pos, vert)
 
@@ -490,10 +564,10 @@ func _autopilot_build() -> void:
 	await get_tree().create_timer(1.0).timeout
 	var me := multiplayer.get_unique_id()
 	var t := team_of(me)
-	var dir := 1.0 if t == 0 else -1.0
-	request_build("turret", BASES[t] + Vector2(dir * 120, randf_range(-150, 150)), false)
+	var d := dir_in(t)
+	request_build("turret", BASES[t] + d * 120 + Vector2(-d.y, d.x) * randf_range(-150, 150), false)
 	for i in 3:
-		request_build("wall", BASES[t] + Vector2(dir * 200, -80 + i * 80), true)
+		request_build("wall", BASES[t] + d * 200 + Vector2(-d.y, d.x) * (-80 + i * 80), absf(d.x) > absf(d.y))
 	await get_tree().create_timer(0.5).timeout
 	buy_upgrade()
 	set_ready()
@@ -507,7 +581,7 @@ func host_tick(delta: float) -> void:
 	building = false
 	_t += delta
 	# флаги
-	for t in 2:
+	for t in flags.size():
 		var f: Dictionary = flags[t]
 		match f["state"]:
 			"carried":
@@ -517,7 +591,7 @@ func host_tick(delta: float) -> void:
 					_host_flag(t, "dropped", 0, f["pos"])
 				else:
 					f["pos"] = ct.position
-					var home_team := 1 - t
+					var home_team := team_of(cid)
 					if ct.position.distance_to(BASES[home_team]) < CAPTURE_R:
 						_host_capture(home_team, cid)
 						return
@@ -541,7 +615,7 @@ func host_tick(delta: float) -> void:
 						rpc_coins.rpc(coins, upgrades)
 						_host_flag(t, "home", 0, f["home"])
 						break
-	if game.autotest and int(_t * 1.0) % 10 == 0 and int((_t - delta) * 1.0) % 10 != 0:
+	if game.autotest and BASES.size() == 2 and int(_t * 1.0) % 10 == 0 and int((_t - delta) * 1.0) % 10 != 0:
 		var dd := [99999.0, 99999.0]
 		for id in game.tanks:
 			if arena.xp.has(id) and not game.tanks[id].dead:
@@ -553,8 +627,13 @@ func host_tick(delta: float) -> void:
 		arena.rpc_add_orbs.rpc([arena._new_orb(_coin_point(), 1)])
 	if arena.time_left <= 0.0:
 		var w := -1
-		if round_kills[0] != round_kills[1]:
-			w = 0 if round_kills[0] > round_kills[1] else 1
+		var best := -1
+		for t in round_kills.size():
+			if int(round_kills[t]) > best:
+				best = int(round_kills[t])
+				w = t
+			elif int(round_kills[t]) == best:
+				w = -1  # ничья по уничтоженным
 		_host_round_end(w, "time")
 
 
@@ -607,7 +686,7 @@ func _host_round_end(winner: int, reason: String, carrier: int = 0) -> void:
 		if winner >= 0:
 			bonus = 30 if team_of(int(id)) == winner else 40  # проигравшим чуть больше — догонять
 		coins[id] = int(coins[id]) + bonus
-	var final: bool = team_wins[0] >= WIN_ROUNDS or team_wins[1] >= WIN_ROUNDS
+	var final: bool = team_wins.any(func(x): return int(x) >= WIN_ROUNDS)
 	rpc_round_end.rpc(winner, reason, team_wins, coins, final, carrier)
 	await get_tree().create_timer(4.0).timeout
 	if not on:
@@ -630,9 +709,14 @@ func rpc_round_end(winner: int, reason: String, wins: Array, p_coins: Dictionary
 	game.phase = game.Phase.ROUND_END
 	var head := "Ничья — время вышло"
 	if winner >= 0:
-		head = ("%s привезли флаг!" if reason == "flag" else "%s победили по уничтоженным (время вышло)") % TEAM_NAMES[winner]
+		if solo and winner == team_of(multiplayer.get_unique_id()):
+			head = "Вы привезли флаг!" if reason == "flag" else "Вы побеждаете по уничтоженным (время вышло)"
+		elif solo:
+			head = ("%s привёз флаг!" if reason == "flag" else "%s побеждает по уничтоженным (время вышло)") % team_name(winner)
+		else:
+			head = ("%s привезли флаг!" if reason == "flag" else "%s победили по уничтоженным (время вышло)") % TEAM_NAMES[winner]
 	var tail := "Итог матча — смотрите таблицу" if final else "Скоро стройка: тратьте монеты на базу и улучшения"
-	game.center_label.text = "%s\n%s %d : %d %s\n%s" % [head, TEAM_NAMES[0], wins[0], wins[1], TEAM_NAMES[1], tail]
+	game.center_label.text = "%s\n%s\n%s" % [head, wins_text(), tail]
 	var me := multiplayer.get_unique_id()
 	Sfx.play("victory" if winner >= 0 and team_of(me) == winner else "defeat", null, -4.0)
 	if game.autotest:
@@ -656,8 +740,8 @@ func host_on_death(victim: int, attacker: int) -> void:
 	if attacker != victim and arena.kills.has(attacker):
 		arena.kills[attacker] += 1
 		arena.score[attacker] += 10
-	if attacker != victim:
-		round_kills[1 - vt] += 1
+	if attacker != victim and game.teams.has(attacker) and team_of(attacker) != vt:
+		round_kills[team_of(attacker)] += 1
 	if coins.has(attacker) and attacker != victim:
 		coins[attacker] = int(coins[attacker]) + KILL_COINS
 		rpc_coins.rpc(coins, upgrades)
@@ -701,9 +785,26 @@ func friendly_prop(sid: int, attacker: int) -> bool:
 
 # ---------- ИИ ----------
 
+func _enemy_flag(from: Vector2, t: int) -> int:
+	if BASES.size() == 2:
+		return 1 - t
+	var best := -1
+	var bd := INF
+	for x in flags.size():
+		if x == t:
+			continue
+		var f: Dictionary = flags[x]
+		var d := from.distance_to(f["pos"])
+		if f["state"] == "carried":
+			d += 2000.0
+		if d < bd:
+			bd = d
+			best = x
+	return best
+
+
 func ai_goal(from: Vector2, my_id: int) -> Variant:
 	var t := team_of(my_id)
-	var e := 1 - t
 	if structs.has(my_id):
 		if structs[my_id]["kind"] == "turret":
 			return null
@@ -714,9 +815,11 @@ func ai_goal(from: Vector2, my_id: int) -> Variant:
 		return BASES[t] + Vector2.RIGHT.rotated(randf() * TAU) * randf_range(70, BASE_R - 40)
 	if flags.size() < 2:
 		return null
-	if int(flags[e]["carrier"]) == my_id:
-		return BASES[t]
-	var defender := (absi(my_id) % 3) == 0
+	for f0 in flags:
+		if int(f0["carrier"]) == my_id:
+			return BASES[t]
+	var e := _enemy_flag(from, t)
+	var defender := (absi(my_id) % 3) == 0 and not solo
 	if flags[t]["state"] == "carried":
 		var thief: Node2D = game.tanks.get(int(flags[t]["carrier"]))
 		if thief and (defender or from.distance_to(thief.position) < 700.0):
@@ -728,10 +831,12 @@ func ai_goal(from: Vector2, my_id: int) -> Variant:
 		var coin: Variant = arena.nearest_orb(from)
 		if coin != null and (coin as Vector2).distance_to(BASES[t]) < 900.0:
 			return coin
-		return BASES[t] + Vector2(240.0 if t == 0 else -240.0, randf_range(-200, 200))
+		return BASES[t] + dir_in(t) * 240.0 + Vector2(randf_range(-200, 200), randf_range(-200, 200))
+	if e < 0:
+		return null
 	if flags[e]["state"] == "carried":
 		var mate: Node2D = game.tanks.get(int(flags[e]["carrier"]))
-		if mate:
+		if mate and team_of(mate.peer_id) == t:
 			return mate.position + Vector2(randf_range(-80, 80), randf_range(-80, 80))
 	var coin2: Variant = arena.nearest_orb(from)
 	if coin2 != null and from.distance_to(coin2) < 180.0:
@@ -746,7 +851,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		return
 	if ev is InputEventMouseButton and ev.pressed:
 		if ev.button_index == MOUSE_BUTTON_LEFT:
-			var p := layer.get_global_mouse_position()
+			var p: Vector2 = (layer.make_input_local(ev) as InputEventMouseButton).position
 			request_build(tool, snap(tool, p, tool_vertical), tool_vertical)
 			get_viewport().set_input_as_handled()
 		elif ev.button_index == MOUSE_BUTTON_RIGHT:
@@ -768,8 +873,6 @@ func _process(delta: float) -> void:
 		shop_open = s_now
 		if not s_now:
 			tool = ""
-		elif not building:
-			game.flash_text("Вы на своей базе — можно строить и улучшать танк", 1.4)
 		game.refresh_siege_panel()
 		game.refresh_arena_hud()
 	if last_deny_t > 0.0:
@@ -788,19 +891,19 @@ func _process(delta: float) -> void:
 func _draw_layer() -> void:
 	var font := ThemeDB.fallback_font
 	var tt := Time.get_ticks_msec() / 1000.0
-	for t in 2:
+	for t in BASES.size():
 		var b: Vector2 = BASES[t]
-		var c: Color = TEAM_COLORS[t]
+		var c: Color = TEAM_COLORS[t % TEAM_COLORS.size()]
 		layer.draw_circle(b, BASE_R, Color(c, 0.07))
 		if Art.enabled() and Art.has_part("siege_base"):
 			Art.draw_part(layer, "siege_base", b, 0.0, 1.0, c)
 		layer.draw_arc(b, BASE_R, 0, TAU, 96, Color(c, 0.45 if building else 0.25), 3.0)
 		layer.draw_arc(b, CAPTURE_R, 0, TAU, 48, Color(c, 0.5), 2.0)
-		layer.draw_string(font, b + Vector2(-120, -BASE_R + 26), "База: " + TEAM_NAMES[t].to_lower(), HORIZONTAL_ALIGNMENT_CENTER, 240, 16, Color(c, 0.7))
+		layer.draw_string(font, b + Vector2(-120, -BASE_R + 26), "База: " + (team_name(t) if solo else TEAM_NAMES[t].to_lower()), HORIZONTAL_ALIGNMENT_CENTER, 240, 16, Color(c, 0.7))
 	for t in flags.size():
 		var f: Dictionary = flags[t]
 		var p: Vector2 = f["pos"]
-		var c2: Color = TEAM_COLORS[t]
+		var c2: Color = TEAM_COLORS[t % TEAM_COLORS.size()]
 		if f["state"] == "carried":
 			p += Vector2(0, -34)
 		if f["state"] != "home":

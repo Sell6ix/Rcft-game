@@ -19,6 +19,8 @@ const BASE_STATS := {
 	"shield": 0,
 	"bounce_dmg": 0.0,     # +доля урона за каждый рикошет
 	"homing": 0.0,         # рад/с доворота
+	"wagon_hp": 1.0,       # множитель прочности вагончиков (арена)
+	"wagon_dmg": 1.0,      # множитель урона вагончиков
 	# классы арены
 	"class": "",
 	"wagon_rate": 1.0,     # множитель частоты стрельбы вагонов
@@ -38,6 +40,7 @@ const BASE_STATS := {
 	"knock": 0.0,          # отбрасывание цели (пикс)
 	"regen": 0.0,          # лечение в секунду, если 3 с без урона
 	"back_shots": 0,       # снаряды назад
+	"wagon_regen": 0,      # сбитые вагончики возвращаются
 	"bullet_life": 6.0,    # сколько живёт снаряд (дальность)
 	"aoe_status": 0,       # взрывы тоже накладывают эффекты
 	"boost_cheap": 0,      # своё ускорение без энергии (запас 2 с)
@@ -133,6 +136,10 @@ const CARDS := [
 	{"id": "deadeye", "name": "Меткость", "desc": "разброс втрое меньше\n+15% урона\n+15% скорости снаряда", "color": Color("f0f0ff")},
 	{"id": "frag", "name": "Осколочные", "desc": "снаряд делится\nпри рикошете\n−20% урона", "color": Color("ffa94d")},
 	{"id": "tactician", "name": "Тактик", "desc": "способность (ПКМ)\nперезаряжается\nна 40% быстрее", "color": Color("b0c4ff")},
+	{"id": "wg_armor", "arena": true, "name": "Бронированный состав", "desc": "ВАГОНЧИКИ\nвдвое прочнее\n+1 вагончик", "color": Color("b0b8c8")},
+	{"id": "wg_guns", "arena": true, "name": "Пушки на вагонах", "desc": "ВАГОНЧИКИ\nурон ×1.8\nстреляют на 40% чаще", "color": Color("ff9f6b")},
+	{"id": "wg_long", "arena": true, "name": "Длинный состав", "desc": "ВАГОНЧИКИ\n+2 вагончика сразу\nлимит +3", "color": Color("9fe0a0")},
+	{"id": "wg_repair", "arena": true, "name": "Ремонт в пути", "desc": "ВАГОНЧИКИ\nсбитый вагончик\nвозвращается через 12 с", "color": Color("8affd0")},
 	{"id": "homing", "name": "Самонаведение", "desc": "Снаряды доворачивают\nк противнику\n−15% урона", "color": Color("a3ff6b")},
 ]
 
@@ -190,11 +197,21 @@ func available_synergies(owned: Array) -> Array:
 
 
 ## owned — карточки игрока: если собрана пара, с шансом 70% одна из опций станет синергией.
+## Карточки для вагончиков есть только там, где у танков вагончики (арена, оборона).
+var arena_cards := false
+
+
 func random_options(count: int, rng: RandomNumberGenerator, owned: Array = [], pool: Array = []) -> Array:
 	var ids: Array = pool.duplicate()
 	if ids.is_empty():
 		for c in CARDS:
 			ids.append(c["id"])
+	else:
+		for c in CARDS:
+			if c.get("arena", false) and not ids.has(c["id"]):
+				ids.append(c["id"])  # новые карточки не нужно открывать в профиле
+	if not arena_cards:
+		ids = ids.filter(func(x): return not get_card(str(x)).get("arena", false))
 	# меньше повторов: уже взятые карточки не предлагаем, пока есть из чего выбирать
 	var fresh: Array = ids.filter(func(x): return not owned.has(x))
 	if fresh.size() >= count + 2:
@@ -448,6 +465,17 @@ func apply(s: Dictionary, card_id: String) -> void:
 		"rail":
 			s["bullet_speed"] *= 1.6
 			s["spread"] *= 0.5
+		"wg_armor":
+			s["wagon_hp"] *= 2.0
+			s["wagon_extra"] += 1
+		"wg_guns":
+			s["wagon_dmg"] *= 1.8
+			s["wagon_rate"] *= 1.4
+		"wg_long":
+			s["wagon_extra"] += 2
+			s["wagon_cap"] += 3
+		"wg_repair":
+			s["wagon_regen"] = 1
 		"homing":
 			s["homing"] += 0.8
 			s["damage"] *= 0.85

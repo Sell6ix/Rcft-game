@@ -120,6 +120,8 @@ var teams_btn: Button
 var coop_btn: Button
 var poly_btn: Button
 var poly_teams_btn: Button
+var siege_solo_btn: Button
+var siege_btn: Control
 var poly_panel: VBoxContainer
 var siege_panel: Control
 var siege_btns: Dictionary = {}
@@ -342,6 +344,13 @@ func _handle_cmdline() -> void:
 				pings.rpc_ping("enemy", e.position, e.peer_id)
 				pings.rpc_ping("help", world_rect.position + Vector2(60, 60), 0)
 				rpc_tank_died(me, e.peer_id))
+		elif a == "--siege-solo":
+			arena.siege_solo = true
+		elif a == "--siege-click-test":
+			siege_click_test = true
+			autopilot = false
+			if not Array(OS.get_cmdline_user_args()).any(func(x): return str(x).begins_with("--test-")):
+				call_deferred("_start_bot_siege")
 		elif a == "--siege-ui-test":
 			# отладка: как живой игрок (без автопилота) жмём «Улучшить танк» и ставим турель кликом
 			siege_ui_test = true
@@ -726,7 +735,12 @@ func ai_point_of_interest(from: Vector2, my_id: int) -> Variant:
 func enemy_wall_bits(id: int) -> int:
 	if mode != "arena" or arena.submode != "siege" or not teams.has(id):
 		return 0
-	return 16 << (1 - int(teams[id]))
+	var bits := 0
+	var mine := int(teams[id])
+	for t in arena.siege.BASES.size():
+		if t != mine:
+			bits |= 16 << t
+	return bits
 
 
 func can_boost(id: int) -> bool:
@@ -786,6 +800,7 @@ func spawn_tank(id: int, pos: Vector2, rot: float) -> void:
 ## Общая подготовка к матчу любого режима (вызывается у всех).
 func begin_mode(p_mode: String, p_players: Array, p_names: Dictionary) -> void:
 	mode = p_mode
+	Cards.arena_cards = false
 	players = p_players.duplicate()  # копия: постройки/враги дописываются в players, а исходный список хост переиспользует
 	teams = {}
 	pending_picks = {}
@@ -856,7 +871,7 @@ func _process(delta: float) -> void:
 		if arena.submode == "siege":
 			var sg: Node = arena.siege
 			var tl2 := maxf(0.0, arena.time_left)
-			var wins_txt := "Оранжевые %d : %d Синие" % [sg.team_wins[0], sg.team_wins[1]]
+			var wins_txt: String = sg.wins_text()
 			if sg.building and phase == Phase.COUNTDOWN:
 				score_label.text = "Раунд %d   %s   СТРОЙКА: %d с" % [sg.round_no, wins_txt, int(ceil(countdown))]
 			else:
@@ -876,7 +891,7 @@ func _process(delta: float) -> void:
 				var tl := maxf(0.0, arena.time_left)
 				score_label.text = ("Раунд %d   " % arena.round_no if arena.rounds_mode else "") + "%d:%02d" % [int(tl) / 60, int(tl) % 60]
 		var out_of_lives: bool = arena.lives_per_round > 0 and int(arena.lives.get(multiplayer.get_unique_id(), 1)) <= 0
-		death_label.text = ("Танк уничтожен — %s" % ("вернётесь, когда союзники отобьют волну" if arena.submode == "coop" else ("жизни кончились, ждите конца раунда" if out_of_lives else "возрождение…"))) if me and me.dead and phase == Phase.FIGHT else ""
+		death_label.text = ("Танк уничтожен — %s" % ("вернётесь, когда союзники отобьют волну" if arena.submode == "coop" else ("жизни кончились, ждите конца раунда" if out_of_lives else ("зона: возрождений нет, ждите конца" if arena.zone_active and arena.submode == "ffa" else "возрождение…")))) if me and me.dead and phase == Phase.FIGHT else ""
 		if death_label.text != "" and spec_id != 0 and tanks.has(spec_id):
 			death_label.text += "\nНаблюдение: %s · ЛКМ / Пробел — следующий" % _spec_name(spec_id)
 	_update_arena_card_screen()
@@ -911,9 +926,14 @@ func open_card_screen(options: Array, title: String, src: String, cb: Callable) 
 	for c in pick_row.get_children():
 		pick_row.remove_child(c)
 		c.queue_free()
+	# много вариантов (выбор класса) — карточки мельче, чтобы все влезли в экран
+	var n_opts: int = maxi(1, options.size())
+	var gap := 24 if n_opts <= 4 else 12
+	pick_row.add_theme_constant_override("separation", gap)
+	var kk: float = minf(1.3, (1240.0 - gap * (n_opts - 1)) / (220.0 * n_opts))
 	for i in options.size():
 		var btn: Button = CardButtonScript.new()
-		btn.setup(options[i], str(i + 1))
+		btn.setup(options[i], str(i + 1), kk)
 		btn.disabled = true
 		var idx: int = i
 		btn.pressed.connect(func() -> void: _card_screen_select(idx))
@@ -1121,12 +1141,18 @@ func _start_bot_siege() -> void:
 	Net.leave()
 	names = {1: my_name()}
 	profiles = {1: Profile.public_info()}
-	arena.host_start([1], "siege", bots_to_add(5) if bot_setting >= 0 else -1)
+	if arena.siege_solo:
+		arena.host_start([1], "siege", maxi(1, bots_to_add(3)))
+	else:
+		arena.host_start([1], "siege", bots_to_add(5) if bot_setting >= 0 else -1)
 
 
 func _lobby_start_siege() -> void:
 	var humans := _lobby_humans()
-	var bots := bots_to_add(6 - humans.size())
+	# «своя база у каждого»: авто — добиваем до 4 баз ботами, «Боты: нет» — только люди
+	var bots := bots_to_add((4 if arena.siege_solo else 6) - humans.size())
+	if arena.siege_solo and humans.size() + bots < 2:
+		bots = 1  # одному не с кем воевать — добавим одного бота
 	if humans.size() + bots < 2:
 		lobby_status.text = "В «Штурме» две команды: позовите друга или включите ботов."
 		return
@@ -1214,6 +1240,9 @@ func team_color(id: int) -> Color:
 		var pal := [[Color("ff8a3d"), Color("ffc15e"), Color("ff6b3d"), Color("ffd27a")], [Color("3dd6ff"), Color("7d8cff"), Color("5ab0ff"), Color("8ae0ff")]]
 		var mates: Array = players.filter(func(x): return teams.get(x, -1) == teams[id])
 		return pal[int(teams[id])][mates.find(id) % 4]
+	if mode == "arena" and arena.submode == "siege" and teams.has(id) and arena.siege.solo:
+		var sc: Color = arena.siege.TEAM_COLORS[int(teams[id]) % 6]
+		return sc.darkened(0.15) if arena.siege.is_struct(id) else sc
 	if mode == "arena" and arena.submode == "siege" and teams.has(id):
 		var spal := [[Color("ff8a3d"), Color("ffc15e"), Color("ff6b3d"), Color("ffd27a")], [Color("3dd6ff"), Color("7d8cff"), Color("5ab0ff"), Color("8ae0ff")]]
 		if arena.siege.is_struct(id):
@@ -1370,7 +1399,7 @@ func rpc_spawn_shot(owner_id: int, pos: Vector2, angle: float, shot_id: int, wag
 		if sender != multiplayer.get_unique_id():
 			b.catch_up = Net.latency_from(sender)
 		b.speed = float(s["bullet_speed"])
-		b.damage = float(s["damage"]) * (0.4 if wagon >= 0 else 1.0)
+		b.damage = float(s["damage"]) * (0.4 * float(s.get("wagon_dmg", 1.0)) if wagon >= 0 else 1.0)
 		b.bounces_left = 0 if wagon >= 0 else int(s["bounces"])
 		_mode_bullet_rules(b)
 		b.radius = float(s["bullet_size"]) * (0.7 if wagon >= 0 else 1.0)
@@ -1431,6 +1460,11 @@ func host_check_bullet(b: Node2D) -> void:
 						# оборона: вагончик принимает пулю на себя и отваливается, танк цел
 						rpc_remove_bullet.rpc(String(b.name), b.position)
 						rpc_wagon_broken.rpc(id, wp)
+						return
+					if mode == "arena" and arena.submode == "ffa":
+						# арена: у вагончика свой запас прочности, танк не страдает
+						rpc_remove_bullet.rpc(String(b.name), b.position)
+						arena.host_wagon_hit(id, wp, b.damage)
 						return
 					hit_mult = 0.5  # попадание в вагон бьёт хозяина вполсилы
 					break
@@ -1750,10 +1784,11 @@ func host_damage(victim: int, dmg: float, attacker: int) -> void:
 				var at: Node2D = tanks[attacker]
 				rpc_set_hp.rpc(attacker, minf(at.hp + kh, float(stats[attacker]["max_hp"])), at.shield_left, false)
 		var blast := float(t.st.get("death_blast", 0.0))
+		var blast_pos: Vector2 = t.position
+		rpc_tank_died.rpc(victim, attacker)  # сначала помечаем погибшим, иначе взрывы двух танков бьют друг друга бесконечно
 		if blast > 0.0:
-			rpc_blast_fx.rpc(t.position, blast)
-			host_explosion(t.position, victim, float(t.st.get("death_dmg", 0.0)), blast, victim)
-		rpc_tank_died.rpc(victim, attacker)
+			rpc_blast_fx.rpc(blast_pos, blast)
+			host_explosion(blast_pos, victim, float(t.st.get("death_dmg", 0.0)), blast, victim)
 		if mode == "arena":
 			arena.host_on_death(victim, attacker)
 		else:
@@ -2017,7 +2052,16 @@ func show_arena_over(order: Array) -> void:
 	if arena.submode == "siege":
 		var w: Array = arena.siege.team_wins
 		lines[0] = "Матч окончен!"
-		lines[1] = "%s  (оранжевые %d : %d синие)\n" % ["Победили оранжевые!" if w[0] > w[1] else ("Победили синие!" if w[1] > w[0] else "Ничья!"), w[0], w[1]]
+		var top := -1
+		var topv := -1
+		for t in w.size():
+			if int(w[t]) > topv:
+				topv = int(w[t])
+				top = t
+			elif int(w[t]) == topv:
+				top = -1
+		var who: String = "Вы победили!" if top >= 0 and arena.siege.solo and top == int(teams.get(multiplayer.get_unique_id(), -1)) else "Ничья!" if top < 0 else (("Победил %s!" if arena.siege.solo else "Победили %s!") % (arena.siege.team_name(top) if arena.siege.solo else arena.siege.TEAM_NAMES[top].to_lower()))
+		lines[1] = "%s  (%s)\n" % [who, arena.siege.wins_text()]
 		arena.siege.stop()
 	if arena.submode == "poly" and arena.poly.teams_on:
 		var tt: Array = arena.poly.team_totals()
@@ -2030,7 +2074,11 @@ func show_arena_over(order: Array) -> void:
 	var won_a: bool = order.size() > 0 and order[0] == me
 	if arena.submode == "siege":
 		var sw: Array = arena.siege.team_wins
-		won_a = sw[int(teams.get(me, 0))] > sw[1 - int(teams.get(me, 0))]
+		var mt := int(teams.get(me, 0))
+		won_a = true
+		for t in sw.size():
+			if t != mt and int(sw[t]) >= int(sw[mt]):
+				won_a = false
 	elif arena.submode == "poly" and arena.poly.teams_on:
 		var pt: Array = arena.poly.team_totals()
 		won_a = pt[int(teams.get(me, 0))] > pt[1 - int(teams.get(me, 0))]
@@ -2358,6 +2406,10 @@ func _refresh_settings() -> void:
 	poly_teams_btn.text = "Полигон: %s" % ("2 команды" if arena.poly_teams else "каждый сам")
 	poly_btn.footer = "2 команды" if arena.poly_teams else "каждый сам за себя"
 	poly_btn.queue_redraw()
+	siege_solo_btn.text = "Штурм: %s" % ("своя база у каждого" if arena.siege_solo else "2 команды")
+	if siege_btn:
+		siege_btn.footer = "своя база у каждого" if arena.siege_solo else "2 команды"
+		siege_btn.queue_redraw()
 
 
 ## Сколько ботов добавить, если до полного состава не хватает `missing`.
@@ -2426,7 +2478,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var kc: int = event.physical_keycode
-		if card_screen_open() and kc >= KEY_1 and kc <= KEY_4:
+		if card_screen_open() and kc >= KEY_1 and kc <= KEY_9:
 			_card_screen_select(kc - KEY_1)
 		elif card_screen_open() and _cs_sel >= 0 and kc in [KEY_ENTER, KEY_KP_ENTER]:
 			_card_screen_choose(_cs_sel)
@@ -2441,6 +2493,71 @@ func _unhandled_input(event: InputEvent) -> void:
 # ---------- Отладка «Штурма»: действия живого игрока ----------
 
 var siege_ui_test := false
+
+
+var siege_click_test := false
+
+
+## Настоящие клики мышью по кнопкам стройки (через ввод вьюпорта, как у игрока).
+func _click_at(p: Vector2) -> void:
+	var mm := InputEventMouseMotion.new()
+	mm.position = p
+	mm.global_position = p
+	Input.parse_input_event(mm)
+	for down in [true, false]:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = down
+		ev.position = p
+		ev.global_position = p
+		Input.parse_input_event(ev)
+		await get_tree().process_frame
+		await get_tree().process_frame
+
+
+func _vp_pos(c: Control) -> Vector2:
+	# координаты кнопки в окне (с учётом растяжения окна)
+	return get_viewport().get_screen_transform() * c.get_global_rect().get_center()
+
+
+func siege_click_step() -> void:
+	var sg: Node = arena.siege
+	var me := multiplayer.get_unique_id()
+	await get_tree().create_timer(2.0).timeout
+	var c0: int = int(sg.coins.get(me, 0))
+	print("[click] round=%d coins=%d panel=%s" % [sg.round_no, c0, siege_panel.visible])
+	await _click_at(_vp_pos(siege_btns["upgrade"]))
+	await get_tree().create_timer(1.0).timeout
+	print("[click] upgrade: coins %d -> %d, card_screen=%s" % [c0, int(sg.coins.get(me, 0)), card_screen_open()])
+	if card_screen_open():
+		await get_tree().create_timer(1.2).timeout  # экран карточек 1 с не принимает клики
+		var cb: Control = pick_row.get_child(0) if pick_row.get_child_count() > 0 else null
+		if cb:
+			await _click_at(_vp_pos(cb))
+			await _click_at(_vp_pos(pick_confirm))
+		await get_tree().create_timer(0.8).timeout
+		print("[click] card taken: cards=%d screen=%s" % [cards_taken.get(me, []).size(), card_screen_open()])
+	await _click_at(_vp_pos(siege_btns["turret"]))
+	print("[click] turret tool=%s" % sg.tool)
+	var base: Vector2 = sg.BASES[sg.team_of(me)]
+	var n0: int = sg.structs.size()
+	# куда на экране попадает точка базы: двигаем мышь в центр и смотрим мировые координаты
+	var mm := InputEventMouseMotion.new()
+	mm.position = Vector2(640, 360)
+	mm.global_position = mm.position
+	Input.parse_input_event(mm)
+	await get_tree().process_frame
+	var w0: Vector2 = sg.layer.get_global_mouse_position()
+	var z: float = camera.zoom.x
+	var want: Vector2 = base + Vector2(130 if sg.team_of(me) == 0 else -130, 60)
+	var scr: Vector2 = Vector2(640, 360) + (want - w0) * z
+	await _click_at(get_viewport().get_screen_transform() * scr)
+	print("[click] clicked world %s (want %s)" % [sg.layer.get_global_mouse_position(), want])
+	await get_tree().create_timer(0.8).timeout
+	print("[click] build: structs %d -> %d coins=%d" % [n0, sg.structs.size(), int(sg.coins.get(me, 0))])
+	await _click_at(_vp_pos(siege_btns["ready"]))
+	await get_tree().create_timer(0.5).timeout
+	print("[click] ready: %s" % sg.ready_ids.has(me))
 
 
 func siege_ui_step() -> void:
@@ -2466,6 +2583,8 @@ func siege_ui_step() -> void:
 		sg.request_build(sg.tool, sg.snap(sg.tool, p, false), false)
 		await get_tree().create_timer(0.4).timeout
 	print("[sui] turret: tool=%s structs %d -> %d coins=%s" % [sg.tool, n0, sg.structs.size(), sg.coins.get(me)])
+	if siege_click_test:
+		return
 	if sg.round_no == 2:
 		# в бою: ждём начала боя и проверяем покупку на своей базе
 		while phase != Phase.FIGHT:
@@ -2734,12 +2853,17 @@ func refresh_arena_hud() -> void:
 		lines[0] = "Оранжевые %d : %d Синие\nОчки" % [tt[0], tt[1]]
 	if arena.submode == "siege":
 		var sg: Node = arena.siege
-		lines = ["Оранжевые %d : %d Синие" % [sg.team_wins[0], sg.team_wins[1]], "монеты · уничтожено"]
-		for tm in 2:
+		lines = [sg.wins_text(), "монеты · уничтожено"]
+		for tm in sg.BASES.size():
 			for id in order:
 				if int(teams.get(id, -1)) == tm:
-					var fl := "  ⚑" if sg.flags.size() == 2 and int(sg.flags[1 - tm]["carrier"]) == id else ""
-					lines.append("%s%s  %d · %d%s" % ["● " if tm == 0 else "○ ", _player_name(id), int(sg.coins.get(id, 0)), int(arena.kills.get(id, 0)), fl])
+					var carrying := false
+					for f in sg.flags:
+						if int(f["carrier"]) == id:
+							carrying = true
+					var fl := "  ⚑" if carrying else ""
+					var mark: String = (["● ", "○ "][tm] if tm < 2 else "◆ ") if not sg.solo else ""
+					lines.append("%s%s  %d · %d%s" % [mark, _player_name(id), int(sg.coins.get(id, 0)), int(arena.kills.get(id, 0)), fl])
 	board_label.text = "\n".join(lines)
 	var me := multiplayer.get_unique_id()
 	if coop and tanks.has(me):
@@ -2750,14 +2874,21 @@ func refresh_arena_hud() -> void:
 		var sg2: Node = arena.siege
 		var my_t: int = int(teams.get(me, 0))
 		var fl_txt := ""
-		if sg2.flags.size() == 2:
+		if sg2.flags.size() > 2 and my_t < sg2.flags.size():
+			var mine2: Dictionary = sg2.flags[my_t]
+			var have := false
+			for f2 in sg2.flags:
+				if int(f2["carrier"]) == me:
+					have = true
+			fl_txt = "   ваш флаг: %s%s" % [{"home": "на базе", "carried": "УКРАДЕН", "dropped": "брошен"}[mine2["state"]], "   ФЛАГ У ВАС — везите домой!" if have else ""]
+		elif sg2.flags.size() == 2:
 			var mine: Dictionary = sg2.flags[my_t]
 			var theirs: Dictionary = sg2.flags[1 - my_t]
 			fl_txt = "   ваш флаг: %s   флаг врага: %s" % [{"home": "на базе", "carried": "УКРАДЕН", "dropped": "брошен"}[mine["state"]],
 				"У ВАС — везите домой!" if int(theirs["carrier"]) == me else {"home": "на их базе", "carried": "у вашей команды", "dropped": "брошен"}[theirs["state"]]]
 		level_label.text = "Монеты %d   улучшений %d%s" % [int(sg2.coins.get(me, 0)), cards_taken.get(me, []).size(), fl_txt]
-		if phase == Phase.FIGHT and not sg2.shop_open and int(sg2.coins.get(me, 0)) >= 20:
-			level_label.text += "   · заедьте на свою базу, чтобы потратить монеты"
+		if phase == Phase.FIGHT:
+			level_label.text += "   · монеты тратятся на стройке перед раундом"
 	elif arena.submode == "poly" and arena.level.has(me):
 		var plv: int = arena.level[me]
 		var chain: Array = arena.poly.classes.get(me, [])
@@ -3135,6 +3266,8 @@ func _build_ui() -> void:
 	duel_btn = lbtns[3]
 	teams_btn = lbtns[4]
 	poly_btn = lbtns[5]
+	if lbtns.size() > 6:
+		siege_btn = lbtns[6]
 	settings_row = HBoxContainer.new()
 	settings_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	settings_row.add_theme_constant_override("separation", 8)
@@ -3151,7 +3284,10 @@ func _build_ui() -> void:
 	poly_teams_btn = _make_button("", func() -> void:
 		arena.poly_teams = not arena.poly_teams
 		_refresh_settings())
-	for b in [bots_btn, skill_btn, format_btn, poly_teams_btn]:
+	siege_solo_btn = _make_button("", func() -> void:
+		arena.siege_solo = not arena.siege_solo
+		_refresh_settings())
+	for b in [bots_btn, skill_btn, format_btn, poly_teams_btn, siege_solo_btn]:
 		b.custom_minimum_size = Vector2(0, 40)
 		b.add_theme_font_size_override("font_size", 15)
 		_style_bar(b, Color(0.2, 0.24, 0.3))
@@ -3298,6 +3434,7 @@ func _build_ui() -> void:
 	offer_row.size = Vector2(800, 112)
 	offer_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	offer_row.add_theme_constant_override("separation", 12)
+	offer_row.mouse_filter = Control.MOUSE_FILTER_IGNORE  # пустой ряд не должен глотать клики (под ним кнопки стройки «Штурма»)
 	hud.add_child(offer_row)
 	offer_hint = _make_label(15)
 	offer_hint.position = Vector2(340, 546)
@@ -3399,7 +3536,7 @@ const HINTS := {
 	"ffa_arena": "«Арена»: собирайте жёлтую энергию — растёт уровень, за уровни копятся карточки (выбор — Tab или после гибели).\nНа 5-м уровне — класс. Shift — ускорение за энергию. У лидера корона: за него больше очков.",
 	"coop": "«Оборона»: вместе против волн врагов. После каждой волны все берут карточку, павшие возвращаются.\nКаждая 5-я волна — босс, за него трофей-способность. Колёсико мыши (G) — метка для союзников.",
 	"poly": "«Полигон»: стреляйте по фигурам за опыт. Клавиши 1–8 или панель слева — прокачка характеристик.\nНа 15, 30 и 45 уровне — новый класс (Tab). После гибели остаётся 60% опыта.",
-	"siege": "«Штурм»: сейчас стройка. Выберите внизу постройку и ставьте ЛКМ на своей базе (ПКМ или R — повернуть стену).\n«Улучшить танк» — карточка до конца матча. В бою везите вражеский флаг к себе на базу; монеты можно тратить и в бою — заедьте в круг своей базы. Свои стены пропускают своих. Колёсико (G) — метка союзникам.",
+	"siege": "«Штурм»: сейчас стройка. Выберите внизу постройку и ставьте ЛКМ на своей базе (ПКМ или R — повернуть стену).\n«Улучшить танк» — карточка до конца матча. В бою везите вражеский флаг к себе на базу; монеты копятся до следующей стройки. Свои стены пропускают своих. Колёсико (G) — метка союзникам.",
 }
 
 
