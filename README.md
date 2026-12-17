@@ -1,5 +1,7 @@
 # Rcft — сборка для Windows
 
+Сборка от 17.12: правки «Штурма», «Арены» и «Полигона» после игры друга.
+
 Скачать: [rcft_windows.zip](https://github.com/Sell6ix/Rcft-game/raw/claude/project-thread-bh5zi4/rcft_windows.zip)
 
 1. Распакуйте архив полностью (не запускайте из архива).
