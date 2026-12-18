@@ -1,6 +1,6 @@
 # Rcft — сборка для Windows
 
-Сборка от 17.12 (вечер): рабочие кнопки «Штурма», своя база у каждого, прочные вагончики и зона в «Арене».
+Сборка от 18.12 (баланс карточек, новые карточки, Полигон, сброс эффектов)
 
 Скачать: [rcft_windows.zip](https://github.com/Sell6ix/Rcft-game/raw/claude/project-thread-bh5zi4/rcft_windows.zip)
 
