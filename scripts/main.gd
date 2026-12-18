@@ -31,7 +31,10 @@ const MENU_MODES := [
 	["2 на 2", "командные раунды,\nботы добирают\nсостав", "armor", Color("c9a0ff"), "_start_bot_teams", "_lobby_start_teams"],
 	["Полигон", "стреляйте по фигурам,\nкачайте танк\nи классы до 45 ур.", "cls_buckshot", Color("ffd84a"), "_start_bot_poly", "_lobby_start_poly"],
 	["Штурм", "стройте базу,\nукрадите флаг врага,\nкачайте танк", "cls_mortar", Color("7ee081"), "_start_bot_siege", "_lobby_start_siege"],
+	["Гонки", "трасса и круги,\nстрелять можно,\nкарточки после заезда", "turbo", Color("ffb000"), "_start_bot_race", "_lobby_start_race"],
 ]
+const RaceScript := preload("res://scripts/race.gd")
+var race: Node2D
 const MapEditorScript := preload("res://scripts/editor.gd")
 const ControlsScript := preload("res://scripts/controls.gd")
 const SettingsScript := preload("res://scripts/settings.gd")
@@ -212,6 +215,11 @@ func _ready() -> void:
 	add_child(camera)
 	camera.make_current()
 	_build_world()
+	race = RaceScript.new()
+	race.name = "Race"
+	race.game = self
+	world.add_child(race)
+	world.move_child(race, tank_layer.get_index())
 	_build_ui()
 	pings = PingsScript.new()
 	pings.name = "Pings"
@@ -234,7 +242,7 @@ func _handle_cmdline() -> void:
 	# Автотесты: --autotest (дуэль с ботом), --autotest-arena (арена с ботами),
 	# --test-host=duel|arena:N (ждёт N игроков), --test-join=IP, --shot=путь.png:сек
 	for a in OS.get_cmdline_user_args():
-		if a in ["--autotest", "--autotest-arena", "--autotest-coop", "--autotest-teams", "--autotest-rounds", "--autotest-ffa", "--autotest-poly", "--autotest-siege"]:
+		if a in ["--autotest", "--autotest-arena", "--autotest-coop", "--autotest-teams", "--autotest-rounds", "--autotest-ffa", "--autotest-poly", "--autotest-siege", "--autotest-race"]:
 			autotest = true
 			autopilot = true
 			Profile.persist = false
@@ -255,6 +263,7 @@ func _handle_cmdline() -> void:
 					arena.match_time = 60.0
 					call_deferred("_start_bot_siege")
 				"--autotest-ffa": call_deferred("_start_bot_ffa")
+				"--autotest-race": call_deferred("_start_bot_race")
 				"--autotest-poly":
 					arena.match_time = 150.0
 					for la in OS.get_cmdline_user_args():
@@ -481,7 +490,7 @@ func _draw() -> void:
 
 func _clear_world() -> void:
 	for c in world.get_children():
-		if c not in [wall_layer, tank_layer, bullet_layer, fx_layer, tracks, prop_layer]:
+		if c not in [wall_layer, tank_layer, bullet_layer, fx_layer, tracks, prop_layer, race]:
 			world.remove_child(c)
 			c.queue_free()
 	props.clear()
@@ -821,6 +830,7 @@ func spawn_tank(id: int, pos: Vector2, rot: float) -> void:
 ## Общая подготовка к матчу любого режима (вызывается у всех).
 func begin_mode(p_mode: String, p_players: Array, p_names: Dictionary) -> void:
 	mode = p_mode
+	race.on = false
 	Cards.arena_cards = false
 	_burns.clear()
 	_shield_timers.clear()
@@ -880,6 +890,13 @@ func _process(delta: float) -> void:
 			center_label.text = "%s\n%d" % [head, int(ceil(countdown))]
 			if mode == "arena" and arena.submode == "siege" and countdown > 3.0:
 				center_label.text = ""  # идёт стройка — центр экрана свободен
+	if race.on and mode == "duel":
+		var rme: Node2D = tanks.get(multiplayer.get_unique_id())
+		if rme:
+			camera.position = camera.position.lerp(rme.position, minf(1.0, delta * 8.0))
+		if phase == Phase.FIGHT or phase == Phase.COUNTDOWN:
+			score_label.text = race.hud_text()
+		death_label.text = "Танк уничтожен — вернётесь на чекпоинт…" if rme and rme.dead and phase == Phase.FIGHT else ""
 	if mode == "arena" and arena.active:
 		var me: Node2D = tanks.get(multiplayer.get_unique_id())
 		if me and not me.dead:
@@ -1222,14 +1239,48 @@ func _make_teams(humans: Array, want_2v2: bool) -> Array:
 	return [ids, t]
 
 
-func _start_duel(p_players: Array, p_teams: Dictionary) -> void:
-	rpc_duel_init.rpc(p_players, names, p_teams)
+func _start_duel(p_players: Array, p_teams: Dictionary, p_race: bool = false) -> void:
+	rpc_duel_init.rpc(p_players, names, p_teams, p_race)
 	_host_next_round()
 
 
+func _make_race(humans: Array) -> Array:
+	var ids: Array = humans.duplicate()
+	var add: int = maxi(0, 4 - ids.size()) if bot_setting < 0 else mini(bot_setting, 6 - ids.size())
+	for i in maxi(0, add):
+		var b: int = BOT_ID + i
+		names[b] = "Бот %d" % (i + 1)
+		ids.append(b)
+	var t := {}
+	for i in ids.size():
+		t[ids[i]] = i
+	return [ids, t]
+
+
+func _start_bot_race() -> void:
+	Net.leave()
+	names = {1: my_name()}
+	profiles = {1: Profile.public_info()}
+	var r := _make_race([1])
+	_start_duel(r[0], r[1], true)
+
+
+func _lobby_start_race() -> void:
+	var r := _make_race(_lobby_humans())
+	if r[0].size() < 2:
+		lobby_status.text = "Нужно хотя бы двое: позовите друга или включите ботов."
+		return
+	_start_duel(r[0], r[1], true)
+
+
+func wins_to_win() -> int:
+	return race.WINS if race.on else WINS_TO_WIN
+
+
 @rpc("authority", "call_local", "reliable")
-func rpc_duel_init(p_players: Array, p_names: Dictionary, p_teams: Dictionary) -> void:
+func rpc_duel_init(p_players: Array, p_names: Dictionary, p_teams: Dictionary, p_race: bool = false) -> void:
 	begin_mode("duel", p_players, p_names)
+	race.on = p_race
 	teams = p_teams
 	wins = {}
 	for t in team_ids():
@@ -1290,7 +1341,7 @@ func team_color(id: int) -> Color:
 
 
 func _host_next_round() -> void:
-	var layout := rng.randi_range(0, LAYOUTS.size() - 1)
+	var layout := rng.randi_range(0, (race.TRACKS.size() if race.on else LAYOUTS.size()) - 1)
 	round_over_sent = false
 	rpc_start_round.rpc(layout, round_num + 1, stats, wins, randi(), custom_map)
 
@@ -1300,6 +1351,15 @@ func rpc_start_round(layout: int, rnum: int, s: Dictionary, w: Dictionary, seed:
 	stats = s
 	wins = w
 	round_num = rnum
+	if race.on:
+		if rnum == 1:
+			maybe_show_hint("race")
+		_clear_world()
+		race.build_round(rnum, layout)
+		pick_panel.visible = false
+		start_countdown(3.0)
+		_update_duel_hud()
+		return
 	if rnum == 1:
 		maybe_show_hint("ffa" if is_ffa() else ("teams" if players.size() > 2 else "duel"))
 	_clear_world()
@@ -1367,6 +1427,10 @@ const POLY_BULLET_RANGE := 700.0
 
 
 func _mode_bullet_rules(b: Node2D) -> void:
+	if race.on and mode == "duel":
+		b.bounces_left = maxi(0, b.bounces_left - 1)
+		b.max_life = minf(b.max_life, 950.0 / maxf(1.0, b.speed) * (1.0 + 0.25 * b.bounces_left))
+		return
 	if mode != "arena":
 		return
 	match arena.submode:
@@ -1891,6 +1955,8 @@ func host_damage(victim: int, dmg: float, attacker: int) -> void:
 			host_explosion(blast_pos, victim, float(t.st.get("death_dmg", 0.0)), blast, victim)
 		if mode == "arena":
 			arena.host_on_death(victim, attacker)
+		elif race.on:
+			race.host_on_death(victim)
 		else:
 			_host_check_round_end()
 
@@ -2011,10 +2077,16 @@ func _host_check_round_end() -> void:
 	for id in tanks:
 		if not tanks[id].dead:
 			alive_teams[teams[id]] = true
-	if alive_teams.size() > 1:
+	if alive_teams.size() > 1 or race.on:
+		return
+	_host_finish_round(alive_teams.keys()[0] if alive_teams.size() == 1 else -1)
+
+
+## Конец раунда (или заезда): победы, конец матча или выбор карточек проигравшим.
+func _host_finish_round(winner: int) -> void:
+	if round_over_sent:
 		return
 	round_over_sent = true
-	var winner: int = alive_teams.keys()[0] if alive_teams.size() == 1 else -1
 	if balance:
 		phase = Phase.ROUND_END
 		balance.call_deferred("on_round", winner)
@@ -2025,7 +2097,7 @@ func _host_check_round_end() -> void:
 	await get_tree().create_timer(1.5).timeout
 	if mode != "duel" or phase == Phase.MENU:
 		return
-	if winner != -1 and wins[winner] >= WINS_TO_WIN:
+	if winner != -1 and wins[winner] >= wins_to_win():
 		rpc_match_over.rpc(winner)
 		return
 	if winner == -1:
@@ -2438,6 +2510,7 @@ func _autostart(m: String) -> void:
 		"ffa": _lobby_start_ffa()
 		"poly": _lobby_start_poly()
 		"siege": _lobby_start_siege()
+		"race": _lobby_start_race()
 		_: _lobby_start_duel()
 
 
@@ -2829,6 +2902,7 @@ func rpc_back_to_lobby() -> void:
 	arena.stop()
 	arena.active = false
 	mode = "duel"
+	race.on = false
 	_clear_world()
 	set_world(DUEL_RECT, LAYOUTS[0]["walls"])
 	players = []
@@ -2880,6 +2954,7 @@ func _show_menu(msg: String) -> void:
 	death_label.text = ""
 	offer_hint.text = ""
 	mode = "duel"
+	race.on = false
 	arena.stop()
 	_clear_world()
 	set_world(DUEL_RECT, LAYOUTS[0]["walls"])
@@ -2928,6 +3003,11 @@ func _refresh_lobby() -> void:
 
 func _update_duel_hud() -> void:
 	if mode != "duel" or players.size() < 2:
+		return
+	if race.on:
+		score_label.text = race.hud_text()
+		cards_left.text = _cards_text(multiplayer.get_unique_id())
+		cards_right.text = ""
 		return
 	if is_ffa():
 		var parts: Array = []
@@ -3219,7 +3299,7 @@ func _build_ui() -> void:
 	menu_panel.add_child(cards_row)
 	for m in MENU_MODES:
 		var c: Button = ModeCardScript.new()
-		c.setup(m[0], m[1], m[2], m[3], "играть с ботами", 0.8)
+		c.setup(m[0], m[1], m[2], m[3], "играть с ботами", 0.8 if MENU_MODES.size() <= 7 else 0.7)
 		c.pressed.connect(Callable(self, m[4]))
 		cards_row.add_child(c)
 	profile_label = _make_label(16)
@@ -3263,7 +3343,7 @@ func _build_ui() -> void:
 	bar.add_child(_bar_button("Настройки", 160, Color(0.2, 0.24, 0.3), open_settings))
 	bar.add_child(_bar_button("Выход", 150, Color(0.38, 0.14, 0.12), _quit_game))
 	var help := _make_label(13)
-	help.text = "WASD — езда · мышь — прицел · ЛКМ/пробел — огонь · ПКМ/E — способность · R — перезарядка · Shift — ускорение (арена)"
+	help.text = "WASD — езда · мышь — прицел · ЛКМ/пробел — огонь · ПКМ/E — способность · R — перезарядка · Shift — ускорение (арена, гонки)"
 	help.modulate = Color(1, 1, 1, 0.45)
 	help.position = Vector2(0, 690)
 	help.size = Vector2(1280, 20)
@@ -3367,7 +3447,7 @@ func _build_ui() -> void:
 	var lbtns: Array = []
 	for m in MENU_MODES:
 		var c: Button = ModeCardScript.new()
-		c.setup(m[0], m[1], m[2], m[3], "запустить для всех", 0.74)
+		c.setup(m[0], m[1], m[2], m[3], "запустить для всех", 0.74 if MENU_MODES.size() <= 7 else 0.66)
 		c.pressed.connect(Callable(self, m[5]))
 		lcards.add_child(c)
 		lbtns.append(c)
@@ -3647,6 +3727,7 @@ const HINTS := {
 	"ffa_arena": "«Арена»: собирайте жёлтую энергию — растёт уровень, за уровни копятся карточки (выбор — Tab или после гибели).\nНа 5-м уровне — класс. Shift — ускорение за энергию. У лидера корона: за него больше очков.",
 	"coop": "«Оборона»: вместе против волн врагов. После каждой волны все берут карточку, павшие возвращаются.\nКаждая 5-я волна — босс, за него трофей-способность. Колёсико мыши (G) — метка для союзников.",
 	"poly": "«Полигон»: стреляйте по фигурам за опыт. Клавиши 1–8 или панель слева — прокачка характеристик.\nНа 15, 30 и 45 уровне — новый класс (Tab). После гибели остаётся 60% опыта.",
+	"race": "«Гонки»: проезжайте чекпоинты по порядку (жёлтое кольцо и стрелка у танка), 2 круга — первый на финише выигрывает заезд.\nСтрелять можно! Павший возвращается на последний чекпоинт. Shift — ускорение (запас восстанавливается). Остальные после заезда берут карточку.",
 	"siege": "«Штурм»: сейчас стройка. Выберите внизу постройку и ставьте ЛКМ на своей базе (ПКМ или R — повернуть стену).\n«Улучшить танк» — карточка до конца матча. В бою везите вражеский флаг к себе на базу; монеты копятся до следующей стройки. Свои стены пропускают своих. Колёсико (G) — метка союзникам.",
 }
 
