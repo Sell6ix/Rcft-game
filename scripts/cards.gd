@@ -66,6 +66,13 @@ const BASE_STATS := {
 	"knock_res": 0.0,      # сопротивление отбрасыванию и притягиванию
 	"adrenaline": 0.0,     # после попадания по вам +скорость на 1.5 с
 	"glance": 0.0,         # шанс, что вражеский снаряд соскользнёт с брони
+	# «Гонки»
+	"nitro_k": 1.0,        # длительность нитро
+	"item_slots": 0,       # доп. место под предмет
+	"item_luck": 0.0,      # предметы как у отстающего
+	"stun_res": 0.0,       # оглушение короче
+	"all_terrain": 0,      # грязь и лёд не мешают
+	"pick_r": 1.0,         # радиус подбора капсул
 }
 
 ## Редкие карточки-синергии: появляются, только если у игрока уже есть обе нужные карточки.
@@ -161,6 +168,13 @@ const CARDS := [
 	{"id": "anchor", "name": "Якорь", "desc": "+15 здоровья\nвас почти не сдвинуть:\nотброс −70%\n−5% скорости", "color": Color("7a8a9a")},
 	{"id": "adrenaline", "name": "Адреналин", "desc": "после попадания по вам\n+35% скорости на 1.5 с\n+10 здоровья", "color": Color("ff5a8a")},
 	{"id": "glance", "name": "Покатая броня", "desc": "20% шанс, что\nвражеский снаряд\nсоскользнёт без урона", "color": Color("a0b8c8")},
+	{"id": "rc_tank", "race": true, "name": "Большой баллон", "desc": "ГОНКИ\nнитро длится\nна 60% дольше", "color": Color("ff9a3d")},
+	{"id": "rc_pockets", "race": true, "name": "Второй отсек", "desc": "ГОНКИ\nможно везти\nдва предмета", "color": Color("c9a0ff")},
+	{"id": "rc_luck", "race": true, "name": "Счастливая капсула", "desc": "ГОНКИ\nпредметы сильнее,\nкак у отстающих", "color": Color("ffe066")},
+	{"id": "rc_gyro", "race": true, "name": "Гироскоп", "desc": "ГОНКИ\nоглушение\nвдвое короче", "color": Color("8ad8ff")},
+	{"id": "rc_tires", "race": true, "name": "Шипы на шинах", "desc": "ГОНКИ\nгрязь и лёд\nне мешают", "color": Color("a0b8c8")},
+	{"id": "rc_engine", "race": true, "name": "Тюнинг мотора", "desc": "ГОНКИ\n+8% скорости\n+15% поворота", "color": Color("ff6b6b")},
+	{"id": "rc_magnet", "race": true, "name": "Магнит", "desc": "ГОНКИ\nкапсулы подбираются\nиздалека", "color": Color("7affc4")},
 	{"id": "homing", "name": "Самонаведение", "desc": "Снаряды доворачивают\nк противнику\n−25% урона", "color": Color("a3ff6b")},
 ]
 
@@ -220,6 +234,7 @@ func available_synergies(owned: Array) -> Array:
 ## owned — карточки игрока: если собрана пара, с шансом 70% одна из опций станет синергией.
 ## Карточки для вагончиков есть только там, где у танков вагончики (арена, оборона).
 var arena_cards := false
+var race_cards := false   # «Гонки»: предлагаются только гоночные карточки
 
 
 func random_options(count: int, rng: RandomNumberGenerator, owned: Array = [], pool: Array = []) -> Array:
@@ -233,6 +248,19 @@ func random_options(count: int, rng: RandomNumberGenerator, owned: Array = [], p
 				ids.append(c["id"])  # новые карточки не нужно открывать в профиле
 	if not arena_cards:
 		ids = ids.filter(func(x): return not get_card(str(x)).get("arena", false))
+	if race_cards:
+		ids = []
+		for c in CARDS:
+			if c.get("race", false):
+				ids.append(c["id"])
+		ids += ["turbo", "tracks", "light", "anchor"]
+		var fresh0: Array = ids.filter(func(x): return not owned.has(x))
+		var out0: Array = []
+		var pool0: Array = fresh0 if fresh0.size() >= count else ids
+		while out0.size() < count and pool0.size() > 0:
+			out0.append(pool0.pop_at(rng.randi_range(0, pool0.size() - 1)))
+		return out0
+	ids = ids.filter(func(x): return not get_card(str(x)).get("race", false))
 	# меньше повторов: уже взятые карточки не предлагаем, пока есть из чего выбирать
 	var fresh: Array = ids.filter(func(x): return not owned.has(x))
 	if fresh.size() >= count + 2:
@@ -279,6 +307,21 @@ func apply(s: Dictionary, card_id: String) -> void:
 		_apply_poly_class(s, card_id)
 		return
 	match card_id:
+		"rc_tank":
+			s["nitro_k"] *= 1.6
+		"rc_pockets":
+			s["item_slots"] += 1
+		"rc_luck":
+			s["item_luck"] += 1.0
+		"rc_gyro":
+			s["stun_res"] = maxf(s["stun_res"], 0.5)
+		"rc_tires":
+			s["all_terrain"] = 1
+		"rc_engine":
+			s["speed"] *= 1.08
+			s["turn_speed"] *= 1.15
+		"rc_magnet":
+			s["pick_r"] *= 2.0
 		"chain":
 			s["chain"] = maxf(s["chain"], 0.45)
 		"stun":

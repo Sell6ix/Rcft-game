@@ -14,6 +14,16 @@ func _draw() -> void:
 	var t: Node2D = game.tanks.get(multiplayer.get_unique_id())
 	if t == null or t.dead or (game.siege_panel != null and game.siege_panel.visible):
 		return
+	if game.race.on and game.mode == "duel":
+		var rr := Rect2(Vector2(-60, 0), size + Vector2(120, 0))
+		var has: bool = not game.race.held.get(t.peer_id, []).is_empty()
+		draw_rect(rr, Color(0, 0, 0, 0.55))
+		draw_rect(rr, Color(1.0, 0.85, 0.4) if has else Color(1, 1, 1, 0.35), false, 2.0)
+		var f0 := ThemeDB.fallback_font
+		var tx: String = game.race.item_text()
+		draw_string_outline(f0, Vector2(-60, 28), tx, HORIZONTAL_ALIGNMENT_CENTER, rr.size.x, 18, 4, Color.BLACK)
+		draw_string(f0, Vector2(-60, 28), tx, HORIZONTAL_ALIGNMENT_CENTER, rr.size.x, 18, Color.WHITE if has else Color(1, 1, 1, 0.6))
+		return
 	var ab := str(t.st.get("ability", "block"))
 	if not Cards.ABILITIES.has(ab):
 		return

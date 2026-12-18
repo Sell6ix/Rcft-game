@@ -1,44 +1,101 @@
 extends Node2D
-## «Гонки»: боевой заезд по трассе. Круги и чекпоинты, стрелять можно.
+## «Гонки»: заезд по трассе с предметами из капсул (без обычной стрельбы).
 ## Режим — вариант раундов (mode "duel", каждый сам за себя): первый на финише выигрывает заезд,
-## остальные берут карточки. Павший возвращается на последний пройденный чекпоинт.
-## Прогресс считает хост и рассылает всем.
+## остальные берут гоночную карточку. Предметы и чекпоинты считает хост.
 
 var game: Node
 var on := false
 var laps := 2
 const WINS := 3
 const REACH := 190.0        # радиус засчёта чекпоинта
-const RESPAWN_DELAY := 1.5
 const SPEED_K := 1.3         # на трассе всё быстрее
+const BOX_R := 38.0
+const BOX_BACK := 4.0
+const NITRO_T := 2.2
 
-## Трассы: мир, стены-острова, чекпоинты по порядку (0 — старт/финиш), стартовая решётка.
+## Предметы: имя, цвет. Свои, без отсылок к другим играм.
+const ITEMS := {
+	"nitro": ["Нитро", Color("ff9a3d")],
+	"triple": ["Нитро ×3", Color("ffc15e")],
+	"drone": ["Дрон-перехватчик", Color("8ad8ff")],
+	"emp": ["ЭМИ-мина", Color("b48aff")],
+	"pulse": ["Ударная волна", Color("c9a0ff")],
+	"shield": ["Щит", Color("7ad7ff")],
+	"storm": ["Гроза", Color("ffe066")],
+	"warp": ["Скачок", Color("7affc4")],
+}
+
+## Трассы: мир, ограждения, путь (точки для ботов и разметки), чекпоинты (номера точек пути,
+## первый — старт/финиш), капсулы, ускорители [прямоугольник, угол], грязь, лёд.
 const TRACKS := [
 	{"name": "Кольцо", "size": Vector2(2600, 1600),
 	 "walls": [Rect2(420, 420, 1760, 760), Rect2(900, 20, 60, 220), Rect2(1600, 200, 60, 220), Rect2(1300, 1180, 60, 200)],
 	 "wp": [Vector2(560, 220), Vector2(900, 330), Vector2(1250, 220), Vector2(1630, 110), Vector2(2050, 220),
 		Vector2(2390, 330), Vector2(2390, 800), Vector2(2390, 1280), Vector2(1800, 1380), Vector2(1330, 1480),
-		Vector2(800, 1380), Vector2(210, 1280), Vector2(210, 800), Vector2(210, 330)]},
+		Vector2(800, 1380), Vector2(210, 1280), Vector2(210, 800), Vector2(210, 330)],
+	 "cp": [0, 2, 4, 6, 8, 10, 12],
+	 "boxes": [Vector2(1250, 120), Vector2(1250, 220), Vector2(1250, 320), Vector2(2290, 800), Vector2(2390, 800), Vector2(2490, 800),
+		Vector2(800, 1280), Vector2(800, 1380), Vector2(800, 1480)],
+	 "pads": [[Rect2(650, 170, 100, 100), 0.0], [Rect2(1900, 1330, 100, 100), PI]],
+	 "mud": [Rect2(260, 1180, 160, 160), Rect2(2180, 260, 160, 160)],
+	 "ice": []},
 	{"name": "Шпилька", "size": Vector2(2600, 1600),
 	 "walls": [Rect2(420, 420, 630, 760), Rect2(1550, 420, 630, 760), Rect2(1050, 420, 500, 180), Rect2(1270, 800, 60, 780)],
 	 "wp": [Vector2(560, 220), Vector2(1300, 220), Vector2(2050, 220), Vector2(2390, 350), Vector2(2390, 1250),
 		Vector2(1900, 1380), Vector2(1440, 1300), Vector2(1440, 700), Vector2(1160, 700), Vector2(1160, 1300),
-		Vector2(700, 1380), Vector2(210, 1250), Vector2(210, 350)]},
+		Vector2(700, 1380), Vector2(210, 1250), Vector2(210, 350)],
+	 "cp": [0, 2, 4, 7, 9, 11],
+	 "boxes": [Vector2(1300, 120), Vector2(1300, 220), Vector2(1300, 320), Vector2(2290, 800), Vector2(2390, 800), Vector2(2490, 800),
+		Vector2(1440, 1000), Vector2(1160, 1000)],
+	 "pads": [[Rect2(1700, 170, 100, 100), 0.0], [Rect2(550, 1330, 100, 100), PI]],
+	 "mud": [],
+	 "ice": [Rect2(1050, 600, 500, 200)]},
 	{"name": "Зигзаг", "size": Vector2(2800, 1600),
 	 "walls": [Rect2(420, 420, 1960, 760), Rect2(820, 20, 60, 230), Rect2(1380, 190, 60, 230), Rect2(1940, 20, 60, 230),
 		Rect2(1100, 1180, 60, 230), Rect2(1700, 1350, 60, 230)],
 	 "wp": [Vector2(560, 220), Vector2(850, 335), Vector2(1110, 220), Vector2(1410, 105), Vector2(1680, 220),
 		Vector2(1970, 335), Vector2(2380, 300), Vector2(2590, 800), Vector2(2400, 1300), Vector2(1730, 1265),
-		Vector2(1400, 1380), Vector2(1130, 1495), Vector2(700, 1380), Vector2(210, 1250), Vector2(210, 350)]},
+		Vector2(1400, 1380), Vector2(1130, 1495), Vector2(700, 1380), Vector2(210, 1250), Vector2(210, 350)],
+	 "cp": [0, 2, 4, 7, 9, 12, 13],
+	 "boxes": [Vector2(2480, 800), Vector2(2580, 800), Vector2(2680, 800), Vector2(700, 1280), Vector2(700, 1380), Vector2(700, 1480)],
+	 "pads": [[Rect2(2150, 250, 100, 100), 0.0]],
+	 "mud": [],
+	 "ice": [Rect2(20, 600, 400, 500)]},
+	{"name": "Восьмёрка", "size": Vector2(3000, 1600),
+	 "walls": [Rect2(420, 420, 800, 760), Rect2(1780, 420, 800, 760)],
+	 "wp": [Vector2(560, 220), Vector2(1100, 220), Vector2(1400, 600), Vector2(1600, 1000), Vector2(1900, 1380),
+		Vector2(2500, 1380), Vector2(2780, 1100), Vector2(2780, 500), Vector2(2500, 220), Vector2(1900, 220),
+		Vector2(1600, 600), Vector2(1400, 1000), Vector2(1100, 1380), Vector2(500, 1380), Vector2(220, 1100), Vector2(220, 500)],
+	 "cp": [0, 3, 6, 8, 11, 14],
+	 "boxes": [Vector2(2680, 800), Vector2(2780, 800), Vector2(2880, 800), Vector2(120, 800), Vector2(220, 800), Vector2(320, 800)],
+	 "pads": [[Rect2(2100, 1330, 100, 100), 0.0], [Rect2(700, 1330, 100, 100), PI]],
+	 "mud": [],
+	 "ice": [Rect2(1300, 700, 400, 200)]},
+	{"name": "Карьер", "size": Vector2(3000, 1800),
+	 "walls": [Rect2(420, 420, 2160, 960), Rect2(865, 85, 70, 70), Rect2(1115, 265, 70, 70), Rect2(1365, 85, 70, 70),
+		Rect2(1615, 265, 70, 70), Rect2(1865, 85, 70, 70), Rect2(900, 1555, 1300, 50)],
+	 "wp": [Vector2(560, 220), Vector2(1100, 210), Vector2(1600, 210), Vector2(2100, 220), Vector2(2780, 400),
+		Vector2(2780, 1000), Vector2(2780, 1580), Vector2(2400, 1580), Vector2(2150, 1690), Vector2(1550, 1690),
+		Vector2(950, 1690), Vector2(700, 1580), Vector2(220, 1580), Vector2(220, 1000), Vector2(220, 400)],
+	 "cp": [0, 3, 5, 7, 11, 13],
+	 "boxes": [Vector2(2680, 1000), Vector2(2780, 1000), Vector2(2880, 1000), Vector2(120, 1000), Vector2(220, 1000), Vector2(320, 1000)],
+	 "pads": [[Rect2(1500, 1640, 100, 100), PI]],
+	 "mud": [Rect2(900, 1380, 1300, 175)],
+	 "ice": [Rect2(2580, 600, 400, 600)]},
 ]
 const GRID := [Vector2(430, 140), Vector2(430, 300), Vector2(300, 140), Vector2(300, 300),
 	Vector2(170, 140), Vector2(170, 300)]
 
 var track := 0
-var next_wp: Dictionary = {}    # id → номер следующего чекпоинта
+var next_cp: Dictionary = {}    # id → номер следующего чекпоинта (в списке cp)
 var lap: Dictionary = {}        # id → пройдено кругов
-var finished: Array = []
+var held: Dictionary = {}       # id → [предметы]
+var ai_idx: Dictionary = {}     # бот → номер точки пути
+var boxes_on: Array = []        # капсула доступна?
+var drones: Dictionary = {}     # имя → {pos, owner, target, life}
+var mines: Dictionary = {}      # имя → {pos, owner}
 var _t0 := 0.0
+var _counter := 0
 
 
 func wins_needed() -> int:
@@ -53,72 +110,323 @@ func wps() -> Array:
 	return TRACKS[track]["wp"]
 
 
+func cps() -> Array:
+	return TRACKS[track]["cp"]
+
+
+func cp_pos(i: int) -> Vector2:
+	return wps()[cps()[i]]
+
+
 ## Начало заезда (у всех). Строит трассу и ставит танки на старт.
 func build_round(rnum: int, p_track: int) -> void:
 	track = p_track % TRACKS.size()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--race-track="):
+			track = int(a.substr(13)) % TRACKS.size()
 	var t: Dictionary = cur()
 	var sz: Vector2 = t["size"]
 	game.set_world(Rect2(Vector2.ZERO, sz), [])
 	for r in t["walls"]:
 		_add_barrier(r)
-	next_wp.clear()
+	next_cp.clear()
 	lap.clear()
-	finished.clear()
-	# стартовая решётка: порядок сдвигается каждый заезд
+	held.clear()
+	ai_idx.clear()
+	drones.clear()
+	mines.clear()
+	boxes_on.clear()
+	for b in t["boxes"]:
+		boxes_on.append(true)
 	var ids: Array = game.players.duplicate()
 	for i in ids.size():
 		var id: int = ids[(i + rnum) % ids.size()]
-		next_wp[id] = 1
+		next_cp[id] = 1
 		lap[id] = 0
+		held[id] = []
+		ai_idx[id] = 1
 		game.spawn_tank(id, GRID[i % GRID.size()] + Vector2(-260 * (i / GRID.size()), 0), 0.0)
 	game.camera.zoom = Vector2(0.78, 0.78)
 	_t0 = 0.0
 	queue_redraw()
 
 
+# ---------- Хост: чекпоинты, капсулы, дроны, мины ----------
+
 func _physics_process(delta: float) -> void:
-	if not on or not multiplayer.has_multiplayer_peer() or not multiplayer.is_server():
+	if not on or game.mode != "duel":
+		return
+	# дроны летят у всех одинаково (за целью), попадание решает хост
+	for k in drones.keys():
+		var d: Dictionary = drones[k]
+		var tg: Node2D = game.tanks.get(d["target"])
+		if tg == null:
+			drones.erase(k)
+			continue
+		var dir: Vector2 = (tg.position - d["pos"]).normalized()
+		d["pos"] += dir * 720.0 * delta
+		d["life"] -= delta
+	if not multiplayer.has_multiplayer_peer() or not multiplayer.is_server():
 		return
 	if game.phase != game.Phase.FIGHT or game.round_over_sent:
 		return
 	_t0 += delta
-	var w := wps()
+	if game.autotest and int(_t0 / 10.0) != int((_t0 - delta) / 10.0):
+		var dbg: Array = []
+		for i in standing():
+			var tk0: Node2D = game.tanks[i]
+			dbg.append("%d:л%d/чп%d/ai%d@(%d,%d)r%.1f v%d sp%.1f n%.1f %s" % [i, lap[i], next_cp[i], ai_idx.get(i, -1), tk0.position.x, tk0.position.y, tk0.rotation, tk0.get_real_velocity().length(), tk0.spin_left, tk0.nitro_left, str(held.get(i, []))])
+		print("[racedbg] %s t=%d %s" % [cur()["name"], int(_t0), " ".join(dbg)])
+	var c := cps()
 	for id in game.tanks:
 		var tk: Node2D = game.tanks[id]
-		if tk.dead or not next_wp.has(id):
+		if tk.dead or not next_cp.has(id):
 			continue
-		var n: int = next_wp[id]
-		if tk.position.distance_to(w[n]) < REACH:
+		var n: int = next_cp[id]
+		if tk.position.distance_to(cp_pos(n)) < REACH:
 			if n == 0:
 				lap[id] = int(lap[id]) + 1
+				rpc_race_cp.rpc(id, 1, lap[id])
 				if int(lap[id]) >= laps:
-					rpc_race_cp.rpc(id, 1, lap[id])
 					_host_finish(id)
 					return
-				rpc_race_cp.rpc(id, 1, lap[id])
 			else:
-				rpc_race_cp.rpc(id, (n + 1) % w.size(), lap[id])
+				rpc_race_cp.rpc(id, (n + 1) % c.size(), lap[id])
+		# капсулы
+		var slots: int = 1 + int(tk.st.get("item_slots", 0))
+		if held[id].size() < slots:
+			var boxes: Array = cur()["boxes"]
+			var pr: float = BOX_R * float(tk.st.get("pick_r", 1.0)) + tk.radius
+			for bi in boxes.size():
+				if boxes_on[bi] and tk.position.distance_to(boxes[bi]) < pr:
+					rpc_box.rpc(bi, false)
+					var it := _roll_item(id)
+					var h: Array = held[id].duplicate()
+					h.append(it)
+					rpc_held.rpc(id, h)
+					get_tree().create_timer(BOX_BACK).timeout.connect(func() -> void:
+						if on and bi < boxes_on.size():
+							rpc_box.rpc(bi, true))
+					break
+	for k in drones.keys():
+		var d: Dictionary = drones[k]
+		var tg: Node2D = game.tanks.get(d["target"])
+		if d["life"] <= 0.0 or tg == null:
+			rpc_drone_end.rpc(k, d["pos"])
+		elif tg.position.distance_to(d["pos"]) < 34.0:
+			rpc_drone_end.rpc(k, d["pos"])
+			_host_stun(d["target"], 1.3)
+	for k in mines.keys():
+		var m: Dictionary = mines[k]
+		for id in game.tanks:
+			if id == m["owner"] or game.tanks[id].dead:
+				continue
+			if game.tanks[id].position.distance_to(m["pos"]) < 40.0:
+				rpc_mine_end.rpc(k, m["pos"])
+				_host_stun(id, 1.3)
+				break
+
+
+func _roll_item(id: int) -> String:
+	var st := standing()
+	var n: int = maxi(1, st.size() - 1)
+	var f: float = float(maxi(0, st.find(id))) / n   # 0 — лидер, 1 — последний
+	f = minf(1.0, f + 0.3 * float(game.stats[id].get("item_luck", 0.0)))
+	var w := {
+		"nitro": 30.0 * (1.0 - f) + 10.0,
+		"triple": 25.0 * f,
+		"drone": 20.0 if f > 0.0 else 4.0,
+		"emp": 25.0 * (1.0 - f) + 5.0,
+		"pulse": 15.0,
+		"shield": 20.0 * (1.0 - f) + 5.0,
+		"storm": 22.0 * f * f,
+		"warp": 18.0 * f if f > 0.6 else 0.0,
+	}
+	var total := 0.0
+	for k in w:
+		total += w[k]
+	var r: float = game.rng.randf() * total
+	for k in w:
+		r -= w[k]
+		if r <= 0.0:
+			return k
+	return "nitro"
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_box(bi: int, avail: bool) -> void:
+	if bi < boxes_on.size():
+		boxes_on[bi] = avail
+		if not avail:
+			game.spawn_fx(cur()["boxes"][bi], 30.0, Color(1, 0.9, 0.5), 0.3, false)
+			Sfx.play("card_pick", cur()["boxes"][bi], -8.0)
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_held(id: int, items: Array) -> void:
+	held[id] = items
+
+
+## Нажатие «использовать предмет» у владельца танка.
+func local_use(t: Node2D) -> void:
+	if held.get(t.peer_id, []).is_empty():
+		return
+	rpc_use_item.rpc_id(1, t.peer_id)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func rpc_use_item(id: int) -> void:
+	if not multiplayer.is_server() or not on or game.phase != game.Phase.FIGHT:
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	if sender == 0:
+		sender = 1
+	if sender != (1 if game.ai_driven(id) else id):
+		return
+	var h: Array = held.get(id, []).duplicate()
+	if h.is_empty() or not game.tanks.has(id):
+		return
+	var it: String = h.pop_front()
+	var t: Node2D = game.tanks[id]
+	if it == "triple":
+		h.push_front("nitro")
+		h.push_front("nitro")
+		it = "nitro"
+	rpc_held.rpc(id, h)
+	game.rpc_float.rpc(t.position + Vector2(0, -44), ITEMS[it][0], ITEMS[it][1])
+	match it:
+		"nitro":
+			rpc_nitro.rpc(id, NITRO_T * float(t.st.get("nitro_k", 1.0)))
+		"drone":
+			var st := standing()
+			var me: int = st.find(id)
+			var target: int = st[me - 1] if me > 0 else (st[1] if st.size() > 1 else -1)
+			if target != -1 and target != id:
+				_counter += 1
+				rpc_drone.rpc("D%d" % _counter, id, target, t.position)
+		"emp":
+			_counter += 1
+			rpc_mine.rpc("E%d" % _counter, id, t.position - Vector2.RIGHT.rotated(t.rotation) * (t.radius + 26.0))
+		"pulse":
+			rpc_pulse_fx.rpc(t.position, 260.0, ITEMS[it][1])
+			for oid in game.tanks:
+				var o: Node2D = game.tanks[oid]
+				if oid == id or o.dead or o.position.distance_to(t.position) > 260.0:
+					continue
+				game.rpc_status.rpc(oid, 0.0, 0.0, 0.0, (o.position - t.position).normalized() * 700.0)
+				_host_stun(oid, 0.7)
+		"shield":
+			rpc_shield.rpc(id, 4.0)
+		"storm":
+			var st2 := standing()
+			for k in st2.find(id):
+				rpc_pulse_fx.rpc(game.tanks[st2[k]].position, 70.0, ITEMS[it][1])
+				_host_stun(st2[k], 1.0)
+		"warp":
+			var n: int = next_cp.get(id, 1)
+			var nxt: Vector2 = cp_pos(n)
+			var after: Vector2 = cp_pos((n + 1) % cps().size())
+			var pos := _free_spot(nxt)
+			rpc_warp.rpc(id, pos, (after - pos).angle())
+			ai_idx[id] = cps()[n]
+
+
+func _host_stun(id: int, dur: float) -> void:
+	if not game.tanks.has(id):
+		return
+	var t: Node2D = game.tanks[id]
+	if t.block_left > 0.0:
+		game.rpc_float.rpc(t.position + Vector2(0, -40), "щит!", Color(0.6, 0.9, 1.0))
+		return
+	rpc_stun.rpc(id, dur * (1.0 - float(t.st.get("stun_res", 0.0))))
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_stun(id: int, dur: float) -> void:
+	if game.tanks.has(id):
+		game.tanks[id].spin_left = dur
+		game.tanks[id].nitro_left = 0.0
+		game.spawn_fx(game.tanks[id].position, 40.0, Color(1, 0.9, 0.4), 0.3, false)
+		Sfx.play("hit", game.tanks[id].position, -4.0)
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_nitro(id: int, dur: float) -> void:
+	if game.tanks.has(id):
+		game.tanks[id].nitro_left = dur
+		Sfx.play("boost", game.tanks[id].position, -2.0)
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_shield(id: int, dur: float) -> void:
+	if game.tanks.has(id):
+		game.tanks[id].block_left = dur
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_warp(id: int, pos: Vector2, rot: float) -> void:
+	if not game.tanks.has(id):
+		return
+	var t: Node2D = game.tanks[id]
+	game.spawn_fx(t.position, 40.0, ITEMS["warp"][1], 0.35, false)
+	t.position = pos
+	t.rotation = rot
+	t._target_pos = pos
+	t._target_rot = rot
+	t.trail = [pos]
+	game.spawn_fx(pos, 50.0, ITEMS["warp"][1], 0.4, true)
+	Sfx.play("level", pos, -4.0)
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_drone(dname: String, owner_id: int, target: int, pos: Vector2) -> void:
+	drones[dname] = {"pos": pos, "owner": owner_id, "target": target, "life": 6.0}
+	Sfx.play("shot_mortar", pos, -4.0)
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_drone_end(dname: String, pos: Vector2) -> void:
+	drones.erase(dname)
+	game.spawn_fx(pos, 36.0, ITEMS["drone"][1], 0.3, true)
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_mine(mname: String, owner_id: int, pos: Vector2) -> void:
+	mines[mname] = {"pos": pos, "owner": owner_id}
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_mine_end(mname: String, pos: Vector2) -> void:
+	mines.erase(mname)
+	game.spawn_fx(pos, 70.0, ITEMS["emp"][1], 0.4, true)
+	Sfx.play("boom", pos, -6.0)
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_pulse_fx(pos: Vector2, r: float, col: Color) -> void:
+	game.spawn_fx(pos, r, col, 0.35, false)
+	game.spawn_fx(pos, r * 0.5, Color(col, 0.4), 0.25, true)
+	Sfx.play("boom", pos, -8.0)
 
 
 @rpc("authority", "call_local", "reliable")
 func rpc_race_cp(id: int, n: int, l: int) -> void:
 	var new_lap: bool = l > int(lap.get(id, 0))
-	next_wp[id] = n
+	next_cp[id] = n
 	lap[id] = l
 	if id == multiplayer.get_unique_id():
 		if new_lap and l < laps:
 			game.flash_text("Круг %d / %d" % [l + 1, laps] + ("  — последний!" if l + 1 == laps else ""), 1.0)
 			Sfx.play("level", null, -6.0)
-		else:
+		elif not new_lap:
 			Sfx.play("card_pick", null, -14.0)
-	queue_redraw()
 
 
 func _host_finish(id: int) -> void:
 	if game.autotest:
 		var info: Array = []
 		for i in standing():
-			info.append("%d:круг%d/чп%d" % [i, lap[i], next_wp[i]])
+			info.append("%d:круг%d/чп%d" % [i, lap[i], next_cp[i]])
 		print("[race] %s финиш %d за %.1f с  %s" % [cur()["name"], id, _t0, " ".join(info)])
 	game.rpc_float.rpc(game.tanks[id].position + Vector2(0, -40), "ФИНИШ!", Color(1, 0.9, 0.3))
 	game._host_finish_round(int(game.teams[id]))
@@ -126,29 +434,19 @@ func _host_finish(id: int) -> void:
 
 ## Место в заезде: круги, чекпоинты, расстояние до следующего.
 func standing() -> Array:
-	var w := wps()
-	var ids: Array = next_wp.keys().filter(func(i): return game.tanks.has(i))
+	var c := cps()
+	var ids: Array = next_cp.keys().filter(func(i): return game.tanks.has(i))
 	var score := {}
 	for id in ids:
-		var n: int = next_wp[id]
-		var done := int(lap[id]) * w.size() + (n - 1 if n > 0 else w.size() - 1)
-		score[id] = done * 10000.0 - game.tanks[id].position.distance_to(w[n])
+		var n: int = next_cp[id]
+		var done := int(lap[id]) * c.size() + (n - 1 if n > 0 else c.size() - 1)
+		score[id] = done * 10000.0 - game.tanks[id].position.distance_to(cp_pos(n))
 	ids.sort_custom(func(a, b): return score[a] > score[b])
 	return ids
 
 
-func host_on_death(id: int) -> void:
-	if not next_wp.has(id):
-		return
-	var tm := get_tree().create_timer(RESPAWN_DELAY)
-	tm.timeout.connect(func() -> void:
-		if not on or not game.tanks.has(id) or game.round_over_sent or game.phase != game.Phase.FIGHT:
-			return
-		var w := wps()
-		var n: int = next_wp[id]
-		var prev: Vector2 = w[(n - 1 + w.size()) % w.size()]
-		var pos := _free_spot(prev)
-		rpc_race_respawn.rpc(id, pos, (w[n] - pos).angle()))
+func host_on_death(_id: int) -> void:
+	pass  # в гонке урона нет
 
 
 func _free_spot(p: Vector2) -> Vector2:
@@ -163,15 +461,19 @@ func _free_spot(p: Vector2) -> Vector2:
 	return p
 
 
-@rpc("authority", "call_local", "reliable")
-func rpc_race_respawn(id: int, pos: Vector2, rot: float) -> void:
-	if not game.tanks.has(id):
-		return
-	game.clear_effects(id)
-	var t: Node2D = game.tanks[id]
-	t.reset_state(game.stats[id], pos, rot)
-	t.protect_left = 1.5
-	game.spawn_fx(pos, 40.0, t.color, 0.4, false)
+## Покрытие под танком: mud / ice / pad / "".
+func surface_at(p: Vector2) -> String:
+	var t: Dictionary = cur()
+	for pd in t["pads"]:
+		if (pd[0] as Rect2).has_point(p):
+			return "pad"
+	for r in t["mud"]:
+		if r.has_point(p):
+			return "mud"
+	for r in t["ice"]:
+		if r.has_point(p):
+			return "ice"
+	return ""
 
 
 ## Ограждение трассы: только столкновение, рисуем сами (газон с бордюром).
@@ -188,8 +490,77 @@ func _add_barrier(r: Rect2) -> void:
 	game.wall_layer.add_child(body)
 
 
+# ---------- Боты ----------
+
+## Куда ехать боту.
+func ai_target(id: int, from: Vector2) -> Vector2:
+	var w := wps()
+	var i: int = ai_idx.get(id, 1) % w.size()
+	if from.distance_to(w[i]) < REACH * 0.8:
+		i = (i + 1) % w.size()
+		ai_idx[id] = i
+	var p: Vector2 = w[i]
+	if from.distance_to(p) < REACH * 1.4:
+		p += (w[(i + 1) % w.size()] - p).normalized() * 50.0  # заранее доворачиваем к следующей точке
+	return p
+
+
+## Бот решает, применить ли предмет.
+func ai_use(t: Node2D, goal: Vector2) -> bool:
+	var h: Array = held.get(t.peer_id, [])
+	if h.is_empty() or randf() > 0.05:
+		return false
+	match str(h[0]):
+		"nitro", "triple":
+			return absf(wrapf((goal - t.position).angle() - t.rotation, -PI, PI)) < 0.2 and surface_at(t.position) != "ice"
+		"pulse":
+			for oid in game.tanks:
+				if oid != t.peer_id and game.tanks[oid].position.distance_to(t.position) < 220.0:
+					return true
+			return randf() < 0.08
+		"emp":
+			for oid in game.tanks:
+				var o: Node2D = game.tanks[oid]
+				if oid != t.peer_id and o.position.distance_to(t.position) < 400.0 and Vector2.RIGHT.rotated(t.rotation).dot(o.position - t.position) < 0.0:
+					return true
+			return randf() < 0.1
+		"shield":
+			for k in drones:
+				if drones[k]["target"] == t.peer_id:
+					return true
+			return randf() < 0.1
+	return true
+
+
+# ---------- Отрисовка и интерфейс ----------
+
+func hud_text() -> String:
+	var me := multiplayer.get_unique_id()
+	var st: Array = standing()
+	var place := st.find(me) + 1
+	var parts: Array = []
+	for t in game.team_ids():
+		parts.append("%s %d" % [game._team_name(t), int(game.wins.get(t, 0))])
+	var head: String = "%s · круг %d/%d · место %d/%d" % [cur()["name"], mini(int(lap.get(me, 0)) + 1, laps), laps, place, st.size()] if place > 0 else cur()["name"]
+	return head + "     победы: " + ", ".join(parts) + " (до %d)" % WINS
+
+
+func item_text() -> String:
+	var h: Array = held.get(multiplayer.get_unique_id(), [])
+	if h.is_empty():
+		return "Предмет: нет — подберите капсулу"
+	var names: Array = []
+	for it in h:
+		names.append(ITEMS[it][0])
+	return "ЛКМ / E — %s" % " + ".join(names)
+
+
+func _process(_delta: float) -> void:
+	if on:
+		queue_redraw()
+
+
 func _curb(r: Rect2) -> void:
-	# бордюр: красно-белые полосы по краю
 	var k := 0
 	var step := 28.0
 	var x := r.position.x
@@ -211,76 +582,97 @@ func _curb(r: Rect2) -> void:
 		k += 1
 
 
-## Подсказка боту: куда ехать.
-func ai_target(id: int, from: Vector2) -> Vector2:
-	var w := wps()
-	var n: int = next_wp.get(id, 1)
-	var p: Vector2 = w[n]
-	# подрезаем: если до чекпоинта близко — смотрим уже на следующий
-	if from.distance_to(p) < REACH * 1.4:
-		p = p.lerp(w[(n + 1) % w.size()], 0.35)
-	return p
-
-
-func hud_text() -> String:
-	var me := multiplayer.get_unique_id()
-	var st: Array = standing()
-	var place := st.find(me) + 1
-	var parts: Array = []
-	for t in game.team_ids():
-		parts.append("%s %d" % [game._team_name(t), int(game.wins.get(t, 0))])
-	var head: String = "%s · круг %d/%d · место %d/%d" % [cur()["name"], mini(int(lap.get(me, 0)) + 1, laps), laps, place, st.size()] if place > 0 else cur()["name"]
-	return head + "     победы: " + ", ".join(parts) + " (до %d)" % WINS
-
-
-func _process(_delta: float) -> void:
-	if on:
-		queue_redraw()
-
-
 func _draw() -> void:
 	if not on or game.mode != "duel":
 		return
+	var t: Dictionary = cur()
 	var w := wps()
-	var sz: Vector2 = cur()["size"]
-	# асфальт и газон внутри ограждений
+	var sz: Vector2 = t["size"]
+	var now := Time.get_ticks_msec() / 1000.0
 	draw_rect(Rect2(Vector2.ZERO, sz), Color("3a3d44"))
-	for gx in range(0, int(sz.x), 160):
-		draw_line(Vector2(gx, 0), Vector2(gx, sz.y), Color(1, 1, 1, 0.025), 2.0)
-	for r in cur()["walls"]:
+	# покрытия
+	for r in t["mud"]:
+		draw_rect(r, Color("6b4a2b"))
+		var rr := RandomNumberGenerator.new()
+		rr.seed = int(r.position.x * 7 + r.position.y)
+		for i in int(r.get_area() / 1800.0):
+			draw_circle(r.position + Vector2(rr.randf() * r.size.x, rr.randf() * r.size.y), rr.randf_range(4, 10), Color("543820"))
+	for r in t["ice"]:
+		draw_rect(r, Color("a9d8ee"))
+		for i in int(r.size.x / 70.0):
+			var x0: float = r.position.x + 20 + i * 70
+			draw_line(Vector2(x0, r.position.y + 10), Vector2(x0 + 40, r.position.y + r.size.y * 0.4), Color(1, 1, 1, 0.5), 2.0)
+	for pd in t["pads"]:
+		var pr: Rect2 = pd[0]
+		draw_rect(pr, Color("2a2f3a"))
+		var dir := Vector2.RIGHT.rotated(float(pd[1]))
+		var ph := fmod(now * 2.0, 1.0)
+		for j in 3:
+			var cc: Vector2 = pr.get_center() + dir * (-30.0 + 30.0 * j)
+			var a := (0.35 + 0.65 * absf(sin((ph + j * 0.33) * PI)))
+			var o := dir.orthogonal() * 22.0
+			draw_polyline(PackedVector2Array([cc - dir * 10 + o, cc + dir * 12, cc - dir * 10 - o]), Color(1.0, 0.8, 0.2, a), 6.0)
+	# газон внутри ограждений
+	for r in t["walls"]:
 		draw_rect(r, Color("2f5a33"))
-		draw_rect(r.grow(-9), Color("3c6e3f"))
+		if r.size.x > 40 and r.size.y > 40:
+			draw_rect(r.grow(-9), Color("3c6e3f"))
 		_curb(r)
 	# пунктир по середине трассы
 	for i in w.size():
-		var a: Vector2 = w[i]
-		var b: Vector2 = w[(i + 1) % w.size()]
-		var segs := int(a.distance_to(b) / 60.0)
+		var a2: Vector2 = w[i]
+		var b2: Vector2 = w[(i + 1) % w.size()]
+		var segs := int(a2.distance_to(b2) / 60.0)
 		for j in segs:
 			if j % 2 == 0:
-				draw_line(a.lerp(b, float(j) / segs), a.lerp(b, float(j + 1) / segs), Color(1, 1, 1, 0.12), 4.0)
-	# линия старта/финиша — шахматка поперёк коридора
-	var f: Vector2 = w[0]
+				draw_line(a2.lerp(b2, float(j) / segs), a2.lerp(b2, float(j + 1) / segs), Color(1, 1, 1, 0.1), 4.0)
+	# линия старта/финиша
+	var f: Vector2 = cp_pos(0)
 	for i in 20:
 		for j in 2:
 			var c := Color(0.95, 0.95, 0.95, 0.8) if (i + j) % 2 == 0 else Color(0.08, 0.08, 0.1, 0.8)
 			draw_rect(Rect2(f.x - 20 + j * 20, 20 + i * 20, 20, 20), c)
-	# чекпоинты: тусклые кольца, следующий для меня — ярко
+	# капсулы
+	var boxes: Array = t["boxes"]
+	for bi in boxes.size():
+		if bi < boxes_on.size() and boxes_on[bi]:
+			var p: Vector2 = boxes[bi]
+			var rot := now * 1.5 + bi
+			var hexp := PackedVector2Array()
+			for k in 6:
+				hexp.append(p + Vector2.RIGHT.rotated(rot + k * TAU / 6.0) * 20.0)
+			var hue := fmod(now * 0.2 + bi * 0.13, 1.0)
+			draw_colored_polygon(hexp, Color.from_hsv(hue, 0.55, 1.0, 0.85))
+			hexp.append(hexp[0])
+			draw_polyline(hexp, Color.WHITE, 2.5)
+			draw_circle(p, 6.0, Color.WHITE)
+	# мины и дроны
+	for k in mines:
+		var mp: Vector2 = mines[k]["pos"]
+		draw_circle(mp, 14.0, Color(0.25, 0.15, 0.35))
+		draw_arc(mp, 14.0, 0, TAU, 20, ITEMS["emp"][1], 3.0)
+		if fmod(now, 0.6) < 0.3:
+			draw_circle(mp, 5.0, Color(1, 0.4, 0.9))
+	for k in drones:
+		var dp: Vector2 = drones[k]["pos"]
+		var tg: Node2D = game.tanks.get(drones[k]["target"])
+		var dd := Vector2.RIGHT if tg == null else (tg.position - dp).normalized()
+		draw_colored_polygon(PackedVector2Array([dp + dd * 16, dp + dd.orthogonal() * 10 - dd * 8, dp - dd.orthogonal() * 10 - dd * 8]), ITEMS["drone"][1])
+		draw_circle(dp - dd * 10, 4.0, Color(1, 1, 1, 0.7))
+	# чекпоинты: следующий для меня — ярко
 	var me := multiplayer.get_unique_id()
-	var mine: int = next_wp.get(me, -1)
-	for i in w.size():
+	var mine: int = next_cp.get(me, -1)
+	for i in cps().size():
 		if i == 0:
 			continue
 		var col := Color(1, 1, 1, 0.08)
 		if i == mine:
 			col = Color(1.0, 0.85, 0.3, 0.55)
-		draw_arc(w[i], REACH * 0.55, 0, TAU, 32, col, 4.0 if i == mine else 2.0)
-	# стрелка от моего танка к следующему чекпоинту
+		draw_arc(cp_pos(i), REACH * 0.55, 0, TAU, 32, col, 4.0 if i == mine else 2.0)
 	if mine >= 0 and game.tanks.has(me) and not game.tanks[me].dead:
 		var tp: Vector2 = game.tanks[me].position
-		var d: Vector2 = (w[mine] - tp)
+		var d: Vector2 = (cp_pos(mine) - tp)
 		if d.length() > 140.0:
-			var dir := d.normalized()
-			var a := tp + dir * 62.0
-			var pts := PackedVector2Array([a + dir * 16.0, a + dir.orthogonal() * 9.0, a - dir.orthogonal() * 9.0])
-			draw_colored_polygon(pts, Color(1.0, 0.85, 0.3, 0.85))
+			var dir2 := d.normalized()
+			var a3 := tp + dir2 * 62.0
+			draw_colored_polygon(PackedVector2Array([a3 + dir2 * 16.0, a3 + dir2.orthogonal() * 9.0, a3 - dir2.orthogonal() * 9.0]), Color(1.0, 0.85, 0.3, 0.85))

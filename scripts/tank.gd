@@ -30,6 +30,9 @@ var ability_cd := 0.0        # перезарядка активной спос�
 var block_left := 0.0        # «Блок»: неуязвимость
 var slow_left := 0.0         # замедление (ледяные снаряды)
 var slow_amt := 0.0
+var nitro_left := 0.0        # «Гонки»: нитро
+var spin_left := 0.0         # «Гонки»: оглушён (крутится)
+var _slide := Vector2.ZERO   # скольжение на льду
 var adren_left := 0.0        # «Адреналин»: ускорение после попадания
 var burn_left := 0.0         # горит (для отрисовки; урон считает хост)
 var push := Vector2.ZERO     # отбрасывание
@@ -92,6 +95,9 @@ func reset_state(p_stats: Dictionary, pos: Vector2, rot: float) -> void:
 	boosting = false
 	overdrive_left = 0.0
 	adren_left = 0.0
+	nitro_left = 0.0
+	spin_left = 0.0
+	_slide = Vector2.ZERO
 	slow_left = 0.0
 	burn_left = 0.0
 	push = Vector2.ZERO
@@ -134,6 +140,8 @@ func _physics_process(delta: float) -> void:
 	protect_left = maxf(0.0, protect_left - delta)
 	overdrive_left = maxf(0.0, overdrive_left - delta)
 	adren_left = maxf(0.0, adren_left - delta)
+	nitro_left = maxf(0.0, nitro_left - delta)
+	spin_left = maxf(0.0, spin_left - delta)
 	ability_cd = maxf(0.0, ability_cd - delta)
 	block_left = maxf(0.0, block_left - delta)
 	slow_left = maxf(0.0, slow_left - delta)
@@ -248,13 +256,28 @@ func _local_control(delta: float) -> void:
 		turn = 0.0
 		want_fire = false
 		want_ability = false
+	var racing: bool = game.race.on and game.mode == "duel"
+	if racing:
+		# в гонке нет обычной стрельбы: ЛКМ / E — применить предмет из капсулы
+		var use_item: bool = want_ability or (not use_ai and Input.is_action_just_pressed("fire") and not game.card_screen_open())
+		if use_ai:
+			use_item = want_fire
+		want_fire = false
+		want_ability = false
+		if use_item and game.can_act() and spin_left <= 0.0:
+			game.race.local_use(self)
+		if spin_left > 0.0:
+			fwd *= 0.1
+			turn = 0.0
+			rotation += 9.0 * delta
 	if want_ability and ability_cd <= 0.0:
 		_use_ability()
 
 	var was_boost := boosting
-	var racing: bool = game.race.on and game.mode == "duel"
-	if int(st.get("boost_cheap", 0)) > 0 or racing:
-		boosting = want_boost and fwd > 0.0 and (game.mode == "arena" or racing) and stamina > 0.0 and (stamina > 0.6 or was_boost)
+	if racing:
+		boosting = nitro_left > 0.0
+	elif int(st.get("boost_cheap", 0)) > 0:
+		boosting = want_boost and fwd > 0.0 and game.mode == "arena" and stamina > 0.0 and (stamina > 0.6 or was_boost)
 		stamina = maxf(0.0, stamina - delta) if boosting else minf(2.0, stamina + delta * 0.4)
 	else:
 		boosting = want_boost and fwd > 0.0 and game.can_boost(peer_id)
@@ -262,12 +285,25 @@ func _local_control(delta: float) -> void:
 		Sfx.play("boost", position, -6.0)
 	var od := 0.5 if overdrive_left > 0.0 else 1.0
 	var spd_mult := (1.65 if boosting else 1.0) * (1.2 if overdrive_left > 0.0 else 1.0) * (1.0 + float(st.get("adrenaline", 0.0)) if adren_left > 0.0 else 1.0)
+	var surf := ""
 	if racing:
 		spd_mult *= game.race.SPEED_K
+		surf = game.race.surface_at(position)
+		var rough: bool = int(st.get("all_terrain", 0)) == 0
+		if surf == "pad":
+			nitro_left = maxf(nitro_left, 0.6)
+			boosting = true
+		elif surf == "mud" and rough:
+			spd_mult *= 0.5
+		elif surf == "ice" and rough:
+			turn *= 0.55
 	if slow_left > 0.0:
 		spd_mult *= 1.0 - slow_amt
 	rotation += turn * float(st["turn_speed"]) * delta * (1.0 - slow_amt * 0.5 if slow_left > 0.0 else 1.0)
 	velocity = Vector2.RIGHT.rotated(rotation) * fwd * float(st["speed"]) * spd_mult + push
+	if surf == "ice" and int(st.get("all_terrain", 0)) == 0:
+		velocity = _slide.lerp(velocity, minf(1.0, 2.2 * delta))  # лёд: танк скользит
+	_slide = velocity
 	push = push.move_toward(Vector2.ZERO, 1800.0 * delta)
 	move_and_slide()
 
@@ -650,8 +686,6 @@ func _ai_race(delta: float, enemy: Node2D, fire: bool) -> Array:
 		_race_reverse -= delta
 		fwd = -1.0
 		turn = -signf(diff) if diff != 0.0 else 1.0
-	var boost := absf(diff) < 0.25 and position.distance_to(goal) > 350.0 and stamina > 1.0
-	var ab := false
-	if ability_cd <= 0.0 and enemy != null and randf() < delta and position.distance_to(enemy.position) < 300.0:
-		ab = str(st.get("ability", "block")) != "repair" or hp < float(st["max_hp"]) * 0.5
-	return [fwd, turn, fire, boost, ab]
+	if game.race.surface_at(position) == "ice":
+		fwd = minf(fwd, 0.7)
+	return [fwd, turn, game.race.ai_use(self, goal), false, false]
