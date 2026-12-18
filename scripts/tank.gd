@@ -30,6 +30,7 @@ var ability_cd := 0.0        # перезарядка активной спос�
 var block_left := 0.0        # «Блок»: неуязвимость
 var slow_left := 0.0         # замедление (ледяные снаряды)
 var slow_amt := 0.0
+var adren_left := 0.0        # «Адреналин»: ускорение после попадания
 var burn_left := 0.0         # горит (для отрисовки; урон считает хост)
 var push := Vector2.ZERO     # отбрасывание
 var stamina := 2.0           # запас ускорения Призрака
@@ -90,6 +91,7 @@ func reset_state(p_stats: Dictionary, pos: Vector2, rot: float) -> void:
 	dead = false
 	boosting = false
 	overdrive_left = 0.0
+	adren_left = 0.0
 	slow_left = 0.0
 	burn_left = 0.0
 	push = Vector2.ZERO
@@ -131,6 +133,7 @@ func _physics_process(delta: float) -> void:
 	hit_flash = maxf(0.0, hit_flash - delta)
 	protect_left = maxf(0.0, protect_left - delta)
 	overdrive_left = maxf(0.0, overdrive_left - delta)
+	adren_left = maxf(0.0, adren_left - delta)
 	ability_cd = maxf(0.0, ability_cd - delta)
 	block_left = maxf(0.0, block_left - delta)
 	slow_left = maxf(0.0, slow_left - delta)
@@ -257,7 +260,7 @@ func _local_control(delta: float) -> void:
 	if boosting and not was_boost and not use_ai:
 		Sfx.play("boost", position, -6.0)
 	var od := 0.5 if overdrive_left > 0.0 else 1.0
-	var spd_mult := (1.65 if boosting else 1.0) * (1.2 if overdrive_left > 0.0 else 1.0)
+	var spd_mult := (1.65 if boosting else 1.0) * (1.2 if overdrive_left > 0.0 else 1.0) * (1.0 + float(st.get("adrenaline", 0.0)) if adren_left > 0.0 else 1.0)
 	if slow_left > 0.0:
 		spd_mult *= 1.0 - slow_amt
 	rotation += turn * float(st["turn_speed"]) * delta * (1.0 - slow_amt * 0.5 if slow_left > 0.0 else 1.0)

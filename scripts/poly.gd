@@ -13,6 +13,8 @@ const STATS := [
 	["reload", "Перезарядка"],
 	["speed", "Скорость хода"],
 ]
+var clash_count := 0
+const MAX_PPS := 11.0  # снарядов в секунду максимум
 const STAT_MAX := 7
 const MAX_LEVEL := 45
 const TIERS := [15, 30, 45]
@@ -107,16 +109,23 @@ func recompute(id: int) -> void:
 	for c in classes.get(id, []):
 		Cards.apply(s, c)
 	var lv: Array = stat_lv.get(id, [0, 0, 0, 0, 0, 0, 0, 0])
-	s["regen"] = float(s["regen"]) + 1.6 * lv[0]
+	s["regen"] = float(s["regen"]) + 1.4 * lv[0]
 	s["max_hp"] = float(s["max_hp"]) + 16.0 * lv[1]
 	s["ram_dmg"] = float(s["ram_dmg"]) + (8.0 * lv[2] if lv[2] > 0 else 0.0)
-	s["bullet_speed"] = float(s["bullet_speed"]) * (1.0 + 0.09 * lv[3])
-	s["bullet_size"] = float(s["bullet_size"]) * (1.0 + 0.08 * lv[4])
+	s["bullet_speed"] = float(s["bullet_speed"]) * (1.0 + 0.06 * lv[3])
+	s["bullet_size"] = float(s["bullet_size"]) * (1.0 + 0.06 * lv[4])
 	if lv[4] >= STAT_MAX:
 		s["pierce"] = 1
-	s["damage"] = float(s["damage"]) * (1.0 + 0.09 * lv[5])
-	s["cooldown"] = float(s["cooldown"]) * pow(0.92, lv[6])
-	s["reload"] = float(s["reload"]) * pow(0.92, lv[6])
+	s["damage"] = float(s["damage"]) * (1.0 + 0.06 * lv[5])
+	s["cooldown"] = float(s["cooldown"]) * pow(0.95, lv[6])
+	s["reload"] = float(s["reload"]) * pow(0.95, lv[6])
+	# потолок плотности огня: не больше MAX_PPS снарядов в секунду с одного танка,
+	# иначе к концу матча всё поле в пулях
+	var barrels := int(s["shots"]) + int(s["back_shots"])
+	var pps := barrels / maxf(0.01, float(s["cooldown"]))
+	if pps > MAX_PPS:
+		s["cooldown"] = barrels / MAX_PPS
+		s["reload"] = float(s["reload"]) * pps / MAX_PPS
 	s["speed"] = float(s["speed"]) * (1.0 + 0.05 * lv[7])
 	var old_max: float = float(game.stats.get(id, {}).get("max_hp", s["max_hp"]))
 	game.stats[id] = s
@@ -272,6 +281,7 @@ var _tick := 0.0
 
 ## Хост: раз в полсекунды игрового времени досыпаем фигуры до нормы (не больше 4 за раз).
 func host_tick(delta: float) -> void:
+	_host_bullet_clash()
 	_tick += delta
 	if _tick < 0.5:
 		return
@@ -351,3 +361,59 @@ func team_totals() -> Array:
 		if tm == 0 or tm == 1:
 			out[tm] += int(total[id])
 	return out
+
+
+## Как в io-играх: снаряды разных игроков сталкиваются и гасят друг друга —
+## иначе к концу матча всё поле в пулях.
+func _host_bullet_clash() -> void:
+	var cells := {}
+	var list: Array = []
+	for b in game.bullet_layer.get_children():
+		if b.get_script() != game.BulletScript or b.dead:
+			continue
+		list.append(b)
+		var key := Vector2i(floori(b.position.x / 48.0), floori(b.position.y / 48.0))
+		if not cells.has(key):
+			cells[key] = []
+		cells[key].append(b)
+	var gone := {}
+	var names: Array = []
+	var points: Array = []
+	for b in list:
+		if gone.has(b):
+			continue
+		var key := Vector2i(floori(b.position.x / 48.0), floori(b.position.y / 48.0))
+		var found: Node2D = null
+		for dx in [-1, 0, 1]:
+			for dy in [-1, 0, 1]:
+				for o in cells.get(key + Vector2i(dx, dy), []):
+					if o == b or gone.has(o) or o.owner_id == b.owner_id or game.same_team(o.owner_id, b.owner_id):
+						continue
+					if o.position.distance_to(b.position) < b.radius + o.radius + 3.0:
+						found = o
+						break
+				if found:
+					break
+			if found:
+				break
+		if found:
+			gone[b] = true
+			gone[found] = true
+			names.append(String(b.name))
+			names.append(String(found.name))
+			points.append((b.position + found.position) / 2.0)
+	if not names.is_empty():
+		rpc_clash.rpc(names, points)
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_clash(names: Array, points: Array) -> void:
+	for n in names:
+		var b: Node = game.bullet_layer.get_node_or_null(String(n))
+		if b:
+			b.dead = true
+			b.queue_free()
+	for p in points:
+		game.spawn_fx(p, 10.0, Color(1, 1, 1, 0.8), 0.15, false)
+	if game.autotest and multiplayer.is_server():
+		clash_count += names.size()

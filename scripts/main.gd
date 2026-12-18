@@ -787,7 +787,28 @@ func float_text(pos: Vector2, text: String, color: Color) -> void:
 	fx_layer.add_child(f)
 
 
+## Сброс всех эффектов, которые хост ведёт для танка (горение, счётчики щита/регена) —
+## при гибели, возрождении и в новом раунде, чтобы ничего не «переезжало» в новую жизнь.
+func clear_effects(id: int) -> void:
+	_burns.erase(id)
+	_regen_acc.erase(id)
+	_shield_timers.erase(id)
+	_last_hit.erase(id)
+	if tanks.has(id) and is_instance_valid(tanks[id]):
+		var t: Node2D = tanks[id]
+		t.burn_left = 0.0
+		t.slow_left = 0.0
+		t.push = Vector2.ZERO
+		t.overdrive_left = 0.0
+		t.block_left = 0.0
+		t.adren_left = 0.0
+
+
 func spawn_tank(id: int, pos: Vector2, rot: float) -> void:
+	_burns.erase(id)
+	_regen_acc.erase(id)
+	_shield_timers.erase(id)
+	_last_hit.erase(id)
 	var t: CharacterBody2D = TankScript.new()
 	var ai: bool = (ai_driven(id) and multiplayer.is_server()) or (autopilot and id == multiplayer.get_unique_id())
 	t.setup(self, id, team_color(id), stats[id], pos, rot, ai)
@@ -801,6 +822,8 @@ func spawn_tank(id: int, pos: Vector2, rot: float) -> void:
 func begin_mode(p_mode: String, p_players: Array, p_names: Dictionary) -> void:
 	mode = p_mode
 	Cards.arena_cards = false
+	_burns.clear()
+	_shield_timers.clear()
 	players = p_players.duplicate()  # копия: постройки/враги дописываются в players, а исходный список хост переиспользует
 	teams = {}
 	pending_picks = {}
@@ -1340,7 +1363,7 @@ func rpc_tank_sync(id: int, seq: int, p: Vector2, r: float, ta: float, boost: bo
 ## Правила снарядов по режимам: в «Арене» меньше рикошетов и дальность ограничена,
 ## в «Полигоне» как в io-играх — без отскоков, снаряд гаснет, пролетев своё расстояние.
 const ARENA_BULLET_RANGE := 1100.0
-const POLY_BULLET_RANGE := 800.0
+const POLY_BULLET_RANGE := 700.0
 
 
 func _mode_bullet_rules(b: Node2D) -> void:
@@ -1405,6 +1428,9 @@ func rpc_spawn_shot(owner_id: int, pos: Vector2, angle: float, shot_id: int, wag
 		b.radius = float(s["bullet_size"]) * (0.7 if wagon >= 0 else 1.0)
 		b.explode = 0.0 if wagon >= 0 else float(s["explode"])
 		b.homing = float(s["homing"])
+		if wagon < 0 and float(s.get("accel", 0.0)) > 0.0:
+			b.accel = float(s["accel"])
+			b.speed_cap = b.speed * 2.6  # из 0.7 базовой до 1.8
 		b.split = int(s.get("split", 0)) if wagon < 0 else 0
 		b.pierce = int(s.get("pierce", 0)) > 0
 		b.color = color
@@ -1478,6 +1504,12 @@ func host_check_bullet(b: Node2D) -> void:
 				rpc_float.rpc(t.position + Vector2(0, -30), "КРИТ!", Color(1, 0.85, 0.2))
 			if b.effects and float(os.get("execute", 0.0)) > 0.0 and t.hp < float(t.st["max_hp"]) * 0.35:
 				mult *= 1.0 + float(os["execute"])
+			if b.effects and float(os.get("range_dmg", 0.0)) > 0.0:
+				mult *= 1.0 + float(os["range_dmg"]) * minf(3.0, b.travel / 300.0)
+			if hit_mult >= 1.0 and not own and randf() < float(t.st.get("glance", 0.0)):
+				rpc_remove_bullet.rpc(String(b.name), b.position)
+				rpc_float.rpc(t.position + Vector2(0, -30), "соскользнул", Color(0.75, 0.85, 0.95))
+				return
 			var dmg: float = b.damage * mult * hit_mult
 			var pos: Vector2 = b.position
 			var owner_id: int = b.owner_id
@@ -1491,9 +1523,58 @@ func host_check_bullet(b: Node2D) -> void:
 			host_damage(id, dmg, owner_id)
 			if fx_on:
 				host_hit_effects(id, owner_id, bdir)
+				if float(os.get("chain", 0.0)) > 0.0:
+					_host_chain(id, owner_id, pos, dmg)
 			if explode > 0.0:
 				host_explosion(pos, owner_id, dmg * 0.5, explode, id)
 			return
+
+
+## «Цепная молния»: урон перескакивает на ближайших врагов.
+func _host_chain(first: int, owner_id: int, from: Vector2, dmg: float) -> void:
+	var s: Dictionary = stats[owner_id]
+	var hit: Array = [first]
+	var p := from
+	for j in int(s.get("chain_jumps", 1)):
+		var best := -1
+		var bd := 180.0
+		for oid in tanks:
+			var o: Node2D = tanks[oid]
+			if o.dead or hit.has(oid) or oid == owner_id or same_team(oid, owner_id):
+				continue
+			var d: float = o.position.distance_to(p)
+			if d < bd:
+				bd = d
+				best = oid
+		if best == -1:
+			return
+		hit.append(best)
+		var to: Vector2 = tanks[best].position
+		rpc_chain_fx.rpc(p, to)
+		host_damage(best, dmg * float(s["chain"]), owner_id)
+		if int(s.get("chain_jumps", 1)) > 1:
+			host_hit_effects(best, owner_id, (to - p).normalized())
+		p = to
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_chain_fx(a: Vector2, b: Vector2) -> void:
+	var f: Node2D = FxScript.new()
+	f.position = b
+	f.radius = 16.0
+	f.color = Color(0.55, 0.85, 1.0)
+	f.duration = 0.25
+	fx_layer.add_child(f)
+	var ln := Line2D.new()
+	ln.width = 3.0
+	ln.default_color = Color(0.6, 0.9, 1.0, 0.9)
+	var mid := (a + b) / 2.0 + (b - a).orthogonal().normalized() * randf_range(-18.0, 18.0)
+	ln.points = PackedVector2Array([a, mid, b])
+	fx_layer.add_child(ln)
+	var tw := ln.create_tween()
+	tw.tween_property(ln, "modulate:a", 0.0, 0.25)
+	tw.tween_callback(ln.queue_free)
+	Sfx.play("bounce", b, -6.0)
 
 
 func _wagons_absorb() -> bool:
@@ -1535,8 +1616,8 @@ func rpc_ability(owner_id: int, kind: String, salt: int, aim: float = 0.0) -> vo
 		sender = multiplayer.get_unique_id()
 	if sender != (1 if ai_driven(owner_id) else owner_id):
 		return
-	if not tanks.has(owner_id) or tanks[owner_id].dead:
-		return
+	if not tanks.has(owner_id) or tanks[owner_id].dead or not can_act():
+		return  # опоздавший пакет после смерти / конца раунда — не срабатывает в новой жизни
 	var t: Node2D = tanks[owner_id]
 	if t.peer_id != multiplayer.get_unique_id() or ai_driven(owner_id):
 		t.ability_cd = float(Cards.ABILITIES.get(kind, ["", 5.0])[1]) * float(t.st.get("ab_cd_mult", 1.0))
@@ -1605,12 +1686,13 @@ func rpc_ability(owner_id: int, kind: String, salt: int, aim: float = 0.0) -> vo
 			b.owner_immune = true
 			b.dir = Vector2.RIGHT.rotated(aim)
 			b.position = t.position + b.dir * (t.radius + 10.0)
-			b.speed = 380.0
-			b.damage = float(s["damage"]) * 2.0
+			b.speed = 360.0
+			b.damage = float(s["damage"]) * 1.6
 			b.bounces_left = 0
 			b.radius = 8.0
-			b.explode = 70.0
-			b.homing = 3.5
+			b.explode = 50.0
+			b.homing = 2.2
+			b.max_life = 2.2  # ~800 px, потом гаснет
 			b.color = Color(1, 0.35, 0.25)
 			bullet_layer.add_child(b)
 			Sfx.play("shot_mortar", t.position, 0.0)
@@ -1691,9 +1773,21 @@ func host_hit_effects(victim: int, attacker: int, dir: Vector2) -> void:
 	var slow := float(s.get("slow", 0.0))
 	var knock := float(s.get("knock", 0.0))
 	var burn := float(s.get("burn", 0.0))
+	var stun_t := 0.0
+	if float(s.get("stun", 0.0)) > 0.0 and randf() < float(s["stun"]):
+		slow = 0.85
+		stun_t = 0.6
+		rpc_float.rpc(tanks[victim].position + Vector2(0, -30), "контузия", Color(1, 0.9, 0.5))
+	var pull := float(s.get("pull", 0.0))
+	if pull > 0.0 and tanks.has(attacker):
+		var to_att: Vector2 = (tanks[attacker].position - tanks[victim].position).normalized()
+		var heavy0 := 0.35 if arena.bosses.has(victim) else 1.0
+		rpc_status.rpc(victim, 0.0, 0.0, 0.0, to_att * pull * 7.0 * heavy0)
 	if burn > 0.0:
 		_burns[victim] = [3.0, burn, attacker]
-	if slow > 0.0 or knock > 0.0 or burn > 0.0:
+	if stun_t > 0.0:
+		rpc_status.rpc(victim, slow, stun_t, 3.0 if burn > 0.0 else 0.0, dir * knock * 7.0 * (0.35 if arena.bosses.has(victim) else 1.0))
+	elif slow > 0.0 or knock > 0.0 or burn > 0.0:
 		var heavy := 0.35 if arena.bosses.has(victim) else 1.0  # боссов почти не сдвинуть
 		rpc_status.rpc(victim, slow, 1.5 if slow > 0.0 else 0.0, 3.0 if burn > 0.0 else 0.0, dir * knock * 7.0 * heavy)
 
@@ -1713,7 +1807,7 @@ func rpc_blast_fx(pos: Vector2, radius: float) -> void:
 
 @rpc("authority", "call_local", "reliable")
 func rpc_status(id: int, slow: float, slow_t: float, burn_t: float, push: Vector2) -> void:
-	if not tanks.has(id):
+	if not tanks.has(id) or tanks[id].dead or not can_act():
 		return
 	var t: Node2D = tanks[id]
 	if slow_t > 0.0:
@@ -1721,10 +1815,12 @@ func rpc_status(id: int, slow: float, slow_t: float, burn_t: float, push: Vector
 		t.slow_amt = slow
 	if burn_t > 0.0:
 		t.burn_left = burn_t
-	t.push += push
+	t.push += push * (1.0 - float(t.st.get("knock_res", 0.0)))
 
 
 func _host_tick_effects(delta: float) -> void:
+	if not can_act():
+		_burns.clear()  # вне боя (отсчёт, конец раунда, выбор карт) никто не горит
 	_burn_acc += delta
 	if _burn_acc >= 0.5:
 		_burn_acc = 0.0
@@ -1783,6 +1879,10 @@ func host_damage(victim: int, dmg: float, attacker: int) -> void:
 			if kh > 0.0:
 				var at: Node2D = tanks[attacker]
 				rpc_set_hp.rpc(attacker, minf(at.hp + kh, float(stats[attacker]["max_hp"])), at.shield_left, false)
+			if int(stats[attacker].get("kill_reset", 0)) > 0:
+				var ak: Node2D = tanks[attacker]
+				rpc_set_hp.rpc(attacker, ak.hp, maxi(ak.shield_left, 1), false)
+				rpc_ability_ready.rpc(attacker)
 		var blast := float(t.st.get("death_blast", 0.0))
 		var blast_pos: Vector2 = t.position
 		rpc_tank_died.rpc(victim, attacker)  # сначала помечаем погибшим, иначе взрывы двух танков бьют друг друга бесконечно
@@ -1854,6 +1954,13 @@ func rpc_remove_bullet(bname: String, pos: Vector2) -> void:
 
 
 @rpc("authority", "call_local", "reliable")
+func rpc_ability_ready(id: int) -> void:
+	if tanks.has(id) and not tanks[id].dead:
+		tanks[id].ability_cd = 0.0
+		float_text(tanks[id].position + Vector2(0, -40), "способность готова", Color(1, 0.85, 0.5))
+
+
+@rpc("authority", "call_local", "reliable")
 func rpc_set_hp(id: int, hp: float, shield: int, was_hit: bool) -> void:
 	if not tanks.has(id):
 		return
@@ -1866,6 +1973,8 @@ func rpc_set_hp(id: int, hp: float, shield: int, was_hit: bool) -> void:
 		Sfx.play("hit", t.position, -3.0)
 		if delta_hp < -0.5:
 			float_text(t.position, str(int(round(-delta_hp))), Color(1, 0.85, 0.4))
+			if float(t.st.get("adrenaline", 0.0)) > 0.0 and hp > 0.0:
+				t.adren_left = 1.5
 		else:
 			float_text(t.position, "щит", Color(0.4, 0.85, 1.0))
 		if id == multiplayer.get_unique_id():
@@ -1885,6 +1994,7 @@ func rpc_tank_died(id: int, attacker: int = 0) -> void:
 		spec_id = attacker if attacker != me else 0
 	elif attacker == me and not same_team(id, me):
 		progress.event("kill")
+	clear_effects(id)
 	var t: Node2D = tanks[id]
 	t.dead = true
 	t.hp = 0
@@ -2093,6 +2203,7 @@ func show_arena_over(order: Array) -> void:
 			print("[polystat] %d ур.%d опыт %d классы %s прокачка %s команда %s" % [id, arena.level.get(id, 0), arena.score.get(id, 0), arena.poly.classes.get(id, []), arena.poly.stat_lv.get(id, []), teams.get(id, -1)])
 		if arena.poly.teams_on:
 			print("[polystat] команды ", arena.poly.team_totals())
+		print("[polystat] столкновений пуль ", arena.poly.clash_count)
 	if autotest:
 		print("[autotest] ARENA OVER ", lines)
 		for id in order:

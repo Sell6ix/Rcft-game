@@ -25,6 +25,9 @@ var hit_ids: Array = []
 var trail: Array = []
 var catch_up := 0.0  # на сколько секунд снаряд «опоздал» по сети: догоняет за несколько кадров
 var ray_mask := 1   # «Штурм»: + стены чужой команды (свои снаряд пролетает)
+var accel := 0.0     # «Реактивные снаряды»: разгон в полёте
+var speed_cap := 0.0
+var travel := 0.0    # пройденный путь (для «Снайперского прицела»)
 
 
 func _physics_process(delta: float) -> void:
@@ -46,7 +49,10 @@ func _physics_process(delta: float) -> void:
 		catch_up -= extra
 		step += extra
 		life += extra
+	if accel > 0.0 and speed < speed_cap:
+		speed = minf(speed_cap, speed * (1.0 + accel * step))
 	var remaining := speed * step
+	travel += remaining
 	var space := get_world_2d().direct_space_state
 	var guard := 0
 	while remaining > 0.01 and guard < 4:

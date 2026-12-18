@@ -771,6 +771,7 @@ func rpc_arena_respawn(id: int, pos: Vector2, reset: bool) -> void:
 		return
 	if reset:
 		xp[id] = 0  # карточки и уровень остаются, теряется только накопленная энергия
+	game.clear_effects(id)
 	var t: Node2D = game.tanks[id]
 	var k: float = t.size_k
 	var wag: int = t.wagons
