@@ -34,11 +34,13 @@ const MENU_MODES := [
 	["Гонки", "трасса и круги,\nпредметы из капсул,\nкарточки после заезда", "turbo", Color("ffb000"), "_start_bot_race", "_lobby_start_race"],
 ]
 const RaceScript := preload("res://scripts/race.gd")
+const MarketScript = preload("res://scripts/market.gd")
 const TutorialScript = preload("res://scripts/tutorial.gd")
 const RecapScript := preload("res://scripts/recap.gd")
 var recap: Node
 var recap_panel: Control
 var tutorial: Node
+var market: Control
 var recap_box: VBoxContainer
 var race: Node2D
 const MapEditorScript := preload("res://scripts/editor.gd")
@@ -222,6 +224,12 @@ func _ready() -> void:
 	add_child(camera)
 	camera.make_current()
 	_build_world()
+	var pres := Timer.new()
+	pres.wait_time = 3.0
+	pres.autostart = true
+	pres.timeout.connect(_update_presence)
+	add_child(pres)
+	Net.call_deferred("sync_achievements")
 	tutorial = TutorialScript.new()
 	tutorial.name = "Tutorial"
 	tutorial.game = self
@@ -451,6 +459,18 @@ func _handle_cmdline() -> void:
 					"rows": [{"id": 1, "name": "Ivan", "dmg": 903, "kills": 5, "deaths": 2, "wins": 3, "cards": ["Ракета", "Рикошет", "Броня", "Шквал", "Прицел", "Вампир", "Цепь", "Огонь", "Щит"]},
 						{"id": 2, "name": "Бот", "dmg": 512, "kills": 2, "deaths": 5, "wins": 2, "cards": ["Картечь", "Ускоритель", "Якорь", "Гравитация"]}]}
 				show_recap())
+		elif a == "--market-selftest":
+			Profile.persist = false
+			market._offline_test = "res://maps/catalog.json"
+			get_tree().create_timer(0.8).timeout.connect(func() -> void:
+				market.open()
+				market._download(market._catalog[1])
+				var m: Dictionary = MapEditorScript.load_map("Коридоры")
+				var back: Dictionary = MarketScript.decode(MarketScript.encode(m))
+				print("[market] скачана: walls=%d, код туда-обратно совпал: %s, мусор → %s" % [m.get("walls", []).size(), JSON.stringify(back) == JSON.stringify(MarketScript.sanitize(m)), MarketScript.decode("RCFT1:abc")]))
+		elif a.begins_with("--market-test="):
+			market._offline_test = a.substr(14)
+			get_tree().create_timer(0.8).timeout.connect(func() -> void: market.open())
 		elif a == "--start-tutorial":
 			Profile.persist = false
 			call_deferred("_start_tutorial")
@@ -3426,6 +3446,7 @@ func _build_ui() -> void:
 	menu_panel.add_child(mid)
 	var mb := _bar_button("", 280, Color(0.2, 0.24, 0.3), _cycle_map)
 	mb.custom_minimum_size = Vector2(280, 38)
+	mb.clip_text = true
 	mb.add_theme_font_size_override("font_size", 16)
 	map_btns.append(mb)
 	mid.add_child(mb)
@@ -3433,6 +3454,10 @@ func _build_ui() -> void:
 	progress_btn.custom_minimum_size = Vector2(300, 38)
 	progress_btn.add_theme_font_size_override("font_size", 16)
 	mid.add_child(progress_btn)
+	var mk := _bar_button("Рынок карт", 180, Color(0.18, 0.3, 0.24), func() -> void: market.open())
+	mk.custom_minimum_size = Vector2(180, 38)
+	mk.add_theme_font_size_override("font_size", 16)
+	mid.add_child(mk)
 	status_label = _make_label(16)
 	status_label.position = Vector2(140, 538)
 	status_label.size = Vector2(1000, 60)
@@ -3504,6 +3529,14 @@ func _build_ui() -> void:
 	editor.test_requested.connect(func(m: Dictionary) -> void:
 		custom_map = m
 		_start_bot_match())
+
+	market = MarketScript.new()
+	market.game = self
+	market.visible = false
+	ui.add_child(market)
+	market.visibility_changed.connect(func() -> void:
+		if not market.visible:
+			_refresh_map_btns())
 
 	# --- гараж ---
 	garage_panel = _overlay(0.94)
@@ -4295,3 +4328,26 @@ func _offer_tutorial() -> void:
 		Profile.save())
 	no.custom_minimum_size = Vector2(200, 50)
 	row.add_child(no)
+
+
+## Статус в списке друзей Steam: меню / лобби / режим и счёт.
+func _update_presence() -> void:
+	var t := "В меню"
+	var n := names.size()
+	if tutorial.on:
+		t = "Проходит обучение"
+	elif lobby_panel.visible:
+		t = "В лобби (%d/%d) — можно присоединиться" % [n, MAX_PLAYERS]
+	elif phase != Phase.MENU:
+		var m: String = recap._mode_name()
+		var humans := 0
+		for id in players:
+			if int(id) > 0:
+				humans += 1
+		t = "%s · %s" % [m, "с ботами" if humans <= 1 else "%d игрока" % humans]
+		if mode == "duel" and not race.on and not is_ffa() and wins.size() >= 2:
+			t += " · счёт %d:%d" % [int(wins.get(0, 0)), int(wins.get(1, 0))]
+	if t != Net.presence_text:
+		if autotest:
+			print("[presence] ", t)
+		Net.set_presence(t, n, MAX_PLAYERS)

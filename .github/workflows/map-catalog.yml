@@ -1,0 +1,38 @@
+# «Рынок карт»: issue с заголовком «[Карта] …» и кодом RCFT1:… в тексте
+# автоматически добавляет карту в maps/catalog.json, отвечает и закрывает issue.
+name: map-catalog
+on:
+  issues:
+    types: [opened, edited]
+permissions:
+  contents: write
+  issues: write
+concurrency:
+  group: map-catalog
+  cancel-in-progress: false
+jobs:
+  add-map:
+    if: startsWith(github.event.issue.title, '[Карта]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Добавить карту в каталог
+        id: add
+        run: python3 -I .github/scripts/add_map.py "$GITHUB_EVENT_PATH"
+      - name: Сохранить каталог
+        if: steps.add.outputs.ok == 'true'
+        run: |
+          git config user.name "rcft-map-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add maps/catalog.json
+          git commit -m "Рынок карт: ${{ steps.add.outputs.name_safe }}" || exit 0
+          for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done
+      - name: Ответить в issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MSG: ${{ steps.add.outputs.msg }}
+          OK: ${{ steps.add.outputs.ok }}
+          NUM: ${{ github.event.issue.number }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/issues/$NUM/comments" -f body="$MSG"
+          if [ "$OK" = "true" ]; then gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$NUM" -f state=closed; fi

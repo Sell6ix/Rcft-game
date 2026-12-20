@@ -137,6 +137,7 @@ func _check_achievements() -> void:
 		if int(Profile.stats.get(a[3], 0)) >= int(a[4]):
 			Profile.achievements.append(a[0])
 			Profile.add_xp(ACH_XP)
+			Net.steam_achievement(a[0])
 			_toast("Достижение: «%s»  (+%d опыта)" % [a[1], ACH_XP])
 
 

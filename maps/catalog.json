@@ -1,0 +1,33 @@
+{
+ "version": 1,
+ "maps": [
+  {
+   "name": "Крепость",
+   "desc": "крепость в центре с четырьмя проходами",
+   "author": "Rcft",
+   "added": "2026-12-20",
+   "code": "RCFT1:H4sIABaDJ2sC/12PMQ7CMAxF7+I5QxLckPYqUYcgdSsFtUOREBIwcwLuwQpXSG5EYpSSZrL//8+2fIbB7jtowD391b3cx739zd/9AxjMtu8naIypJGcSORM8VN4yo1RhRAJVQayMtCOUOulN/ddbXOdR57mMyyRpoZKBmBnhVIGQkzEtg93h1NFPKu4nCnnqtP51kbPj2PULKTQ9FboKKZ+Odh4oFsu4EGn+8gWSsZYaVwEAAA=="
+  },
+  {
+   "name": "Коридоры",
+   "desc": "длинные коридоры, рай для рикошетов",
+   "author": "Rcft",
+   "added": "2026-12-20",
+   "code": "RCFT1:H4sIABaDJ2sC/6tWykvMTVWyUrow68K+iw0XdlzYAqIvdivpKJUn5uQUK1lFRxsZGOgYWhjoGJsZ6BgZxOpEmxuhCYBUmBqhqUARMAYpN4EIggXMgAywpI4hnG9qAheI1VFKyq9IBdtvCBQ2NAApMgQxzSDqgSwTE4jCxKKiVIhTQaJGZmDR4oLE8jyIfgOYJkOQq0FGxdYCAI+O9ST6AAAA"
+  },
+  {
+   "name": "Крест",
+   "desc": "крест посередине и углы-укрытия",
+   "author": "Rcft",
+   "added": "2026-12-20",
+   "code": "RCFT1:H4sIABaDJ2sC/6tWykvMTVWyUrow62LDha0XGy82KekolSfm5BQrWUVHmxkb6BgZgLCOsZFBrE60iQWQZQrm6YAFQLKGJkCMLmAEFgMKWJqhqTA0MENTAtJjaoZmiIkZmiEoKsCGICmJ1VFKyq9IBbvaBKQIrMoCpM0AIptYVJSaA5cHiULkjSC6iwsSy/PA0oaGQP+ZgS0xNIcwY2sBL5bZdCkBAAA="
+  },
+  {
+   "name": "Шахматы",
+   "desc": "поле из блоков, игра в прятки",
+   "author": "Rcft",
+   "added": "2026-12-20",
+   "code": "RCFT1:H4sIABaDJ2sC/6tWykvMTVWyUrqw4sKGi60X9gDJpovdSjpK5Yk5OcVKVtHRRhYGOoZGBjpmIBSrA+abGCD4JiYGOkZmqHxTEwTfzABVP4iPrN/cDFU/iI+s39IIVT+Ij9Afq6OUlF+RCnIpiJlYVJQKcbYZ0AhjiILigsTyPLCgoQFEUCfa0NACKl8LAFbvhT0EAQAA"
+  }
+ ]
+}

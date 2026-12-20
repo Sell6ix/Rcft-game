@@ -156,6 +156,8 @@ func _init_steam() -> void:
 	steam.connect("lobby_created", _on_lobby_created)
 	steam.connect("lobby_joined", _on_lobby_joined)
 	steam.connect("join_requested", _on_join_requested)
+	if steam.has_signal("join_game_requested"):
+		steam.connect("join_game_requested", _on_join_game_requested)  # «Присоединиться» в списке друзей
 	# запуск игры по приглашению: +connect_lobby <id>
 	var args := OS.get_cmdline_args()
 	for i in args.size():
@@ -206,6 +208,7 @@ func _on_lobby_created(result: int, id: int) -> void:
 	lobby_id = id
 	steam.call("setLobbyJoinable", id, true)
 	steam.call("setLobbyData", id, "game", "rcft")
+	steam.call("setLobbyData", id, "ver", Profile.GAME_VERSION)
 	var peer: MultiplayerPeer = _make_steam_peer()
 	var err = peer.call("create_host", 0)
 	if err != null and int(err) != OK:
@@ -239,6 +242,66 @@ func _on_lobby_joined(id: int, _perms: int, _locked: bool, response: int) -> voi
 func _on_join_requested(id: int, _friend_id: int) -> void:
 	leave()
 	join_steam_lobby(id)
+
+
+func _on_join_game_requested(_friend: int, connect_str: String) -> void:
+	var parts := connect_str.split(" ", false)
+	if parts.size() >= 2 and parts[0] == "+connect_lobby":
+		leave()
+		join_steam_lobby(int(parts[1]))
+
+
+# ---------- Статус в Steam и достижения ----------
+
+## Наши достижения → API-имена в Steamworks. На тестовом App ID 480 (Spacewar) есть
+## только его собственные достижения, поэтому для проверки «Первая победа» привязана
+## к ACH_WIN_ONE_GAME. После регистрации своего App ID заведите достижения с этими
+## именами в Steamworks (или поменяйте имена справа).
+const STEAM_ACH := {
+	"a_win1": "ACH_WIN_ONE_GAME",
+	"a_win10": "RCFT_WIN10", "a_kill50": "RCFT_KILL50", "a_kill300": "RCFT_KILL300",
+	"a_match25": "RCFT_MATCH25", "a_cards50": "RCFT_CARDS50", "a_syn": "RCFT_SYNERGY",
+	"a_wave10": "RCFT_WAVE10", "a_wave20": "RCFT_WAVE20", "a_poly30": "RCFT_POLY30",
+	"a_poly45": "RCFT_POLY45", "a_flag1": "RCFT_FLAG1", "a_flag10": "RCFT_FLAG10",
+	"a_build50": "RCFT_BUILD50", "a_modes": "RCFT_MODES",
+}
+var presence_text := ""
+
+
+## Строка в списке друзей Steam («Rcft — Арена, 2/3»). Если есть лобби, друзья
+## видят кнопку «Присоединиться».
+func set_presence(text: String, players: int = 0, max_players: int = 0) -> void:
+	presence_text = text
+	if not steam_ok:
+		return
+	steam.call("setRichPresence", "status", text)
+	if lobby_id != 0:
+		steam.call("setRichPresence", "connect", "+connect_lobby %d" % lobby_id)
+		steam.call("setRichPresence", "steam_player_group", str(lobby_id))
+		steam.call("setRichPresence", "steam_player_group_size", str(maxi(players, 1)))
+	else:
+		steam.call("setRichPresence", "connect", "")
+		steam.call("setRichPresence", "steam_player_group", "")
+		steam.call("setRichPresence", "steam_player_group_size", "")
+
+
+func steam_achievement(our_id: String) -> void:
+	if not steam_ok or not STEAM_ACH.has(our_id):
+		return
+	var api: String = STEAM_ACH[our_id]
+	var ok = steam.call("setAchievement", api)
+	steam.call("storeStats")
+	print("Steam: достижение %s (%s) → %s" % [our_id, api, ok])
+
+
+## При запуске: отправить в Steam уже полученные раньше достижения.
+func sync_achievements() -> void:
+	if not steam_ok:
+		return
+	for a in Profile.achievements:
+		if STEAM_ACH.has(a):
+			steam.call("setAchievement", STEAM_ACH[a])
+	steam.call("storeStats")
 
 
 # ---------- Общее ----------
