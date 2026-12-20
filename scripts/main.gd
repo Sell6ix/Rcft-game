@@ -34,6 +34,8 @@ const MENU_MODES := [
 	["Гонки", "трасса и круги,\nпредметы из капсул,\nкарточки после заезда", "turbo", Color("ffb000"), "_start_bot_race", "_lobby_start_race"],
 ]
 const RaceScript := preload("res://scripts/race.gd")
+const UpdaterScript = preload("res://scripts/updater.gd")
+const BugScript = preload("res://scripts/bugreport.gd")
 const KillcamScript = preload("res://scripts/killcam.gd")
 const MarketScript = preload("res://scripts/market.gd")
 const TutorialScript = preload("res://scripts/tutorial.gd")
@@ -43,6 +45,8 @@ var recap_panel: Control
 var tutorial: Node
 var market: Control
 var killcam: Control
+var updater: Control
+var bugreport: Control
 var mutator_btn: Button
 var recap_box: VBoxContainer
 var race: Node2D
@@ -267,6 +271,8 @@ func _ready() -> void:
 func _handle_cmdline() -> void:
 	# Автотесты: --autotest (дуэль с ботом), --autotest-arena (арена с ботами),
 	# --test-host=duel|arena:N (ждёт N игроков), --test-join=IP, --shot=путь.png:сек
+	if OS.get_cmdline_user_args().is_empty():
+		get_tree().create_timer(1.5).timeout.connect(func() -> void: updater.check())
 	if not Profile.tutorial_done and OS.get_cmdline_user_args().is_empty():
 		get_tree().create_timer(0.6).timeout.connect(_offer_tutorial)
 	for a in OS.get_cmdline_user_args():
@@ -493,6 +499,16 @@ func _handle_cmdline() -> void:
 					host_damage(1, 999.0, BOT_ID))
 		elif a == "--open-settings":
 			get_tree().create_timer(0.8).timeout.connect(open_settings)
+		elif a == "--bug-open":
+			get_tree().create_timer(1.0).timeout.connect(func() -> void: bugreport.open())
+		elif a == "--update-test":
+			get_tree().create_timer(0.5).timeout.connect(func() -> void: updater.check(true))
+			if OS.get_cmdline_user_args().has("--update-auto"):
+				get_tree().create_timer(4.0).timeout.connect(func() -> void: updater._start_download())
+		elif a == "--bug-test":
+			get_tree().create_timer(1.0).timeout.connect(func() -> void:
+				await bugreport.open()
+				bugreport.make_report("тестовый отчёт\nвторая строка", true))
 		elif a == "--start-tutorial":
 			Profile.persist = false
 			call_deferred("_start_tutorial")
@@ -3617,6 +3633,15 @@ func _build_ui() -> void:
 	ver_lbl.position = Vector2(880, 8)
 	ver_lbl.size = Vector2(390, 20)
 	menu_panel.add_child(ver_lbl)
+	var bug_btn := Button.new()
+	bug_btn.text = "Сообщить о баге"
+	bug_btn.flat = true
+	bug_btn.position = Vector2(10, 4)
+	bug_btn.add_theme_font_size_override("font_size", 14)
+	bug_btn.modulate = Color(1, 1, 1, 0.6)
+	bug_btn.focus_mode = Control.FOCUS_NONE
+	bug_btn.pressed.connect(func() -> void: bugreport.open())
+	menu_panel.add_child(bug_btn)
 	# окно «Игра по IP»
 	ip_panel = _overlay(0.6)
 	ip_panel.visible = false
@@ -3964,6 +3989,14 @@ func _build_ui() -> void:
 	killcam.game = self
 	ui.add_child(killcam)
 	killcam.setup()
+	bugreport = BugScript.new()
+	bugreport.game = self
+	ui.add_child(bugreport)
+	bugreport.setup()
+	updater = UpdaterScript.new()
+	updater.game = self
+	ui.add_child(updater)
+	updater.setup()
 	fps_label = Label.new()
 	fps_label.position = Vector2(8, 698)
 	fps_label.add_theme_font_size_override("font_size", 13)
@@ -4009,6 +4042,7 @@ func _build_ui() -> void:
 	pzbox.add_child(_make_button("Продолжить (Esc)", func() -> void: _set_pause(false)))
 	pzbox.add_child(_make_button("Полный экран (F11)", _toggle_fullscreen))
 	pzbox.add_child(_make_button("Настройки", open_settings))
+	pzbox.add_child(_make_button("Сообщить о баге", func() -> void: bugreport.open()))
 	pause_music_btn = _make_button("", func() -> void:
 		Profile.music_on = not Profile.music_on
 		Profile.save()
