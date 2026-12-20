@@ -1,4 +1,15 @@
 extends Node
+
+## Версия игры: у всех игроков в лобби должна совпадать (иначе хост не пустит).
+## Повышать при каждой новой сборке: X.Y.Z — Y для новых режимов/механик, Z для правок.
+const GAME_VERSION := "0.10.0"
+const BUILD_DATE := "20.12.2026"
+var sent_version := GAME_VERSION   # отладка: --fake-version=X
+
+
+func version_text() -> String:
+	return "v%s (%s)" % [GAME_VERSION, BUILD_DATE]
+
 ## Локальный профиль: ник, цвет, раскраска, опыт и открытые карточки/классы/раскраски.
 ## Хранится в user://profile.cfg.
 
@@ -9,11 +20,13 @@ const COLORS := ["ff8a3d", "3dd6ff", "a3ff6b", "ff5ad1", "ffe066", "c9a0ff", "ff
 # Карточки открыты все сразу (Иван: «одни и те же попадаются»); уровень открывает классы и раскраски.
 const UNLOCKS := {
 	2: ["camo"],
-	3: ["cls_mortar"],
 	4: ["digital", "cls_buckshot"],
-	6: ["cls_hive", "flame"],
-	7: ["cls_phantom"],
+	3: ["cls_mortar", "tiger"],
+	5: ["hex", "skull"],
+	6: ["cls_hive", "flame", "rainbow"],
+	7: ["cls_phantom", "arctic"],
 	8: ["gold"],
+	10: ["crown", "wing"],
 }
 const SKINS := [
 	{"id": "plain", "name": "Обычная"},
@@ -22,11 +35,27 @@ const SKINS := [
 	{"id": "digital", "name": "Пиксели"},
 	{"id": "flame", "name": "Пламя"},
 	{"id": "gold", "name": "Золото"},
+	{"id": "tiger", "name": "Тигр"},
+	{"id": "hex", "name": "Соты"},
+	{"id": "checker", "name": "Шахматка"},
+	{"id": "zigzag", "name": "Молнии"},
+	{"id": "dots", "name": "Горох"},
+	{"id": "arctic", "name": "Арктика"},
+	{"id": "racing", "name": "Гоночная"},
+	{"id": "split", "name": "Пополам"},
 ]
+## Эмблема на башне, цвет выхлопа, вымпел — рисуются вторым цветом.
+const EMBLEMS := [["none", "Нет"], ["star", "Звезда"], ["bolt", "Молния"], ["heart", "Сердце"], ["skull", "Череп"],
+	["crown", "Корона"], ["paw", "Лапа"], ["target", "Мишень"], ["wing", "Крылья"]]
+const EXHAUSTS := [["fire", "Огонь"], ["blue", "Плазма"], ["green", "Кислота"], ["purple", "Фиолет"], ["rainbow", "Радуга"]]
 
 var nickname := ""
 var color := "ff8a3d"
 var skin := "plain"
+var accent := ""            # второй цвет ("" — авто: темнее основного)
+var emblem := "none"
+var exhaust := "fire"
+var pennant := false
 var xp := 0
 var gfx_style := "cartoon"   # cartoon | pixel | classic
 var music_on := true
@@ -52,6 +81,10 @@ func _ready() -> void:
 		nickname = cfg.get_value("p", "nickname", "")
 		color = cfg.get_value("p", "color", color)
 		skin = cfg.get_value("p", "skin", skin)
+		accent = cfg.get_value("p", "accent", accent)
+		emblem = cfg.get_value("p", "emblem", emblem)
+		exhaust = cfg.get_value("p", "exhaust", exhaust)
+		pennant = cfg.get_value("p", "pennant", pennant)
 		xp = cfg.get_value("p", "xp", 0)
 		gfx_style = cfg.get_value("p", "gfx_style", gfx_style)
 		music_on = cfg.get_value("p", "music_on", music_on)
@@ -78,6 +111,10 @@ func save() -> void:
 	cfg.set_value("p", "nickname", nickname)
 	cfg.set_value("p", "color", color)
 	cfg.set_value("p", "skin", skin)
+	cfg.set_value("p", "accent", accent)
+	cfg.set_value("p", "emblem", emblem)
+	cfg.set_value("p", "exhaust", exhaust)
+	cfg.set_value("p", "pennant", pennant)
 	cfg.set_value("p", "xp", xp)
 	cfg.set_value("p", "gfx_style", gfx_style)
 	cfg.set_value("p", "music_on", music_on)
@@ -145,6 +182,9 @@ func display_name(id: String) -> String:
 	for s in SKINS:
 		if s["id"] == id:
 			return "раскраска «%s»" % s["name"]
+	for e in EMBLEMS + EXHAUSTS:
+		if e[0] == id:
+			return "«%s»" % e[1]
 	var c: Dictionary = Cards.get_card(id)
 	if c.is_empty():
 		return id
@@ -153,4 +193,9 @@ func display_name(id: String) -> String:
 
 ## Что отправляем хосту при входе в игру.
 func public_info() -> Dictionary:
-	return {"name": nickname, "color": color, "skin": skin, "cards": card_pool(), "classes": class_pool()}
+	return {"name": nickname, "color": color, "skin": skin, "cards": card_pool(), "classes": class_pool(), "ver": sent_version, "cos": cosmetics()}
+
+
+## Внешний вид для других игроков (передаётся в лобби).
+func cosmetics() -> Dictionary:
+	return {"accent": accent, "emblem": emblem, "exhaust": exhaust, "pennant": pennant}

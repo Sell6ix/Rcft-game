@@ -12,6 +12,7 @@ var game: Node
 var peer_id := 0
 var display_name := ""
 var skin := "plain"
+var cos: Dictionary = {}     # второй цвет, эмблема, выхлоп, вымпел (из профиля)
 var color := Color.WHITE
 var st: Dictionary = {}
 var hp := 100.0
@@ -434,7 +435,7 @@ func _ai_think(delta: float) -> Array:
 	if ability_cd <= 0.0 and enemy != null and randf() < delta * 1.5:
 		var d := position.distance_to(enemy.position)
 		match str(st.get("ability", "block")):
-			"repair": ab = hp < float(st["max_hp"]) * 0.5
+			"repair", "aura": ab = hp < float(st["max_hp"]) * 0.55
 			"pulse", "volley", "mine": ab = d < 230.0
 			"block": ab = d < 320.0 and hp < float(st["max_hp"]) * 0.7
 			_: ab = d < 450.0
@@ -446,6 +447,10 @@ func _use_ability() -> void:
 	var kind := str(st.get("ability", "block"))
 	if not Cards.ABILITIES.has(kind):
 		return
+	if kind == "repair" and hp >= float(st["max_hp"]) - 0.5:
+		if not use_ai:
+			game.float_text(position + Vector2(0, -40), "здоровье полное", Color(0.7, 1, 0.7))
+		return  # не тратим перезарядку впустую
 	ability_cd = float(Cards.ABILITIES[kind][1]) * float(st.get("ab_cd_mult", 1.0))
 	if kind == "dash":
 		push += Vector2.RIGHT.rotated(rotation) * 900.0
@@ -476,8 +481,11 @@ func _draw() -> void:
 	else:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2(size_k, size_k))
 	if boosting and not dead:
-		draw_circle(Vector2(-24, -14), 5.0 + randf() * 3.0, Color(1, 0.7, 0.2, 0.8))
-		draw_circle(Vector2(-24, 14), 5.0 + randf() * 3.0, Color(1, 0.7, 0.2, 0.8))
+		var exc := exhaust_color(str(cos.get("exhaust", "fire")))
+		draw_circle(Vector2(-24, -14), 5.0 + randf() * 3.0, exc)
+		draw_circle(Vector2(-24, 14), 5.0 + randf() * 3.0, exc)
+		draw_circle(Vector2(-31, -14), 3.0 + randf() * 2.0, Color(exc, 0.45))
+		draw_circle(Vector2(-31, 14), 3.0 + randf() * 2.0, Color(exc, 0.45))
 	if not Art.enabled():
 		if int(st.get("emplacement", 0)) > 0:
 			_draw_emplacement(body_col)
@@ -485,7 +493,7 @@ func _draw() -> void:
 			draw_line(Vector2.ZERO, Vector2.RIGHT.rotated(turret_angle - rotation) * 30.0, body_col.darkened(0.45), 7.0)
 			draw_circle(Vector2.ZERO, 11, body_col.darkened(0.45), false, 2.0)
 		else:
-			draw_hull(self, body_col, skin, st.get("class", ""), turret_angle - rotation, float(st.get("bullet_size", 5.0)))
+			draw_hull(self, body_col, skin, st.get("class", ""), turret_angle - rotation, float(st.get("bullet_size", 5.0)), cos)
 	if dead:
 		return
 	# дальше рисуем без поворота корпуса
@@ -581,7 +589,13 @@ func _draw_sprites(body_col: Color) -> void:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2(size_k, size_k))
 		var c := paint
 		c.a = 0.55
-		_draw_skin(self, c, skin)
+		var acc0 := accent_of(paint, cos)
+		acc0.a = 0.7
+		_draw_skin(self, c, skin, acc0)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if not dead and bool(cos.get("pennant", false)):
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2(size_k, size_k))
+		draw_pennant(self, accent_of(paint, cos))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var tp := "turret"
 	if boss_kind != "":
@@ -596,11 +610,16 @@ func _draw_sprites(body_col: Color) -> void:
 		tp = "turret_mini"
 		tk = size_k / 0.7
 	Art.draw_part(self, tp, Vector2.ZERO, turret_angle - rotation, tk, paint, rotation, true, mod)
+	if not dead and str(cos.get("emblem", "none")) != "none":
+		draw_set_transform(Vector2.ZERO, turret_angle - rotation, Vector2(size_k, size_k))
+		draw_emblem(self, str(cos["emblem"]), accent_of(paint, cos).lightened(0.1))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 ## Единственное место, где рисуется корпус и башня танка (сюда же подключать спрайты).
 ## ci — на чём рисовать, local_turret — угол башни относительно корпуса.
-static func draw_hull(ci: CanvasItem, body_col: Color, p_skin: String, cls: String, local_turret: float, bullet_size: float) -> void:
+static func draw_hull(ci: CanvasItem, body_col: Color, p_skin: String, cls: String, local_turret: float, bullet_size: float, p_cos: Dictionary = {}) -> void:
+	var acc := accent_of(body_col, p_cos)
 	if p_skin == "gold":
 		body_col = Color("e6b422").lerp(body_col, 0.15)
 	var tread := body_col.darkened(0.5)
@@ -610,7 +629,9 @@ static func draw_hull(ci: CanvasItem, body_col: Color, p_skin: String, cls: Stri
 		ci.draw_line(Vector2(-18 + i * 9, -19), Vector2(-18 + i * 9, -10), tread.darkened(0.3), 1.5)
 		ci.draw_line(Vector2(-18 + i * 9, 10), Vector2(-18 + i * 9, 19), tread.darkened(0.3), 1.5)
 	ci.draw_rect(Rect2(-17, -12, 34, 24), body_col)
-	_draw_skin(ci, body_col, p_skin)
+	_draw_skin(ci, body_col, p_skin, acc)
+	if bool(p_cos.get("pennant", false)):
+		draw_pennant(ci, acc)
 	ci.draw_rect(Rect2(-17, -12, 34, 24), body_col.darkened(0.3), false, 2.0)
 	if cls == "cls_ram":
 		# клин-отвал спереди
@@ -641,22 +662,120 @@ static func draw_hull(ci: CanvasItem, body_col: Color, p_skin: String, cls: Stri
 		ci.draw_circle(Vector2.ZERO, 10.0, body_col.darkened(0.3), false, 2.0)
 	if p_skin == "gold":
 		ci.draw_line(Vector2(-12, -8), Vector2(-4, -8), Color(1, 1, 1, 0.6), 2.0)
+	var em := str(p_cos.get("emblem", "none"))
+	if em != "none":
+		draw_emblem(ci, em, acc.lightened(0.1), local_turret)
 
 
-static func _draw_skin(ci: CanvasItem, c: Color, p_skin: String) -> void:
+static func accent_of(body_col: Color, p_cos: Dictionary) -> Color:
+	var a := str(p_cos.get("accent", ""))
+	return Color(a) if a != "" else body_col.darkened(0.3)
+
+
+static func exhaust_color(id: String) -> Color:
+	match id:
+		"blue": return Color(0.35, 0.75, 1.0, 0.85)
+		"green": return Color(0.5, 1.0, 0.3, 0.85)
+		"purple": return Color(0.8, 0.45, 1.0, 0.85)
+		"rainbow": return Color.from_hsv(fmod(Time.get_ticks_msec() / 600.0, 1.0), 0.8, 1.0, 0.85)
+	return Color(1, 0.7, 0.2, 0.8)
+
+
+## Вымпел на антенне сзади, колышется.
+static func draw_pennant(ci: CanvasItem, c: Color) -> void:
+	var t := Time.get_ticks_msec() / 1000.0
+	var base := Vector2(-14, -9)
+	var tip := base + Vector2(-6, -16)
+	ci.draw_line(base, tip, Color(0.15, 0.15, 0.18), 1.5)
+	var wave := sin(t * 6.0) * 2.0
+	ci.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-11, 3 + wave), tip + Vector2(-1, 6)]), c)
+
+
+## Эмблема поверх башни (в координатах башни, rot — её поворот).
+static func draw_emblem(ci: CanvasItem, id: String, c: Color, rot: float = 0.0) -> void:
+	var r := func(v: Vector2) -> Vector2: return v.rotated(rot)
+	var outline := Color(0, 0, 0, 0.5)
+	match id:
+		"star":
+			var pts := PackedVector2Array()
+			for i in 10:
+				pts.append(r.call(Vector2.RIGHT.rotated(i * TAU / 10.0) * (6.5 if i % 2 == 0 else 2.8)))
+			ci.draw_colored_polygon(pts, c)
+		"bolt":
+			ci.draw_colored_polygon(PackedVector2Array([r.call(Vector2(5, -2)), r.call(Vector2(-1, -2)), r.call(Vector2(2, -7)), r.call(Vector2(-5, 2)), r.call(Vector2(1, 2)), r.call(Vector2(-2, 7))]), c)
+		"heart":
+			ci.draw_circle(r.call(Vector2(1.5, -2.2)), 2.8, c)
+			ci.draw_circle(r.call(Vector2(1.5, 2.2)), 2.8, c)
+			ci.draw_colored_polygon(PackedVector2Array([r.call(Vector2(2.5, -4.6)), r.call(Vector2(-5.5, 0)), r.call(Vector2(2.5, 4.6))]), c)
+		"skull":
+			ci.draw_circle(r.call(Vector2(1, 0)), 5.0, c)
+			ci.draw_rect(Rect2(r.call(Vector2(-5, -2.5)) - Vector2(1.5, 1.5), Vector2(3, 3)), c)
+			ci.draw_circle(r.call(Vector2(2, -2)), 1.4, outline)
+			ci.draw_circle(r.call(Vector2(2, 2)), 1.4, outline)
+		"crown":
+			ci.draw_colored_polygon(PackedVector2Array([r.call(Vector2(-4, -5)), r.call(Vector2(4, -5)), r.call(Vector2(0, -2.5)), r.call(Vector2(5, 0)), r.call(Vector2(0, 2.5)), r.call(Vector2(4, 5)), r.call(Vector2(-4, 5))]), c)
+		"paw":
+			ci.draw_circle(r.call(Vector2(-1.5, 0)), 3.2, c)
+			for p in [Vector2(3.5, -3.5), Vector2(4.5, 0), Vector2(3.5, 3.5)]:
+				ci.draw_circle(r.call(p), 1.6, c)
+		"target":
+			ci.draw_arc(Vector2.ZERO, 6.0, 0, TAU, 20, c, 1.8)
+			ci.draw_arc(Vector2.ZERO, 3.0, 0, TAU, 16, c, 1.8)
+			ci.draw_circle(Vector2.ZERO, 1.0, c)
+		"wing":
+			for sgn in [-1.0, 1.0]:
+				ci.draw_colored_polygon(PackedVector2Array([r.call(Vector2(2, 1.0 * sgn)), r.call(Vector2(-4, 8.0 * sgn)), r.call(Vector2(0, 3.0 * sgn)), r.call(Vector2(-3, 5.0 * sgn))]), c)
+
+
+static func _draw_skin(ci: CanvasItem, c: Color, p_skin: String, acc: Color = Color(0, 0, 0, 0)) -> void:
+	if acc.a == 0.0:
+		acc = c.darkened(0.3)
 	match p_skin:
+		"tiger":
+			for x in [-12, -4, 4, 12]:
+				ci.draw_colored_polygon(PackedVector2Array([Vector2(x - 2, -12), Vector2(x + 2, -12), Vector2(x - 1, 0), Vector2(x + 2, 12), Vector2(x - 2, 12), Vector2(x - 4, 0)]), acc)
+		"hex":
+			for i in 3:
+				for j in 2:
+					var cc := Vector2(-11 + i * 11 + (j % 2) * 5, -5 + j * 10)
+					var hp := PackedVector2Array()
+					for k in 7:
+						hp.append(cc + Vector2.RIGHT.rotated(k * TAU / 6.0) * 4.5)
+					ci.draw_polyline(hp, acc, 1.5)
+		"checker":
+			for i in 6:
+				for j in 4:
+					if (i + j) % 2 == 0:
+						ci.draw_rect(Rect2(-17 + i * 34.0 / 6.0, -12 + j * 6, 34.0 / 6.0, 6), acc)
+		"zigzag":
+			for y in [-6.0, 6.0]:
+				var zp := PackedVector2Array()
+				for i in 7:
+					zp.append(Vector2(-16 + i * 5.3, y + (3.0 if i % 2 == 0 else -3.0)))
+				ci.draw_polyline(zp, acc, 2.5)
+		"dots":
+			for p in [Vector2(-11, -6), Vector2(0, -6), Vector2(11, -6), Vector2(-6, 5), Vector2(6, 5), Vector2(-14, 6), Vector2(14, 6)]:
+				ci.draw_circle(p, 2.6, acc)
+		"arctic":
+			for b in [[-10, -5, 5], [4, 6, 5], [10, -5, 4], [-3, 4, 3]]:
+				ci.draw_circle(Vector2(b[0], b[1]), b[2], Color(0.95, 0.97, 1.0, 0.85))
+		"racing":
+			ci.draw_rect(Rect2(-17, -5, 34, 3), acc)
+			ci.draw_rect(Rect2(-17, 2, 34, 3), acc)
+		"split":
+			ci.draw_rect(Rect2(-17, -12, 34, 12), acc)
 		"stripes":
 			for x in [-10, 0, 10]:
-				ci.draw_rect(Rect2(x - 2, -12, 4, 24), c.darkened(0.25))
+				ci.draw_rect(Rect2(x - 2, -12, 4, 24), acc)
 		"camo":
 			for b in [[-10, -6, 6], [3, 5, 5], [9, -6, 4], [-4, 6, 4], [-13, 4, 3]]:
-				ci.draw_circle(Vector2(b[0], b[1]), b[2], c.darkened(0.3))
+				ci.draw_circle(Vector2(b[0], b[1]), b[2], acc)
 			ci.draw_circle(Vector2(4, -4), 3, c.lightened(0.25))
 		"digital":
 			for i in 12:
 				var x := -17 + (i * 7) % 34
 				var y := -12 + (i * 11) % 24
-				ci.draw_rect(Rect2(x, y, 5, 5), c.darkened(0.3) if i % 2 == 0 else c.lightened(0.2))
+				ci.draw_rect(Rect2(x, y, 5, 5), acc if i % 2 == 0 else c.lightened(0.2))
 		"flame":
 			for i in 3:
 				var y := -8 + i * 8

@@ -185,6 +185,7 @@ var garage_info: Label
 var garage_skins: HBoxContainer
 var garage_colors: HBoxContainer
 var garage_settings: HBoxContainer
+var garage_rows: VBoxContainer
 var profile_label: Label
 var over_label: Label
 var rematch_btn: Button
@@ -288,6 +289,8 @@ func _handle_cmdline() -> void:
 			Engine.time_scale = 2.0
 			ip_edit.text = a.substr(12)
 			call_deferred("_on_join_ip")
+		elif a.begins_with("--fake-version="):
+			Profile.sent_version = a.substr(15)
 		elif a.begins_with("--quit-after="):
 			get_tree().create_timer(float(a.substr(13)), true, false, true).timeout.connect(func() -> void:
 				print("[autotest] quitting (simulated leave)")
@@ -408,11 +411,23 @@ func _handle_cmdline() -> void:
 			arena.poly_teams = true
 		elif a == "--god":
 			debug_god = true
+		elif a == "--ability-test":
+			autotest = true
+			debug_god = true
+			Profile.persist = false
+			call_deferred("_ability_test")
 		elif a == "--no-relay":
 			# воспроизводит старый баг Steam: хост не пересылает пакеты между клиентами
 			(multiplayer as SceneMultiplayer).server_relay = false
 		elif a == "--show-pause":
 			get_tree().create_timer(2.0, true, false, true).timeout.connect(func() -> void: _set_pause(true))
+		elif a == "--cos-demo":
+			Profile.persist = false
+			Profile.skin = "tiger"
+			Profile.accent = "1c1f26"
+			Profile.emblem = "star"
+			Profile.pennant = true
+			Profile.exhaust = "blue"
 		elif a == "--open-garage":
 			call_deferred("_show_garage")
 		elif a.begins_with("--shot="):
@@ -823,6 +838,7 @@ func spawn_tank(id: int, pos: Vector2, rot: float) -> void:
 	t.setup(self, id, team_color(id), stats[id], pos, rot, ai)
 	t.display_name = names.get(id, "") if (mode == "arena" or players.size() > 2 or not is_bot(id)) else ""
 	t.skin = profiles.get(id, {}).get("skin", "plain")
+	t.cos = profiles.get(id, {}).get("cos", {})
 	tank_layer.add_child(t)
 	tanks[id] = t
 
@@ -2458,6 +2474,17 @@ func _on_hosting_started() -> void:
 	_show_lobby(true)
 
 
+## Отказ подключившемуся: объясняем причину и отключаем.
+func _kick(id: int, reason: String) -> void:
+	rpc_kicked.rpc_id(id, reason)
+	if multiplayer.multiplayer_peer is ENetMultiplayerPeer:
+		(multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(id).peer_disconnect_later()
+	else:
+		get_tree().create_timer(0.5).timeout.connect(func() -> void:
+			if multiplayer.multiplayer_peer and multiplayer.get_peers().has(id):
+				multiplayer.multiplayer_peer.disconnect_peer(id))
+
+
 func _on_peer_connected(id: int) -> void:
 	diag.log_event("Подключился игрок id %d" % id)
 	if not multiplayer.is_server():
@@ -2483,16 +2510,31 @@ func rpc_register_profile(info: Dictionary) -> void:
 	if not multiplayer.is_server():
 		return
 	var sender := multiplayer.get_remote_sender_id()
+	var ver := str(info.get("ver", ""))
+	if ver != Profile.GAME_VERSION:
+		diag.log_event("Отказ id %d: версия %s, у хоста %s" % [sender, ver if ver != "" else "старая", Profile.GAME_VERSION])
+		names.erase(sender)
+		profiles.erase(sender)
+		_kick(sender, "Разные версии игры: у хоста v%s, у вас %s.\nСкачайте одну и ту же сборку и подключитесь снова." % [Profile.GAME_VERSION, ("v" + ver) if ver != "" else "старая версия"])
+		rpc_lobby.rpc(names, profiles)
+		return
 	if names.has(sender):
 		var n := str(info.get("name", "Игрок")).substr(0, 24)
 		names[sender] = n
 		profiles[sender] = {"name": n, "color": str(info.get("color", "ffffff")), "skin": str(info.get("skin", "plain")),
-			"cards": info.get("cards", []), "classes": info.get("classes", [])}
+			"cards": info.get("cards", []), "classes": info.get("classes", []), "ver": ver, "cos": _clean_cos(info.get("cos", {}))}
 		rpc_lobby.rpc(names, profiles)
 
 
 @rpc("authority", "call_local", "reliable")
 func rpc_lobby(p_names: Dictionary, p_profiles: Dictionary) -> void:
+	if not multiplayer.is_server() and p_profiles.has(1) and str(p_profiles[1].get("ver", "")) != Profile.GAME_VERSION:
+		# хост со старой/другой сборкой (он сам не умеет проверять версию) — уходим с понятным сообщением
+		var hv := str(p_profiles[1].get("ver", ""))
+		_kick_reason = "Разные версии игры: у хоста %s, у вас v%s.\nСкачайте одну и ту же сборку и подключитесь снова." % [("v" + hv) if hv != "" else "старая версия", Profile.GAME_VERSION]
+		Net.leave()
+		_on_server_disconnected()
+		return
 	names = p_names
 	profiles = p_profiles
 	if phase == Phase.MENU or phase == Phase.WAITING:
@@ -3350,6 +3392,13 @@ func _build_ui() -> void:
 	help.position = Vector2(0, 690)
 	help.size = Vector2(1280, 20)
 	menu_panel.add_child(help)
+	var ver_lbl := _make_label(14)
+	ver_lbl.text = "Rcft " + Profile.version_text()
+	ver_lbl.modulate = Color(1, 1, 1, 0.5)
+	ver_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	ver_lbl.position = Vector2(880, 8)
+	ver_lbl.size = Vector2(390, 20)
+	menu_panel.add_child(ver_lbl)
 	# окно «Игра по IP»
 	ip_panel = _overlay(0.6)
 	ip_panel.visible = false
@@ -3389,14 +3438,25 @@ func _build_ui() -> void:
 		_start_bot_match())
 
 	# --- гараж ---
-	garage_panel = _overlay(0.92)
-	var gbox := _center_box(garage_panel, 12)
-	var gt := _make_label(36)
+	garage_panel = _overlay(0.94)
+	var groot := VBoxContainer.new()
+	groot.position = Vector2(40, 16)
+	groot.size = Vector2(1200, 690)
+	groot.add_theme_constant_override("separation", 8)
+	garage_panel.add_child(groot)
+	var gt := _make_label(32)
 	gt.text = "Гараж"
-	gbox.add_child(gt)
+	groot.add_child(gt)
+	var gcols := HBoxContainer.new()
+	gcols.add_theme_constant_override("separation", 24)
+	groot.add_child(gcols)
+	var gleft := VBoxContainer.new()
+	gleft.custom_minimum_size = Vector2(320, 0)
+	gleft.add_theme_constant_override("separation", 10)
+	gcols.add_child(gleft)
 	var prev: Control = PreviewScript.new()
-	prev.custom_minimum_size = Vector2(240, 170)
-	gbox.add_child(prev)
+	prev.custom_minimum_size = Vector2(320, 240)
+	gleft.add_child(prev)
 	var nick := LineEdit.new()
 	nick.text = Profile.nickname
 	nick.max_length = 20
@@ -3407,27 +3467,22 @@ func _build_ui() -> void:
 		if t.strip_edges() != "":
 			Profile.nickname = t.strip_edges()
 			Profile.save())
-	gbox.add_child(nick)
-	garage_colors = HBoxContainer.new()
-	garage_colors.alignment = BoxContainer.ALIGNMENT_CENTER
-	garage_colors.add_theme_constant_override("separation", 6)
-	gbox.add_child(garage_colors)
-	garage_skins = HBoxContainer.new()
-	garage_skins.alignment = BoxContainer.ALIGNMENT_CENTER
-	garage_skins.add_theme_constant_override("separation", 6)
-	gbox.add_child(garage_skins)
-	garage_settings = HBoxContainer.new()
-	garage_settings.alignment = BoxContainer.ALIGNMENT_CENTER
-	garage_settings.add_theme_constant_override("separation", 6)
-	gbox.add_child(garage_settings)
-	garage_info = _make_label(15)
-	garage_info.custom_minimum_size = Vector2(700, 90)
+	gleft.add_child(nick)
+	garage_info = _make_label(14)
+	garage_info.custom_minimum_size = Vector2(320, 150)
 	garage_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	gbox.add_child(garage_info)
-	gbox.add_child(_make_button("Назад", func() -> void:
+	gleft.add_child(garage_info)
+	gleft.add_child(_make_button("Назад", func() -> void:
 		garage_panel.visible = false
 		menu_panel.visible = true
 		_refresh_profile_label()))
+	garage_rows = VBoxContainer.new()
+	garage_rows.custom_minimum_size = Vector2(850, 0)
+	garage_rows.add_theme_constant_override("separation", 10)
+	gcols.add_child(garage_rows)
+	garage_colors = HBoxContainer.new()
+	garage_skins = HBoxContainer.new()
+	garage_settings = HBoxContainer.new()
 	garage_panel.visible = false
 
 	# --- лобби ---
@@ -3700,7 +3755,7 @@ func _build_ui() -> void:
 	pause_panel.visible = false
 	var pzbox := _center_box(pause_panel, 12)
 	var pt := _make_label(30)
-	pt.text = "Пауза\n(матч идёт дальше, ваш танк стоит)"
+	pt.text = "Пауза\n(матч идёт дальше, ваш танк стоит)\n" + "Rcft " + Profile.version_text()
 	pzbox.add_child(pt)
 	pzbox.add_child(_make_button("Продолжить (Esc)", func() -> void: _set_pause(false)))
 	pzbox.add_child(_make_button("Полный экран (F11)", _toggle_fullscreen))
@@ -3842,75 +3897,130 @@ func _refresh_profile_label() -> void:
 
 
 func _show_garage() -> void:
-	for c in garage_colors.get_children():
+	for c in garage_rows.get_children():
+		garage_rows.remove_child(c)
 		c.queue_free()
-	for c in garage_skins.get_children():
-		c.queue_free()
+	# основной и второй цвет
+	var crow := _garage_row("Цвет")
 	for hex in Profile.COLORS:
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(36, 36)
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(hex)
-		sb.set_corner_radius_all(6)
-		if hex == Profile.color:
-			sb.set_border_width_all(3)
-			sb.border_color = Color.WHITE
-		for st_name in ["normal", "hover", "pressed"]:
-			b.add_theme_stylebox_override(st_name, sb)
-		var h: String = hex
-		b.pressed.connect(func() -> void:
-			Profile.color = h
+		crow.add_child(_swatch(hex, hex == Profile.color, func() -> void:
+			Profile.color = hex
 			Profile.save()
-			_show_garage())
-		garage_colors.add_child(b)
+			_show_garage()))
+	var arow := _garage_row("Второй цвет")
+	arow.add_child(_garage_btn("Авто", Profile.accent == "", true, func() -> void:
+		Profile.accent = ""
+		Profile.save()
+		_show_garage()))
+	for hex in Profile.COLORS + ["1c1f26", "8a6a3a"]:
+		arow.add_child(_swatch(hex, hex == Profile.accent, func() -> void:
+			Profile.accent = hex
+			Profile.save()
+			_show_garage()))
+	var srow := _garage_row("Раскраска")
 	for sk in Profile.SKINS:
-		var open := Profile.is_unlocked(sk["id"])
-		var b := Button.new()
-		b.text = sk["name"] if open else "%s (ур. %d)" % [sk["name"], Profile.unlock_level(sk["id"])]
-		b.disabled = not open
-		b.toggle_mode = true
-		b.button_pressed = sk["id"] == Profile.skin
 		var sid: String = sk["id"]
-		b.pressed.connect(func() -> void:
+		srow.add_child(_garage_item(sid, sk["name"], Profile.skin == sid, func() -> void:
 			Profile.skin = sid
 			Profile.save()
-			_show_garage())
-		garage_skins.add_child(b)
-	for c in garage_settings.get_children():
-		c.queue_free()
-	var gl := Label.new()
-	gl.text = "Графика:"
-	garage_settings.add_child(gl)
+			_show_garage()))
+	var erow := _garage_row("Эмблема")
+	for e in Profile.EMBLEMS:
+		var eid: String = e[0]
+		erow.add_child(_garage_item(eid, e[1], Profile.emblem == eid, func() -> void:
+			Profile.emblem = eid
+			Profile.save()
+			_show_garage()))
+	var xrow := _garage_row("Выхлоп")
+	for e in Profile.EXHAUSTS:
+		var xid: String = e[0]
+		xrow.add_child(_garage_item(xid, e[1], Profile.exhaust == xid, func() -> void:
+			Profile.exhaust = xid
+			Profile.save()
+			_show_garage()))
+	xrow.add_child(_garage_btn("Вымпел: " + ("есть" if Profile.pennant else "нет"), Profile.pennant, true, func() -> void:
+		Profile.pennant = not Profile.pennant
+		Profile.save()
+		_show_garage()))
+	var grow := _garage_row("Графика")
 	for pair in [["cartoon", "Мультяшная"], ["pixel", "Пиксельная"], ["classic", "Простая"]]:
-		var b := Button.new()
-		b.text = pair[1]
-		b.toggle_mode = true
-		b.button_pressed = Profile.gfx_style == pair[0]
 		var st_id: String = pair[0]
-		b.pressed.connect(func() -> void:
+		grow.add_child(_garage_btn(pair[1], Profile.gfx_style == st_id, true, func() -> void:
 			Profile.gfx_style = st_id
 			Profile.save()
 			Art.set_style(st_id)
 			set_world(DUEL_RECT, LAYOUTS[0]["walls"])
-			_show_garage())
-		garage_settings.add_child(b)
-	var mb := Button.new()
-	mb.text = "Музыка: вкл" if Profile.music_on else "Музыка: выкл"
-	mb.pressed.connect(func() -> void:
+			_show_garage()))
+	grow.add_child(_garage_btn("Музыка: вкл" if Profile.music_on else "Музыка: выкл", Profile.music_on, true, func() -> void:
 		Profile.music_on = not Profile.music_on
 		Profile.save()
 		Sfx.play_music("menu")
-		_show_garage())
-	garage_settings.add_child(mb)
+		_show_garage()))
 	var locked: Array = []
-	for lvl in Profile.UNLOCKS:
+	var lvls: Array = Profile.UNLOCKS.keys()
+	lvls.sort()
+	for lvl in lvls:
 		if Profile.level() < lvl:
 			for id in Profile.UNLOCKS[lvl]:
 				locked.append("ур. %d — %s" % [lvl, Profile.display_name(id)])
+	var more: int = locked.size() - 4
 	garage_info.text = "Уровень профиля %d · опыт %d. Опыт дают любые матчи.\n%s" % [Profile.level(), Profile.xp,
-		("Впереди: " + "; ".join(locked)) if locked.size() > 0 else "Всё открыто!"]
+		("Впереди: " + "; ".join(locked.slice(0, 4)) + (" и ещё %d" % more if more > 0 else "")) if locked.size() > 0 else "Всё открыто!"]
 	garage_panel.visible = true
 	menu_panel.visible = false
+
+
+func _garage_row(title: String) -> HFlowContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	var l := Label.new()
+	l.text = title
+	l.custom_minimum_size = Vector2(130, 34)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", 16)
+	row.add_child(l)
+	var flow := HFlowContainer.new()
+	flow.custom_minimum_size = Vector2(700, 0)
+	flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	flow.add_theme_constant_override("h_separation", 6)
+	flow.add_theme_constant_override("v_separation", 6)
+	row.add_child(flow)
+	garage_rows.add_child(row)
+	return flow
+
+
+func _swatch(hex: String, selected: bool, cb: Callable) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(32, 32)
+	b.focus_mode = Control.FOCUS_NONE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(hex)
+	sb.set_corner_radius_all(6)
+	if selected:
+		sb.set_border_width_all(3)
+		sb.border_color = Color.WHITE
+	for st_name in ["normal", "hover", "pressed"]:
+		b.add_theme_stylebox_override(st_name, sb)
+	b.pressed.connect(cb)
+	return b
+
+
+func _garage_btn(text: String, selected: bool, open: bool, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.toggle_mode = true
+	b.button_pressed = selected
+	b.disabled = not open
+	b.custom_minimum_size = Vector2(0, 32)
+	b.pressed.connect(cb)
+	return b
+
+
+## Кнопка вещи, которая может быть закрыта до уровня профиля.
+func _garage_item(id: String, title: String, selected: bool, cb: Callable) -> Button:
+	var open := Profile.is_unlocked(id)
+	return _garage_btn(title if open else "%s (ур. %d)" % [title, Profile.unlock_level(id)], selected, open, cb)
 
 
 func _rematch() -> void:
@@ -3934,3 +4044,86 @@ func _rematch() -> void:
 			_back_to_menu("Игрок отключился.")
 			return
 	_start_duel(players.duplicate(), teams.duplicate())
+
+
+## Отладка: `--ability-test` — по очереди применяет каждую способность и проверяет результат.
+var _volley_seen := 0
+
+
+func _ability_test() -> void:
+	_start_bot_match()
+	while phase != Phase.FIGHT:
+		await get_tree().process_frame
+	var fails := 0
+	for kind in Cards.ABILITIES.keys():
+		var me: Node2D = tanks.get(1)
+		var foe: Node2D = tanks.get(BOT_ID)
+		if me == null or foe == null:
+			break
+		# карточка способности через обычный путь карточек
+		Cards.apply(stats[1], "ab_" + kind)
+		me.st = stats[1]
+		me.use_ai = false
+		foe.use_ai = false
+		me.position = Vector2(400, 360)
+		me.rotation = 0.0
+		me.turret_angle = 0.0
+		foe.position = Vector2(560, 360)
+		foe.push = Vector2.ZERO
+		me.hp = 40.0
+		me.ability_cd = 0.0
+		var bullets_before := bullet_layer.get_child_count()
+		var mines_before := mines.size()
+		me._use_ability()
+		await get_tree().process_frame
+		_volley_seen = bullet_layer.get_children().filter(func(b): return String(b.name).begins_with("H_1_")).size()
+		var rocket_seen: bool = bullet_layer.get_children().any(func(b): return String(b.name).begins_with("R_1_"))
+		var hp_now: float = me.hp
+		await get_tree().create_timer(0.12).timeout
+		var ok := false
+		match kind:
+			"block": ok = me.block_left > 0.0
+			"shield": ok = me.block_left > 1.5
+			"dash": ok = me.push.length() > 100.0 or me.position.x > 430.0
+			"mine": ok = mines.size() > mines_before
+			"repair": ok = hp_now >= 79.0
+			"aura": ok = hp_now >= 69.0
+			"pulse": ok = foe.slow_left > 0.0 or foe.position.x > 600.0
+			"volley": ok = _volley_seen >= 12
+			"overdrive": ok = me.overdrive_left > 0.0
+			"rocket": ok = rocket_seen
+		var cd_ok: bool = me.ability_cd > 0.5
+		print("[abtest] %s %s (перезарядка %.1f, в HUD «%s»)" % [kind, "OK" if ok and cd_ok else "FAIL", me.ability_cd, Cards.ABILITIES[kind][0]])
+		if not (ok and cd_ok):
+			fails += 1
+		await get_tree().create_timer(0.3).timeout
+	# сброс к новому раунду: таймеры способности не должны переезжать
+	var t1: Node2D = tanks.get(1)
+	t1.ability_cd = 5.0
+	t1.overdrive_left = 3.0
+	t1.block_left = 2.0
+	_host_next_round()
+	await get_tree().create_timer(0.3).timeout
+	var t2: Node2D = tanks.get(1)
+	var reset_ok: bool = t2.ability_cd == 0.0 and t2.overdrive_left == 0.0 and t2.block_left == 0.0
+	print("[abtest] сброс в новом раунде %s" % ("OK" if reset_ok else "FAIL"))
+	if not reset_ok:
+		fails += 1
+	print("[abtest] DONE fails=%d" % fails)
+	get_tree().quit()
+
+
+## Внешний вид от клиента: только известные значения.
+func _clean_cos(c: Variant) -> Dictionary:
+	if not (c is Dictionary):
+		return {}
+	var acc := str(c.get("accent", ""))
+	if acc != "" and not acc.is_valid_html_color():
+		acc = ""
+	var em := str(c.get("emblem", "none"))
+	if not Profile.EMBLEMS.any(func(e): return e[0] == em):
+		em = "none"
+	var ex := str(c.get("exhaust", "fire"))
+	if not Profile.EXHAUSTS.any(func(e): return e[0] == ex):
+		ex = "fire"
+	return {"accent": acc, "emblem": em, "exhaust": ex, "pennant": bool(c.get("pennant", false))}

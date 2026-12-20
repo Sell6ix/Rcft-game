@@ -12,4 +12,4 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	draw_set_transform(size / 2, -PI / 2 + sin(t * 0.8) * 0.5, Vector2(3.2, 3.2))
-	TankScript.draw_hull(self, Color(Profile.color), Profile.skin, "", sin(t * 1.3) * 0.8, 5.0)
+	TankScript.draw_hull(self, Color(Profile.color), Profile.skin, "", sin(t * 1.3) * 0.8, 5.0, Profile.cosmetics())
