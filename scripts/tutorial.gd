@@ -105,14 +105,14 @@ func _show_step() -> void:
 	if panel == null:
 		return
 	var s: Array = STEPS[mini(step, STEPS.size() - 1)]
-	title_lbl.text = "Обучение · шаг %d из %d · %s" % [step + 1, STEPS.size(), s[0]]
+	title_lbl.text = tr("Обучение · шаг %d из %d · %s") % [step + 1, STEPS.size(), s[0]]
 	text_lbl.text = s[1]
 	panel.visible = true
 	skip_btn.visible = true
 	panel.move_to_front()
 	skip_btn.move_to_front()
 	if game.autotest:
-		print("[tutorial] шаг %d: %s" % [step + 1, s[0]])
+		print(tr("[tutorial] шаг %d: %s") % [step + 1, s[0]])
 
 
 func _next() -> void:
@@ -152,7 +152,7 @@ func on_pick_done() -> void:
 
 func on_round_won() -> void:
 	if game.autotest:
-		print("[tutorial] раунд выигран, шаг %d, победы %s" % [step + 1, game.wins])
+		print(tr("[tutorial] раунд выигран, шаг %d, победы %s") % [step + 1, game.wins])
 	if step == 4:
 		_next()
 

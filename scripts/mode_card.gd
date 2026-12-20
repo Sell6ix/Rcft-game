@@ -58,9 +58,9 @@ func _draw() -> void:
 	if ic:
 		draw_texture_rect(ic, Rect2(55, 22, 90, 90), false, mod)
 	var f := ThemeDB.fallback_font
-	draw_string(f, Vector2(0, 160), title, HORIZONTAL_ALIGNMENT_CENTER, 200, 24, Color(0.1, 0.09, 0.08) * mod)
-	var lines := desc.split("\n")
+	draw_string(f, Vector2(0, 160), tr(title), HORIZONTAL_ALIGNMENT_CENTER, 200, 24, Color(0.1, 0.09, 0.08) * mod)
+	var lines := tr(desc).split("\n")
 	for j in lines.size():
 		draw_string(f, Vector2(8, 198 + j * 21), lines[j], HORIZONTAL_ALIGNMENT_CENTER, 184, 15, Color(0.22, 0.2, 0.18) * mod)
 	if footer != "":
-		draw_string(f, Vector2(0, 272), footer, HORIZONTAL_ALIGNMENT_CENTER, 200, 13, Color(0.4, 0.34, 0.28) * mod)
+		draw_string(f, Vector2(0, 272), tr(footer), HORIZONTAL_ALIGNMENT_CENTER, 200, 13, Color(0.4, 0.34, 0.28) * mod)

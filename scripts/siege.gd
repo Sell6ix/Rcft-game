@@ -81,13 +81,13 @@ func team_name(t: int) -> String:
 		for id in game.teams:
 			if int(game.teams[id]) == t and not is_struct(int(id)) and game.names.has(id):
 				return game._player_name(int(id))
-	return TEAM_NAMES[t % TEAM_NAMES.size()]
+	return tr(TEAM_NAMES[t % TEAM_NAMES.size()])
 
 
 ## «Оранжевые 1 : 0 Синие» или для многих баз «Иван 1 · Бот 1 0 · …»
 func wins_text() -> String:
 	if BASES.size() == 2 and not solo:
-		return "%s %d : %d %s" % [TEAM_NAMES[0], team_wins[0], team_wins[1], TEAM_NAMES[1]]
+		return "%s %d : %d %s" % [tr(TEAM_NAMES[0]), team_wins[0], team_wins[1], tr(TEAM_NAMES[1])]
 	var parts: Array = []
 	for t in team_wins.size():
 		parts.append("%s %d" % [team_name(t), team_wins[t]])
@@ -328,7 +328,7 @@ func can_place(team: int, kind: String, pos: Vector2, vert: bool) -> String:
 		if int(e["team"]) == team and e["kind"] == kind:
 			n += 1
 	if n >= int(ITEMS[kind][2]):
-		return "Лимит: не больше %d" % int(ITEMS[kind][2])
+		return tr("Лимит: не больше %d") % int(ITEMS[kind][2])
 	var my_rect := _rect_for(kind, pos, vert)
 	for sid in structs:
 		var e2: Dictionary = structs[sid]
@@ -659,13 +659,13 @@ func rpc_flag(t: int, state: String, carrier: int, pos: Vector2) -> void:
 	match state:
 		"carried":
 			var who: String = game._player_name(carrier)
-			game.flash_text(("%s утащил ваш флаг!" if mine else "%s несёт вражеский флаг!") % who, 1.6)
+			game.flash_text((tr("%s утащил ваш флаг!") if mine else tr("%s несёт вражеский флаг!")) % who, 1.6)
 			Sfx.play("level", null, -6.0)
 		"dropped":
-			game.flash_text("Флаг %s брошен" % ("ваш" if mine else "врага"), 1.0)
+			game.flash_text(tr("Флаг %s брошен") % (tr("ваш") if mine else tr("врага")), 1.0)
 		"home":
 			if old != "home":
-				game.flash_text("Флаг %s вернулся на базу" % ("ваш" if mine else "врага"), 1.0)
+				game.flash_text(tr("Флаг %s вернулся на базу") % (tr("ваш") if mine else tr("врага")), 1.0)
 	if game.autotest and multiplayer.is_server():
 		print("[siege] flag %d %s by %d" % [t, state, carrier])
 	game.refresh_arena_hud()
@@ -712,9 +712,9 @@ func rpc_round_end(winner: int, reason: String, wins: Array, p_coins: Dictionary
 		if solo and winner == team_of(multiplayer.get_unique_id()):
 			head = "Вы привезли флаг!" if reason == "flag" else "Вы побеждаете по уничтоженным (время вышло)"
 		elif solo:
-			head = ("%s привёз флаг!" if reason == "flag" else "%s побеждает по уничтоженным (время вышло)") % team_name(winner)
+			head = (tr("%s привёз флаг!") if reason == "flag" else tr("%s побеждает по уничтоженным (время вышло)")) % team_name(winner)
 		else:
-			head = ("%s привезли флаг!" if reason == "flag" else "%s победили по уничтоженным (время вышло)") % TEAM_NAMES[winner]
+			head = (tr("%s привезли флаг!") if reason == "flag" else tr("%s победили по уничтоженным (время вышло)")) % tr(TEAM_NAMES[winner])
 	var tail := "Итог матча — смотрите таблицу" if final else "Скоро стройка: тратьте монеты на базу и улучшения"
 	game.center_label.text = "%s\n%s\n%s" % [head, wins_text(), tail]
 	var me := multiplayer.get_unique_id()
@@ -899,7 +899,7 @@ func _draw_layer() -> void:
 			Art.draw_part(layer, "siege_base", b, 0.0, 1.0, c)
 		layer.draw_arc(b, BASE_R, 0, TAU, 96, Color(c, 0.45 if building else 0.25), 3.0)
 		layer.draw_arc(b, CAPTURE_R, 0, TAU, 48, Color(c, 0.5), 2.0)
-		layer.draw_string(font, b + Vector2(-120, -BASE_R + 26), "База: " + (team_name(t) if solo else TEAM_NAMES[t].to_lower()), HORIZONTAL_ALIGNMENT_CENTER, 240, 16, Color(c, 0.7))
+		layer.draw_string(font, b + Vector2(-120, -BASE_R + 26), tr("База: ") + (team_name(t) if solo else tr(TEAM_NAMES[t]).to_lower()), HORIZONTAL_ALIGNMENT_CENTER, 240, 16, Color(c, 0.7))
 	for t in flags.size():
 		var f: Dictionary = flags[t]
 		var p: Vector2 = f["pos"]

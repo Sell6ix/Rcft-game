@@ -9,6 +9,8 @@ var _bind_btns: Dictionary = {}
 var _waiting := ""         # действие, для которого ждём новую клавишу
 var _hints_btn: Button
 var _info: Label
+var _gfx: Dictionary = {}   # ключ → кнопка
+const FPS_STEPS := [0, 30, 60, 120, 144, 240]
 
 
 func _ready() -> void:
@@ -28,7 +30,7 @@ func _ready() -> void:
 	var left := VBoxContainer.new()
 	left.position = Vector2(90, 100)
 	left.size = Vector2(440, 520)
-	left.add_theme_constant_override("separation", 10)
+	left.add_theme_constant_override("separation", 8)
 	add_child(left)
 	_head(left, "Звук")
 	for spec in [["vol_master", "Общая громкость"], ["vol_music", "Музыка"], ["vol_sfx", "Эффекты"]]:
@@ -63,8 +65,29 @@ func _ready() -> void:
 		Profile.save()
 		_info.text = "Подсказки к режимам покажутся снова при следующем запуске."
 		_refresh())
-	_head(left, "Экран")
-	_btn(left, "Полный экран (F11)", func() -> void: game._toggle_fullscreen())
+	_head(left, "Экран, графика и язык")
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 6)
+	left.add_child(grid)
+	var gb := func(key: String, cb: Callable) -> void:
+		var b := _btn(grid, "", func() -> void:
+			cb.call()
+			Profile.save()
+			game.apply_graphics()
+			_refresh())
+		b.custom_minimum_size = Vector2(218, 36)
+		b.add_theme_font_size_override("font_size", 15)
+		_gfx[key] = b
+	gb.call("full", func() -> void: game._toggle_fullscreen())
+	gb.call("lang", func() -> void: game.set_language("en" if Profile.lang == "ru" else "ru"))
+	gb.call("fps", func() -> void: Profile.fps_cap = FPS_STEPS[(FPS_STEPS.find(Profile.fps_cap) + 1) % FPS_STEPS.size()])
+	gb.call("vsync", func() -> void: Profile.vsync = not Profile.vsync)
+	gb.call("fx", func() -> void: Profile.fx_low = not Profile.fx_low)
+	gb.call("shake", func() -> void: Profile.shake_on = not Profile.shake_on)
+	gb.call("showfps", func() -> void: Profile.show_fps = not Profile.show_fps)
+	gb.call("killcam", func() -> void: Profile.killcam_on = not Profile.killcam_on)
 	# правая колонка — управление
 	var right := VBoxContainer.new()
 	right.position = Vector2(640, 100)
@@ -146,7 +169,19 @@ func open() -> void:
 
 
 func _refresh() -> void:
-	_hints_btn.text = "Подсказки к режимам: %s" % ("вкл" if Profile.hints_on else "выкл")
+	_hints_btn.text = tr("Подсказки к режимам: %s") % tr("вкл" if Profile.hints_on else tr("выкл"))
+	if _gfx.is_empty():
+		return
+	var on := func(v: bool) -> String: return tr("вкл") if v else tr("выкл")
+	_gfx["full"].text = tr("Полный экран (F11)")
+	_gfx["lang"].text = "Язык / Language: " + ("Русский" if Profile.lang == "ru" else "English")
+	_gfx["lang"].auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_gfx["fps"].text = tr("Лимит FPS: %s") % (tr("нет") if Profile.fps_cap == 0 else str(Profile.fps_cap))
+	_gfx["vsync"].text = tr("Верт. синхр.: %s") % on.call(Profile.vsync)
+	_gfx["fx"].text = tr("Эффекты: %s") % (tr("простые") if Profile.fx_low else tr("полные"))
+	_gfx["shake"].text = tr("Тряска экрана: %s") % on.call(Profile.shake_on)
+	_gfx["showfps"].text = tr("Счётчик FPS: %s") % on.call(Profile.show_fps)
+	_gfx["killcam"].text = tr("Повтор гибели: %s") % on.call(Profile.killcam_on)
 	for action in _bind_btns:
 		var b: Button = _bind_btns[action]
 		b.text = "… нажмите клавишу" if _waiting == action else C.key_name(C.primary(action))

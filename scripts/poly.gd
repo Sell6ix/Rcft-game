@@ -165,7 +165,7 @@ func rpc_poly_xp(id: int, t: int) -> void:
 	if lv[0] != before:
 		recompute(id)  # размер танка растёт с уровнем
 		if id == multiplayer.get_unique_id() and lv[0] > before:
-			game.flash_text("Уровень %d! Очко прокачки (клавиши 1–8)" % lv[0])
+			game.flash_text(tr("Уровень %d! Очко прокачки (клавиши 1–8)") % lv[0])
 			Sfx.play("level", null, -4.0)
 			if game.autopilot:
 				for k in lv[0] - before:
@@ -211,7 +211,7 @@ func apply_class(id: int, card_id: String) -> void:
 		Sfx.play("card_pick")
 		game.flash_text("Класс: " + str(Cards.get_card(card_id)["name"]))
 	if game.autotest:
-		print("[autotest] poly %d класс %s (ур. %d)" % [id, card_id, arena.level.get(id, 1)])
+		print(tr("[autotest] poly %d класс %s (ур. %d)") % [id, card_id, arena.level.get(id, 1)])
 	if multiplayer.is_server():
 		_host_check_class.call_deferred(id)  # вдруг уровень уже дорос и до следующей ступени
 	game.refresh_arena_hud()

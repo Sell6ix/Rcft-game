@@ -38,7 +38,7 @@ func _draw() -> void:
 	var ic: Texture2D = Art.icon("ab_" + ab) if Art.enabled() else null
 	if ic:
 		draw_texture_rect(ic, Rect2(-44, 0, 40, 40), false, Color.WHITE if ready else Color(1, 1, 1, 0.5))
-	var txt: String = "ПКМ / E — %s" % Cards.ABILITIES[ab][0]
+	var txt: String = tr("ПКМ / E — %s") % tr(Cards.ABILITIES[ab][0])
 	if not ready:
 		txt += "  %.1f" % t.ability_cd
 	draw_string_outline(font, Vector2(0, 28), txt, HORIZONTAL_ALIGNMENT_CENTER, size.x, 18, 4, Color.BLACK)

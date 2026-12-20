@@ -21,7 +21,7 @@ func setup(id: String, hint: String = "", k: float = K_DEFAULT) -> void:
 	pivot_offset = custom_minimum_size / 2.0
 	focus_mode = Control.FOCUS_NONE
 	if not Art.enabled():
-		text = "%s%s%s\n\n%s" % [("[%s] " % hint) if hint != "" else "", card["name"], "\nредкая синергия" if id.begins_with("syn_") else "", card["desc"]]
+		text = "%s%s%s\n\n%s" % [("[%s] " % hint) if hint != "" else "", tr(card["name"]), tr("\nредкая синергия") if id.begins_with("syn_") else "", tr(card["desc"])]
 		autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		add_theme_font_size_override("font_size", int(22.0 * K / K_DEFAULT))
 		add_theme_color_override("font_color", card["color"])
@@ -78,16 +78,16 @@ func _draw() -> void:
 		var cc := Vector2(110, 70)
 		draw_circle(cc, 38.0, Color(card["color"]).darkened(0.35) * mod)
 		draw_circle(cc, 38.0, Color(0.1, 0.09, 0.08) * mod, false, 3.0)
-		draw_string(ThemeDB.fallback_font, cc + Vector2(-38, 15), str(card["name"]).trim_prefix("★ ").substr(0, 1), HORIZONTAL_ALIGNMENT_CENTER, 76, 44, Color.WHITE * mod)
+		draw_string(ThemeDB.fallback_font, cc + Vector2(-38, 15), tr(str(card["name"])).trim_prefix("★ ").substr(0, 1), HORIZONTAL_ALIGNMENT_CENTER, 76, 44, Color.WHITE * mod)
 	var font := ThemeDB.fallback_font
-	var title: String = card["name"]
+	var title: String = tr(str(card["name"]))
 	var tsize := 19 if title.length() <= 18 else 16
 	draw_string(font, Vector2(10, 157), title, HORIZONTAL_ALIGNMENT_CENTER, 200, tsize, (Color("a8740a") if card_id.begins_with("syn_") else Color(0.1, 0.09, 0.08)) * mod)
-	var lines: PackedStringArray = str(card["desc"]).split("\n")
+	var lines: PackedStringArray = tr(str(card["desc"])).split("\n")
 	var y := 192.0
 	var step := 19.0 if lines.size() <= 4 else 16.0
 	for line in lines:
 		draw_string(font, Vector2(12, y), line, HORIZONTAL_ALIGNMENT_CENTER, 196, 14, line_color(line) * mod)
 		y += step
 	if key_hint != "":
-		draw_string(font, Vector2(10, 280), "клавиша %s" % key_hint, HORIZONTAL_ALIGNMENT_CENTER, 200, 12, Color(0.4, 0.37, 0.33) * mod)
+		draw_string(font, Vector2(10, 280), tr("клавиша %s") % key_hint, HORIZONTAL_ALIGNMENT_CENTER, 200, 12, Color(0.4, 0.37, 0.33) * mod)

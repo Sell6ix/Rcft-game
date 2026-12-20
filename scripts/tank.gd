@@ -181,6 +181,9 @@ func _record_tracks() -> void:
 	if position.distance_to(_last_track) < 8.0:
 		return
 	var side := Vector2(0, 14.0 * size_k).rotated(rotation)
+	if Profile.fx_low:
+		_last_track = position
+		return
 	game.tracks.add(_last_track + side, position + side)
 	game.tracks.add(_last_track - side, position - side)
 	_last_track = position
@@ -540,7 +543,7 @@ func _draw() -> void:
 		var ab := str(st.get("ability", "block"))
 		if Cards.ABILITIES.has(ab):
 			var ready := ability_cd <= 0.0
-			var txt: String = ("[ПКМ] %s" % Cards.ABILITIES[ab][0]) if ready else ("%s %.1f" % [Cards.ABILITIES[ab][0], ability_cd])
+			var txt: String = (tr("[ПКМ] %s") % Cards.ABILITIES[ab][0]) if ready else ("%s %.1f" % [Cards.ABILITIES[ab][0], ability_cd])
 			draw_string(ThemeDB.fallback_font, Vector2(-70, bottom + 16), txt, HORIZONTAL_ALIGNMENT_CENTER, 140, 12, Color(0.7, 1.0, 0.95, 0.95) if ready else Color(1, 1, 1, 0.45))
 	if reload_left > 0.0:
 		var k := 1.0 - reload_left / float(st["reload"])

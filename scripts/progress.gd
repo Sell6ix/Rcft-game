@@ -79,7 +79,7 @@ func quest_text(q: Dictionary) -> String:
 	var d := _quest_def(q["id"])
 	if d.is_empty():
 		return "?"
-	return (d[1] % d[3]) if "%d" in d[1] else d[1]
+	return (tr(d[1]) % d[3]) if "%d" in d[1] else tr(d[1])
 
 
 ## Событие от игры (только для своего танка).
@@ -96,7 +96,7 @@ func event(kind: String, amount: int = 1) -> void:
 		if int(q["progress"]) >= int(d[3]):
 			q["done"] = true
 			Profile.add_xp(int(d[4]))
-			_toast("Задание выполнено: %s  (+%d опыта)" % [quest_text(q), int(d[4])])
+			_toast(tr("Задание выполнено: %s  (+%d опыта)") % [quest_text(q), int(d[4])])
 	_check_achievements()
 	Profile.save()
 
@@ -155,7 +155,7 @@ func _rate_match(won: bool) -> void:
 	Profile.rating = maxf(100.0, Profile.rating + K_FACTOR * ((1.0 if won else 0.0) - e))
 	var after := int(round(Profile.rating))
 	Profile.stats["rated"] = int(Profile.stats.get("rated", 0)) + 1
-	_toast("Рейтинг: %d → %d (%s%d)" % [before, after, "+" if after >= before else "", after - before])
+	_toast(tr("Рейтинг: %d → %d (%s%d)") % [before, after, "+" if after >= before else "", after - before])
 
 
 ## Запоминаем друга: его статистику из лобби и наш общий счёт.
@@ -207,7 +207,7 @@ func _check_achievements() -> void:
 			Profile.achievements.append(a[0])
 			Profile.add_xp(ACH_XP)
 			Net.steam_achievement(a[0])
-			_toast("Достижение: «%s»  (+%d опыта)" % [a[1], ACH_XP])
+			_toast(tr("Достижение: «%s»  (+%d опыта)") % [tr(a[1]), ACH_XP])
 
 
 func _toast(t: String) -> void:
@@ -373,7 +373,7 @@ func _refresh() -> void:
 		if d.is_empty():
 			continue
 		var l := Label.new()
-		l.text = "%s %s\n   %d / %d   · награда %d опыта" % ["✓" if q["done"] else "•", quest_text(q), int(q["progress"]), int(d[3]), int(d[4])]
+		l.text = tr("%s %s\n   %d / %d   · награда %d опыта") % ["✓" if q["done"] else "•", quest_text(q), int(q["progress"]), int(d[3]), int(d[4])]
 		l.add_theme_font_size_override("font_size", 16)
 		l.modulate = Color(0.6, 1, 0.6) if q["done"] else Color.WHITE
 		_quest_box.add_child(l)
@@ -403,7 +403,7 @@ func _refresh() -> void:
 		var got: bool = Profile.achievements.has(a[0])
 		var l2 := Label.new()
 		var cur: int = mini(int(Profile.stats.get(a[3], 0)), int(a[4]))
-		l2.text = "%s %s — %s%s" % ["★" if got else "☆", a[1], a[2], "" if got else "  (%d/%d)" % [cur, int(a[4])]]
+		l2.text = "%s %s — %s%s" % ["★" if got else "☆", tr(a[1]), tr(a[2]), "" if got else "  (%d/%d)" % [cur, int(a[4])]]
 		l2.add_theme_font_size_override("font_size", 15)
 		l2.modulate = Color(1, 0.9, 0.4) if got else Color(1, 1, 1, 0.6)
 		_ach_box.add_child(l2)
@@ -411,19 +411,19 @@ func _refresh() -> void:
 	var kills := int(s.get("kill", 0))
 	var deaths := int(s.get("death", 0))
 	var lines: Array = [
-		"Матчей: %d" % int(s.get("match", 0)),
-		"Побед: %d" % int(s.get("win", 0)),
-		"Уничтожено: %d" % kills,
-		"Потеряно танков: %d" % deaths,
-		"Соотношение: %.2f" % (float(kills) / maxf(1.0, float(deaths))),
-		"Рейтинг: %d (матчей с людьми: %d)" % [int(round(Profile.rating)), int(s.get("rated", 0))],
-		"Карточек взято: %d" % int(s.get("card", 0)),
-		"Способностей применено: %d" % int(s.get("ability", 0)),
-		"Лучшая волна: %d" % int(s.get("best_wave", 0)),
-		"Лучший уровень в «Полигоне»: %d" % int(s.get("best_poly", 0)),
-		"Флагов доставлено: %d" % int(s.get("flag", 0)),
-		"Построек: %d" % int(s.get("build", 0)),
-		"Монет собрано: %d" % int(s.get("coin", 0)),
+		tr("Матчей: %d") % int(s.get("match", 0)),
+		tr("Побед: %d") % int(s.get("win", 0)),
+		tr("Уничтожено: %d") % kills,
+		tr("Потеряно танков: %d") % deaths,
+		tr("Соотношение: %.2f") % (float(kills) / maxf(1.0, float(deaths))),
+		tr("Рейтинг: %d (матчей с людьми: %d)") % [int(round(Profile.rating)), int(s.get("rated", 0))],
+		tr("Карточек взято: %d") % int(s.get("card", 0)),
+		tr("Способностей применено: %d") % int(s.get("ability", 0)),
+		tr("Лучшая волна: %d") % int(s.get("best_wave", 0)),
+		tr("Лучший уровень в «Полигоне»: %d") % int(s.get("best_poly", 0)),
+		tr("Флагов доставлено: %d") % int(s.get("flag", 0)),
+		tr("Построек: %d") % int(s.get("build", 0)),
+		tr("Монет собрано: %d") % int(s.get("coin", 0)),
 		"",
 		"Сыграно по режимам:",
 	]
@@ -431,5 +431,5 @@ func _refresh() -> void:
 	for k in MODE_NAMES:
 		lines.append("  %s — %d" % [MODE_NAMES[k], int(bm.get(k, 0))])
 	lines.append("")
-	lines.append("Достижений: %d из %d" % [Profile.achievements.size(), ACHIEVEMENTS.size()])
+	lines.append(tr("Достижений: %d из %d") % [Profile.achievements.size(), ACHIEVEMENTS.size()])
 	_stats_label.text = "\n".join(lines)

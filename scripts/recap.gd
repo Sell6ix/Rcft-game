@@ -67,22 +67,22 @@ func host_send() -> void:
 	var hl: Array = []
 	var top: Dictionary = _top(rows, "dmg")
 	if not top.is_empty() and int(top["dmg"]) > 0:
-		hl.append("Больше всех урона: %s — %d" % [top["name"], top["dmg"]])
+		hl.append(tr("Больше всех урона: %s — %d") % [top["name"], top["dmg"]])
 	top = _top(rows, "kills")
 	if not top.is_empty() and int(top["kills"]) > 0:
-		hl.append("Главный охотник: %s — %s" % [top["name"], _pl(int(top["kills"]), "уничтожение", "уничтожения", "уничтожений")])
+		hl.append(tr("Главный охотник: %s — %s") % [top["name"], _pl(int(top["kills"]), "уничтожение", "уничтожения", "уничтожений")])
 	top = _top(rows, "hit")
 	if not top.is_empty() and int(top["hit"]) > 0:
-		hl.append("Лучший выстрел: %s — %d урона по «%s»" % [top["name"], top["hit"], top["hit_on"]])
+		hl.append(tr("Лучший выстрел: %s — %d урона по «%s»") % [top["name"], top["hit"], top["hit_on"]])
 	top = _top(rows, "streak")
 	if not top.is_empty() and int(top["streak"]) >= 2:
-		hl.append("Серия: %s — %s подряд" % [top["name"], _pl(int(top["streak"]), "уничтожение", "уничтожения", "уничтожений")])
+		hl.append(tr("Серия: %s — %s подряд") % [top["name"], _pl(int(top["streak"]), "уничтожение", "уничтожения", "уничтожений")])
 	var most_cards: Dictionary = {}
 	for r in rows:
 		if most_cards.is_empty() or r["cards"].size() > most_cards["cards"].size():
 			most_cards = r
 	if not most_cards.is_empty() and most_cards["cards"].size() > 0:
-		hl.append("Коллекционер: %s — %s" % [most_cards["name"], _pl(most_cards["cards"].size(), "карточка", "карточки", "карточек")])
+		hl.append(tr("Коллекционер: %s — %s") % [most_cards["name"], _pl(most_cards["cards"].size(), "карточка", "карточки", "карточек")])
 	rpc_recap.rpc({"rows": rows, "hl": hl, "mode": _mode_name()})
 
 
@@ -106,7 +106,9 @@ func _pl(n: int, one: String, few: String, many: String) -> String:
 		w = one
 	elif m10 >= 2 and m10 <= 4 and (m100 < 12 or m100 > 14):
 		w = few
-	return "%d %s" % [n, w]
+	if TranslationServer.get_locale().begins_with("en"):
+		w = one if n == 1 else many
+	return "%d %s" % [n, tr(w)]
 
 
 func _top(rows: Array, key: String) -> Dictionary:

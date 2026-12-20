@@ -34,6 +34,7 @@ const MENU_MODES := [
 	["Гонки", "трасса и круги,\nпредметы из капсул,\nкарточки после заезда", "turbo", Color("ffb000"), "_start_bot_race", "_lobby_start_race"],
 ]
 const RaceScript := preload("res://scripts/race.gd")
+const KillcamScript = preload("res://scripts/killcam.gd")
 const MarketScript = preload("res://scripts/market.gd")
 const TutorialScript = preload("res://scripts/tutorial.gd")
 const RecapScript := preload("res://scripts/recap.gd")
@@ -41,6 +42,7 @@ var recap: Node
 var recap_panel: Control
 var tutorial: Node
 var market: Control
+var killcam: Control
 var mutator_btn: Button
 var recap_box: VBoxContainer
 var race: Node2D
@@ -468,7 +470,7 @@ func _handle_cmdline() -> void:
 				market._download(market._catalog[1])
 				var m: Dictionary = MapEditorScript.load_map("Коридоры")
 				var back: Dictionary = MarketScript.decode(MarketScript.encode(m))
-				print("[market] скачана: walls=%d, код туда-обратно совпал: %s, мусор → %s" % [m.get("walls", []).size(), JSON.stringify(back) == JSON.stringify(MarketScript.sanitize(m)), MarketScript.decode("RCFT1:abc")]))
+				print(tr("[market] скачана: walls=%d, код туда-обратно совпал: %s, мусор → %s") % [m.get("walls", []).size(), JSON.stringify(back) == JSON.stringify(MarketScript.sanitize(m)), MarketScript.decode("RCFT1:abc")]))
 		elif a.begins_with("--market-test="):
 			market._offline_test = a.substr(14)
 			get_tree().create_timer(0.8).timeout.connect(func() -> void: market.open())
@@ -476,6 +478,15 @@ func _handle_cmdline() -> void:
 			Profile.persist = false
 			Profile.friends = {"Lexa": {"rt": 1064, "m": 41, "w": 22, "k": 310, "lv": 9, "together": 12, "beat": 5, "lost": 7}, "Dimon": {"rt": 968, "m": 18, "w": 6, "k": 95, "lv": 4, "together": 6, "beat": 4, "lost": 2}}
 			get_tree().create_timer(0.8).timeout.connect(func() -> void: progress.open_friends())
+		elif a == "--killcam-demo":
+			Profile.persist = false
+			call_deferred("_start_bot_match")
+			get_tree().create_timer(6.5).timeout.connect(func() -> void:
+				if tanks.has(BOT_ID) and tanks.has(1):
+					tanks[BOT_ID].turret_angle = (tanks[1].position - tanks[BOT_ID].position).angle()
+					host_damage(1, 999.0, BOT_ID))
+		elif a == "--open-settings":
+			get_tree().create_timer(0.8).timeout.connect(open_settings)
 		elif a == "--start-tutorial":
 			Profile.persist = false
 			call_deferred("_start_tutorial")
@@ -558,8 +569,10 @@ func _draw() -> void:
 
 
 func _clear_world() -> void:
+	if killcam:
+		killcam.reset()
 	for c in world.get_children():
-		if c not in [wall_layer, tank_layer, bullet_layer, fx_layer, tracks, prop_layer, race]:
+		if c not in [wall_layer, tank_layer, bullet_layer, fx_layer, tracks, prop_layer, race] and c.name != "KillcamGhosts":
 			world.remove_child(c)
 			c.queue_free()
 	props.clear()
@@ -830,6 +843,8 @@ func can_act() -> bool:
 
 
 func spawn_fx(pos: Vector2, radius: float, color: Color, duration: float, filled: bool) -> void:
+	if Profile.fx_low and radius < 20.0 and duration < 0.3:
+		return  # упрощённые эффекты: без мелких вспышек
 	var fx: Node2D = FxScript.new()
 	fx.position = pos
 	fx.radius = radius
@@ -851,6 +866,8 @@ func spawn_fx(pos: Vector2, radius: float, color: Color, duration: float, filled
 
 ## Тряска экрана: сила 0..20, затухает сама.
 func shake(amount: float, at: Variant = null) -> void:
+	if not Profile.shake_on:
+		return
 	if at != null:
 		var d: float = camera.get_screen_center_position().distance_to(at)
 		amount *= clampf(1.0 - d / 900.0, 0.0, 1.0)
@@ -883,6 +900,8 @@ func clear_effects(id: int) -> void:
 
 
 func spawn_tank(id: int, pos: Vector2, rot: float) -> void:
+	if killcam and id == multiplayer.get_unique_id():
+		killcam.stop()
 	_burns.erase(id)
 	_regen_acc.erase(id)
 	_shield_timers.erase(id)
@@ -943,6 +962,10 @@ func start_countdown(t: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if killcam and phase == Phase.FIGHT:
+		killcam.record(delta)
+	if fps_label and fps_label.visible:
+		fps_label.text = "FPS %d" % Engine.get_frames_per_second()
 	shake_amount = maxf(0.0, shake_amount - delta * 30.0)
 	camera.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake_amount
 	hurt_overlay.color.a = maxf(0.0, hurt_overlay.color.a - delta * 1.5)
@@ -956,9 +979,9 @@ func _process(delta: float) -> void:
 			flash_text("В БОЙ!")
 			Sfx.play("round_start", null, -4.0)
 		else:
-			var head := "Арена" if mode == "arena" else "Раунд %d" % round_num
+			var head := "Арена" if mode == "arena" else tr("Раунд %d") % round_num
 			if mode == "arena" and arena.submode == "siege":
-				head = "Раунд %d" % arena.siege.round_no
+				head = tr("Раунд %d") % arena.siege.round_no
 			center_label.text = "%s\n%d" % [head, int(ceil(countdown))]
 			if mode == "arena" and arena.submode == "siege" and countdown > 3.0:
 				center_label.text = ""  # идёт стройка — центр экрана свободен
@@ -985,27 +1008,27 @@ func _process(delta: float) -> void:
 			var tl2 := maxf(0.0, arena.time_left)
 			var wins_txt: String = sg.wins_text()
 			if sg.building and phase == Phase.COUNTDOWN:
-				score_label.text = "Раунд %d   %s   СТРОЙКА: %d с" % [sg.round_no, wins_txt, int(ceil(countdown))]
+				score_label.text = tr("Раунд %d   %s   СТРОЙКА: %d с") % [sg.round_no, wins_txt, int(ceil(countdown))]
 			else:
-				score_label.text = "Раунд %d   %s   %d:%02d" % [sg.round_no, wins_txt, int(tl2) / 60, int(tl2) % 60]
+				score_label.text = tr("Раунд %d   %s   %d:%02d") % [sg.round_no, wins_txt, int(tl2) / 60, int(tl2) % 60]
 		elif arena.submode == "coop":
 			var left := 0
 			for id in tanks:
 				if teams.get(id, -1) == 1 and not tanks[id].dead:
 					left += 1
-			score_label.text = "Волна %d   врагов: %d" % [arena.wave, left]
+			score_label.text = tr("Волна %d   врагов: %d") % [arena.wave, left]
 		else:
 			if arena.lives_per_round > 0:
 				var in_game: int = arena.lives.values().filter(func(v): return int(v) > 0).size()
 				var el := maxf(0.0, arena.cur_len - arena.time_left)
-				score_label.text = "Раунд %d   жизни: %d   в игре: %d   %d:%02d" % [arena.round_no, int(arena.lives.get(multiplayer.get_unique_id(), 0)), in_game, int(el) / 60, int(el) % 60]
+				score_label.text = tr("Раунд %d   жизни: %d   в игре: %d   %d:%02d") % [arena.round_no, int(arena.lives.get(multiplayer.get_unique_id(), 0)), in_game, int(el) / 60, int(el) % 60]
 			else:
 				var tl := maxf(0.0, arena.time_left)
-				score_label.text = ("Раунд %d   " % arena.round_no if arena.rounds_mode else "") + "%d:%02d" % [int(tl) / 60, int(tl) % 60]
+				score_label.text = (tr("Раунд %d   ") % arena.round_no if arena.rounds_mode else "") + "%d:%02d" % [int(tl) / 60, int(tl) % 60]
 		var out_of_lives: bool = arena.lives_per_round > 0 and int(arena.lives.get(multiplayer.get_unique_id(), 1)) <= 0
-		death_label.text = ("Танк уничтожен — %s" % ("вернётесь, когда союзники отобьют волну" if arena.submode == "coop" else ("жизни кончились, ждите конца раунда" if out_of_lives else ("зона: возрождений нет, ждите конца" if arena.zone_active and arena.submode == "ffa" else "возрождение…")))) if me and me.dead and phase == Phase.FIGHT else ""
+		death_label.text = (tr("Танк уничтожен — %s") % (tr("вернётесь, когда союзники отобьют волну") if arena.submode == "coop" else (tr("жизни кончились, ждите конца раунда") if out_of_lives else (tr("зона: возрождений нет, ждите конца") if arena.zone_active and arena.submode == "ffa" else tr("возрождение…"))))) if me and me.dead and phase == Phase.FIGHT else ""
 		if death_label.text != "" and spec_id != 0 and tanks.has(spec_id):
-			death_label.text += "\nНаблюдение: %s · ЛКМ / Пробел — следующий" % _spec_name(spec_id)
+			death_label.text += tr("\nНаблюдение: %s · ЛКМ / Пробел — следующий") % _spec_name(spec_id)
 	_update_arena_card_screen()
 
 
@@ -1034,7 +1057,7 @@ func open_card_screen(options: Array, title: String, src: String, cb: Callable) 
 	var mine: Array = []
 	for c in cards_taken.get(multiplayer.get_unique_id(), []):
 		mine.append(Cards.get_card(c)["name"])
-	pick_owned.text = ("Ваши карточки (%d): %s" % [mine.size(), ", ".join(mine)]) if not mine.is_empty() else ""
+	pick_owned.text = (tr("Ваши карточки (%d): %s") % [mine.size(), ", ".join(mine)]) if not mine.is_empty() else ""
 	for c in pick_row.get_children():
 		pick_row.remove_child(c)
 		c.queue_free()
@@ -1056,7 +1079,7 @@ func open_card_screen(options: Array, title: String, src: String, cb: Callable) 
 		if gen != _cs_gen or _cs_opts.is_empty():
 			return
 		_cs_ready = true
-		pick_hint.text = "Выберите карточку (клик или 1–%d), затем «Взять» / Enter" % _cs_opts.size()
+		pick_hint.text = tr("Выберите карточку (клик или 1–%d), затем «Взять» / Enter") % _cs_opts.size()
 		for b in pick_row.get_children():
 			b.disabled = false
 			b.queue_redraw())
@@ -1080,7 +1103,7 @@ func _card_screen_select(i: int) -> void:
 		if not Art.enabled():
 			b.modulate = Color(0.6, 1.4, 0.6) if b.selected else Color.WHITE
 		b.queue_redraw()
-	pick_confirm.text = "Взять «%s»" % Cards.get_card(_cs_opts[i])["name"]
+	pick_confirm.text = tr("Взять «%s»") % Cards.get_card(_cs_opts[i])["name"]
 	pick_confirm.visible = true
 
 
@@ -1120,7 +1143,7 @@ func _update_arena_card_screen() -> void:
 			var left: int = arena.my_offers.size() - 1
 			var opts: Array = arena.my_offers[0]
 			var title := "Класс танка" if str(opts[0]).begins_with("cls_") else ("Новый класс танка — ветка развития" if str(opts[0]).begins_with("pc_") else "Новая карточка")
-			open_card_screen(opts, title + (" (ещё %d)" % left if left > 0 else ""), "arena", func(i: int) -> void: arena.choose(i))
+			open_card_screen(opts, title + (tr(" (ещё %d)") % left if left > 0 else ""), "arena", func(i: int) -> void: arena.choose(i))
 		return
 	if _cs_src in ["arena", "perm"]:
 		close_card_screen()
@@ -1145,7 +1168,7 @@ func _make_ffa(humans: Array) -> Array:
 	var add: int = maxi(0, 3 - ids.size()) if bot_setting < 0 else mini(bot_setting, 4 - ids.size())
 	for i in maxi(0, add):
 		var b: int = BOT_ID + i
-		names[b] = "Бот %d" % (i + 1)
+		names[b] = tr("Бот %d") % (i + 1)
 		ids.append(b)
 	var t := {}
 	for i in ids.size():
@@ -1310,7 +1333,7 @@ func _make_teams(humans: Array, want_2v2: bool) -> Array:
 	while ids.size() < limit:
 		var b: int = BOT_ID + bot_n
 		bot_n += 1
-		names[b] = "Бот %d" % bot_n
+		names[b] = tr("Бот %d") % bot_n
 		var counts := [0, 0]
 		for id in t:
 			counts[t[id]] += 1
@@ -1330,7 +1353,7 @@ func _make_race(humans: Array) -> Array:
 	var add: int = maxi(0, 4 - ids.size()) if bot_setting < 0 else mini(bot_setting, 6 - ids.size())
 	for i in maxi(0, add):
 		var b: int = BOT_ID + i
-		names[b] = "Бот %d" % (i + 1)
+		names[b] = tr("Бот %d") % (i + 1)
 		ids.append(b)
 	var t := {}
 	for i in ids.size():
@@ -1587,7 +1610,9 @@ func rpc_spawn_shot(owner_id: int, pos: Vector2, angle: float, shot_id: int, wag
 		if wagon >= 0:
 			b.owner_immune = true
 		bullet_layer.add_child(b)
-	if Art.enabled():
+	if Profile.fx_low:
+		pass
+	elif Art.enabled():
 		var mz: Node2D = FxScript.new()
 		mz.position = pos
 		mz.anim = "fx_muzzle"
@@ -1737,7 +1762,7 @@ func rpc_wagon_broken(id: int, pos: Vector2) -> void:
 	t.wagons_lost = mini(t.wagons, t.wagons_lost + 1)
 	t._update_wagons()
 	if autotest:
-		print("[autotest] вагон сбит у %d, осталось %d" % [id, t.wagons - t.wagons_lost])
+		print(tr("[autotest] вагон сбит у %d, осталось %d") % [id, t.wagons - t.wagons_lost])
 	spawn_fx(pos, 16.0, Color(1.0, 0.6, 0.25), 0.25, false)
 	Sfx.play("hit", pos, -6.0)
 	if id == multiplayer.get_unique_id():
@@ -2146,6 +2171,10 @@ func rpc_tank_died(id: int, attacker: int = 0) -> void:
 	if id == me:
 		progress.event("death")
 		spec_id = attacker if attacker != me else 0
+		if killcam and attacker != 0 and attacker != me and tanks.has(attacker) and not tutorial.on:
+			get_tree().create_timer(0.4).timeout.connect(func() -> void:
+				if phase != Phase.MENU and tanks.has(me) and tanks[me].dead:
+					killcam.start(me, attacker))
 	elif attacker == me and not same_team(id, me):
 		progress.event("kill")
 	clear_effects(id)
@@ -2215,8 +2244,8 @@ func _team_name(t: int) -> String:
 	if members.size() == 1:
 		return _player_name(members[0])
 	if members.has(multiplayer.get_unique_id()):
-		return "Ваша команда"
-	return "Оранжевые" if t == 0 else "Синие"
+		return tr("Ваша команда")
+	return tr("Оранжевые") if t == 0 else tr("Синие")
 
 
 @rpc("authority", "call_local", "reliable")
@@ -2227,7 +2256,7 @@ func rpc_round_result(winner: int, w: Dictionary) -> void:
 		center_label.text = "Ничья"
 	else:
 		var n := _team_name(winner)
-		center_label.text = "%s %s раунд" % [n, "выигрывают" if team_members(winner).size() > 1 and n != "Ваша команда" else "выигрывает"]
+		center_label.text = tr("%s %s раунд") % [n, tr("выигрывают") if team_members(winner).size() > 1 and n != tr("Ваша команда") else tr("выигрывает")]
 	_update_duel_hud()
 
 
@@ -2241,6 +2270,10 @@ func rpc_show_pick(picks: Dictionary) -> void:
 		c.queue_free()
 	var me := multiplayer.get_unique_id()
 	var mine := picks.has(me)
+	if killcam.active:
+		await killcam.finished
+		if phase != Phase.PICK:
+			return
 	if mine:
 		var options: Array = picks[me]
 		open_card_screen(options, "Обучение — выберите карточку" if tutorial.on else "Раунд проигран — выберите карточку", "duel", func(i: int) -> void: rpc_request_pick.rpc_id(1, i))
@@ -2294,7 +2327,7 @@ func rpc_card_applied(picker: int, card_id: String) -> void:
 	if picker == multiplayer.get_unique_id():
 		Sfx.play("card_pick")
 	if autotest:
-		print("[autotest] %s взял %s" % [picker, card_id])
+		print(tr("[autotest] %s взял %s") % [picker, card_id])
 	_update_duel_hud()
 
 
@@ -2319,9 +2352,9 @@ func rpc_match_over(winner: int) -> void:
 		var parts: Array = []
 		for t in team_ids():
 			parts.append("%s: %d" % [_team_name(t), int(wins.get(t, 0))])
-		over_label.text = "%s — победа в матче!\n%s" % [_team_name(winner), "   ".join(parts)]
+		over_label.text = tr("%s — победа в матче!\n%s") % [_team_name(winner), "   ".join(parts)]
 	else:
-		over_label.text = "%s — победа в матче!\n%d : %d" % [_team_name(winner), wins[0], wins[1]]
+		over_label.text = tr("%s — победа в матче!\n%d : %d") % [_team_name(winner), wins[0], wins[1]]
 	var me_won: bool = teams.get(multiplayer.get_unique_id(), -1) == winner
 	Sfx.play("victory" if me_won else "defeat")
 	progress.match_end(me_won)
@@ -2339,10 +2372,10 @@ func show_arena_over(order: Array) -> void:
 	phase = Phase.MATCH_OVER
 	recap.host_send()
 	center_label.text = ""
-	var lines: Array = ["Время вышло!", ""]
+	var lines: Array = [tr("Время вышло!"), ""]
 	if arena.submode == "siege":
 		var w: Array = arena.siege.team_wins
-		lines[0] = "Матч окончен!"
+		lines[0] = tr("Матч окончен!")
 		var top := -1
 		var topv := -1
 		for t in w.size():
@@ -2351,15 +2384,15 @@ func show_arena_over(order: Array) -> void:
 				top = t
 			elif int(w[t]) == topv:
 				top = -1
-		var who: String = "Вы победили!" if top >= 0 and arena.siege.solo and top == int(teams.get(multiplayer.get_unique_id(), -1)) else "Ничья!" if top < 0 else (("Победил %s!" if arena.siege.solo else "Победили %s!") % (arena.siege.team_name(top) if arena.siege.solo else arena.siege.TEAM_NAMES[top].to_lower()))
+		var who: String = tr("Вы победили!") if top >= 0 and arena.siege.solo and top == int(teams.get(multiplayer.get_unique_id(), -1)) else tr("Ничья!") if top < 0 else ((tr("Победил %s!") if arena.siege.solo else tr("Победили %s!")) % (arena.siege.team_name(top) if arena.siege.solo else (tr(arena.siege.TEAM_NAMES[top]) if TranslationServer.get_locale().begins_with("en") else tr(arena.siege.TEAM_NAMES[top]).to_lower())))
 		lines[1] = "%s  (%s)\n" % [who, arena.siege.wins_text()]
 		arena.siege.stop()
 	if arena.submode == "poly" and arena.poly.teams_on:
 		var tt: Array = arena.poly.team_totals()
-		lines[1] = "%s  (оранжевые %d : %d синие)\n" % ["Победили оранжевые!" if tt[0] > tt[1] else ("Победили синие!" if tt[1] > tt[0] else "Ничья!"), tt[0], tt[1]]
+		lines[1] = tr("%s  (оранжевые %d : %d синие)\n") % [tr("Победили оранжевые!") if tt[0] > tt[1] else (tr("Победили синие!") if tt[1] > tt[0] else tr("Ничья!")), tt[0], tt[1]]
 	for i in order.size():
 		var id: int = order[i]
-		lines.append("%d. %s — %d очков, %d уничтожено" % [i + 1, _player_name(id), arena.score[id], arena.kills[id]])
+		lines.append(tr("%d. %s — %d очков, %d уничтожено") % [i + 1, _player_name(id), arena.score[id], arena.kills[id]])
 	over_label.text = "\n".join(lines)
 	var me := multiplayer.get_unique_id()
 	var won_a: bool = order.size() > 0 and order[0] == me
@@ -2381,7 +2414,7 @@ func show_arena_over(order: Array) -> void:
 	over_panel.visible = true
 	if autotest and arena.submode == "poly":
 		for id in order:
-			print("[polystat] %d ур.%d опыт %d классы %s прокачка %s команда %s" % [id, arena.level.get(id, 0), arena.score.get(id, 0), arena.poly.classes.get(id, []), arena.poly.stat_lv.get(id, []), teams.get(id, -1)])
+			print(tr("[polystat] %d ур.%d опыт %d классы %s прокачка %s команда %s") % [id, arena.level.get(id, 0), arena.score.get(id, 0), arena.poly.classes.get(id, []), arena.poly.stat_lv.get(id, []), teams.get(id, -1)])
 		if arena.poly.teams_on:
 			print("[polystat] команды ", arena.poly.team_totals())
 		print("[polystat] столкновений пуль ", arena.poly.clash_count)
@@ -2398,7 +2431,7 @@ func _round_table() -> String:
 	var lines: Array = []
 	for id in ids:
 		var pc: Array = arena.perm.get(id, [])
-		lines.append("%s — побед: %d   очки за раунд: %d   постоянных карточек: %d" % [_player_name(id), int(arena.round_wins.get(id, 0)), int(arena.score[id]), pc.size()])
+		lines.append(tr("%s — побед: %d   очки за раунд: %d   постоянных карточек: %d") % [_player_name(id), int(arena.round_wins.get(id, 0)), int(arena.score[id]), pc.size()])
 	return "\n".join(lines)
 
 
@@ -2410,7 +2443,7 @@ func show_round_over(winner: int, no: int) -> void:
 	_set_pause(false)
 	round_waiting = arena.perm_offers.keys() if multiplayer.is_server() else []
 	var me := multiplayer.get_unique_id()
-	round_title.text = "Раунд %d — победил %s!" % [no, "ты" if winner == me else _player_name(winner)]
+	round_title.text = tr("Раунд %d — победил %s!") % [no, tr("ты") if winner == me else _player_name(winner)]
 	Sfx.play("victory" if winner == me else "defeat")
 	round_panel.visible = true
 	refresh_round_panel()
@@ -2460,10 +2493,10 @@ func show_rounds_final(no: int) -> void:
 	for id in ids:
 		if int(arena.round_wins.get(id, 0)) == best:
 			champs.append(_player_name(id))
-	var lines: Array = ["Матч окончен после %d раундов" % no, "Чемпион: " + ", ".join(champs), ""]
+	var lines: Array = [tr("Матч окончен после %d раундов") % no, tr("Чемпион: ") + ", ".join(champs), ""]
 	ids.sort_custom(func(a, b): return int(arena.round_wins.get(a, 0)) > int(arena.round_wins.get(b, 0)))
 	for id in ids:
-		lines.append("%s — побед в раундах: %d" % [_player_name(id), int(arena.round_wins.get(id, 0))])
+		lines.append(tr("%s — побед в раундах: %d") % [_player_name(id), int(arena.round_wins.get(id, 0))])
 	over_label.text = "\n".join(lines)
 	var me := multiplayer.get_unique_id()
 	var won := int(arena.round_wins.get(me, 0)) == best
@@ -2482,11 +2515,11 @@ func show_coop_over(w: int, order: Array) -> void:
 	phase = Phase.MATCH_OVER
 	recap.host_send()
 	center_label.text = ""
-	var lines: Array = ["Оборона пала на волне %d" % w, ""]
+	var lines: Array = [tr("Оборона пала на волне %d") % w, ""]
 	progress.record("best_wave", w)
 	progress.match_end(false)
 	for id in order:
-		lines.append("%s — уничтожено врагов: %d" % [_player_name(id), arena.kills[id]])
+		lines.append(tr("%s — уничтожено врагов: %d") % [_player_name(id), arena.kills[id]])
 	over_label.text = "\n".join(lines)
 	var me := multiplayer.get_unique_id()
 	Sfx.play("defeat")
@@ -2502,7 +2535,7 @@ func show_coop_over(w: int, order: Array) -> void:
 ## Опыт профиля за матч. Возвращает строку для экрана итогов.
 func _award_xp(amount: int) -> String:
 	var opened: Array = Profile.add_xp(amount)
-	var txt := "\n\n+%d опыта · уровень профиля %d" % [amount, Profile.level()]
+	var txt := tr("\n\n+%d опыта · уровень профиля %d") % [amount, Profile.level()]
 	if opened.size() > 0:
 		txt += "\nОткрыто: " + ", ".join(opened)
 		profiles[multiplayer.get_unique_id()] = Profile.public_info()
@@ -2513,8 +2546,8 @@ func _award_xp(amount: int) -> String:
 
 func _player_name(id: int) -> String:
 	if id == multiplayer.get_unique_id():
-		return "Вы"
-	return names.get(id, "Бот" if is_bot(id) else "Противник")
+		return tr("Вы")
+	return names.get(id, tr("Бот") if is_bot(id) else tr("Противник"))
 
 
 # ---------- Сеть и лобби ----------
@@ -2578,13 +2611,13 @@ func _kick(id: int, reason: String) -> void:
 
 
 func _on_peer_connected(id: int) -> void:
-	diag.log_event("Подключился игрок id %d" % id)
+	diag.log_event(tr("Подключился игрок id %d") % id)
 	if not multiplayer.is_server():
 		return
 	Net.tune_timeout(id)
 	if phase != Phase.WAITING or names.size() >= MAX_PLAYERS:
 		# матч уже идёт или мест нет: объясняем и отключаем
-		rpc_kicked.rpc_id(id, "Матч уже идёт — подождите конца матча." if phase != Phase.WAITING else "В лобби нет мест (максимум %d)." % MAX_PLAYERS)
+		rpc_kicked.rpc_id(id, "Матч уже идёт — подождите конца матча." if phase != Phase.WAITING else tr("В лобби нет мест (максимум %d).") % MAX_PLAYERS)
 		if multiplayer.multiplayer_peer is ENetMultiplayerPeer:
 			# отключить сразу после отправки причины
 			(multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(id).peer_disconnect_later()
@@ -2593,7 +2626,7 @@ func _on_peer_connected(id: int) -> void:
 				if multiplayer.multiplayer_peer and multiplayer.get_peers().has(id):
 					multiplayer.multiplayer_peer.disconnect_peer(id))
 		return
-	names[id] = "Игрок %d" % (id % 1000)
+	names[id] = tr("Игрок %d") % (id % 1000)
 	rpc_lobby.rpc(names, profiles)
 
 
@@ -2604,10 +2637,10 @@ func rpc_register_profile(info: Dictionary) -> void:
 	var sender := multiplayer.get_remote_sender_id()
 	var ver := str(info.get("ver", ""))
 	if ver != Profile.GAME_VERSION:
-		diag.log_event("Отказ id %d: версия %s, у хоста %s" % [sender, ver if ver != "" else "старая", Profile.GAME_VERSION])
+		diag.log_event(tr("Отказ id %d: версия %s, у хоста %s") % [sender, ver if ver != "" else tr("старая"), Profile.GAME_VERSION])
 		names.erase(sender)
 		profiles.erase(sender)
-		_kick(sender, "Разные версии игры: у хоста v%s, у вас %s.\nСкачайте одну и ту же сборку и подключитесь снова." % [Profile.GAME_VERSION, ("v" + ver) if ver != "" else "старая версия"])
+		_kick(sender, tr("Разные версии игры: у хоста v%s, у вас %s.\nСкачайте одну и ту же сборку и подключитесь снова.") % [Profile.GAME_VERSION, ("v" + ver) if ver != "" else tr("старая версия")])
 		rpc_lobby.rpc(names, profiles)
 		return
 	if names.has(sender):
@@ -2624,7 +2657,7 @@ func rpc_lobby(p_names: Dictionary, p_profiles: Dictionary) -> void:
 	if not multiplayer.is_server() and p_profiles.has(1) and str(p_profiles[1].get("ver", "")) != Profile.GAME_VERSION:
 		# хост со старой/другой сборкой (он сам не умеет проверять версию) — уходим с понятным сообщением
 		var hv := str(p_profiles[1].get("ver", ""))
-		_kick_reason = "Разные версии игры: у хоста %s, у вас v%s.\nСкачайте одну и ту же сборку и подключитесь снова." % [("v" + hv) if hv != "" else "старая версия", Profile.GAME_VERSION]
+		_kick_reason = tr("Разные версии игры: у хоста %s, у вас v%s.\nСкачайте одну и ту же сборку и подключитесь снова.") % [("v" + hv) if hv != "" else tr("старая версия"), Profile.GAME_VERSION]
 		Net.leave()
 		_on_server_disconnected()
 		return
@@ -2652,7 +2685,7 @@ func _autostart(m: String) -> void:
 
 
 func _on_peer_disconnected(id: int) -> void:
-	diag.log_event("Отключился игрок %s (id %d)" % [str(names.get(id, "?")), id])
+	diag.log_event(tr("Отключился игрок %s (id %d)") % [str(names.get(id, "?")), id])
 	if not multiplayer.is_server():
 		return
 	if phase == Phase.WAITING:
@@ -2678,7 +2711,7 @@ func rpc_player_left(id: int) -> void:
 	if tanks.has(id):
 		tanks[id].use_ai = multiplayer.is_server()
 		tanks[id].display_name = names[id]
-	flash_text("%s вышел, его танк ведёт бот" % n)
+	flash_text(tr("%s вышел, его танк ведёт бот") % n)
 	if mode == "arena":
 		refresh_arena_hud()
 	else:
@@ -2717,17 +2750,17 @@ func _lobby_humans() -> Array:
 func _refresh_settings() -> void:
 	if bots_btn == null:
 		return
-	bots_btn.text = "Боты: %s" % ("авто" if bot_setting < 0 else ("нет" if bot_setting == 0 else str(bot_setting)))
-	skill_btn.text = "Сложность: %s" % SKILL_NAMES[bot_skill]
-	format_btn.text = "Арена: %s" % ["один матч 5 мин", "раунды по 2 мин", "раунды, 1 жизнь", "раунды, 3 жизни", "раунды, 5 жизней"][arena_format]
+	bots_btn.text = tr("Боты: %s") % (tr("авто") if bot_setting < 0 else (tr("нет") if bot_setting == 0 else str(bot_setting)))
+	skill_btn.text = tr("Сложность: %s") % SKILL_NAMES[bot_skill]
+	format_btn.text = tr("Арена: %s") % [tr("один матч 5 мин"), tr("раунды по 2 мин"), tr("раунды, 1 жизнь"), tr("раунды, 3 жизни"), tr("раунды, 5 жизней")][arena_format]
 	teams_btn.footer = "боты в пару" if bot_setting != 0 else "только люди"
 	teams_btn.queue_redraw()
-	coop_btn.footer = "запустить для всех" if bot_setting <= 0 else "+%d бота-союзника" % mini(bot_setting, 3)
+	coop_btn.footer = "запустить для всех" if bot_setting <= 0 else tr("+%d бота-союзника") % mini(bot_setting, 3)
 	coop_btn.queue_redraw()
-	poly_teams_btn.text = "Полигон: %s" % ("2 команды" if arena.poly_teams else "каждый сам")
+	poly_teams_btn.text = tr("Полигон: %s") % (tr("2 команды") if arena.poly_teams else tr("каждый сам"))
 	poly_btn.footer = "2 команды" if arena.poly_teams else "каждый сам за себя"
 	poly_btn.queue_redraw()
-	siege_solo_btn.text = "Штурм: %s" % ("своя база у каждого" if arena.siege_solo else "2 команды")
+	siege_solo_btn.text = tr("Штурм: %s") % (tr("своя база у каждого") if arena.siege_solo else tr("2 команды"))
 	if siege_btn:
 		siege_btn.footer = "своя база у каждого" if arena.siege_solo else "2 команды"
 		siege_btn.queue_redraw()
@@ -3065,6 +3098,26 @@ func _autotest_end() -> void:
 	get_tree().create_timer(1.0).timeout.connect(func() -> void: get_tree().quit())
 
 
+## Графика: FPS, вертикальная синхронизация, счётчик FPS.
+func apply_graphics() -> void:
+	Engine.max_fps = Profile.fps_cap
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if Profile.vsync else DisplayServer.VSYNC_DISABLED)
+	if fps_label:
+		fps_label.visible = Profile.show_fps
+
+
+var fps_label: Label
+
+
+func set_language(code: String) -> void:
+	Profile.lang = code
+	TranslationServer.set_locale("en" if code == "en" else "ru")
+	Profile.save()
+	refresh_progress_btn()
+	_refresh_map_btns()
+	_refresh_profile_label()
+
+
 func _toggle_fullscreen() -> void:
 	var w := get_window()
 	w.mode = Window.MODE_WINDOWED if w.mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN] else Window.MODE_FULLSCREEN
@@ -3131,18 +3184,18 @@ func _show_lobby(is_host: bool) -> void:
 
 
 func _refresh_lobby() -> void:
-	var lines: Array = ["Игроки (%d/%d):" % [names.size(), MAX_PLAYERS]]
+	var lines: Array = [tr("Игроки (%d/%d):") % [names.size(), MAX_PLAYERS]]
 	var ids: Array = names.keys()
 	ids.sort()
 	for id in ids:
-		var prt: String = " · рейтинг %d" % int(profiles[id].get("rt", 1000)) if profiles.has(id) and profiles[id].has("rt") else ""
+		var prt: String = tr(" · рейтинг %d") % int(profiles[id].get("rt", 1000)) if profiles.has(id) and profiles[id].has("rt") else ""
 		lines.append(("★ " if id == 1 else "• ") + str(names[id]) + prt)
 	var wm: Dictionary = Cards.week_mutator()
 	lines.append("")
 	if multiplayer.is_server():
-		lines.append("Мутатор недели: «%s» — %s (переключается в меню)" % [wm["name"], "вкл" if Profile.mutator_on else "выкл"])
+		lines.append(tr("Мутатор недели: «%s» — %s (переключается в меню)") % [tr(wm["name"]), tr("вкл" if Profile.mutator_on else tr("выкл"))])
 	else:
-		lines.append("Мутатор недели: «%s» — включает хост" % wm["name"])
+		lines.append(tr("Мутатор недели: «%s» — включает хост") % tr(wm["name"]))
 	lobby_label.text = "\n".join(lines)
 
 
@@ -3158,11 +3211,11 @@ func _update_duel_hud() -> void:
 		var parts: Array = []
 		for t in team_ids():
 			parts.append("%s: %d" % [_team_name(t), int(wins.get(t, 0))])
-		score_label.text = "   ".join(parts) + "     (до %d побед)" % wins_to_win()
+		score_label.text = "   ".join(parts) + tr("     (до %d побед)") % wins_to_win()
 		cards_left.text = _cards_text(multiplayer.get_unique_id())
 		cards_right.text = ""
 		return
-	score_label.text = "%s  %d  :  %d  %s     (до %d побед)" % [
+	score_label.text = tr("%s  %d  :  %d  %s     (до %d побед)") % [
 		_team_name(0), wins[0], wins[1], _team_name(1), wins_to_win()]
 	for t in 2:
 		var parts: Array = []
@@ -3177,7 +3230,7 @@ func refresh_arena_hud() -> void:
 	if mode != "arena":
 		return
 	var coop: bool = arena.submode == "coop"
-	var lines: Array = ["Уничтожено" if coop else "Очки"]
+	var lines: Array = [tr("Уничтожено") if coop else tr("Очки")]
 	var order: Array = arena.ranking()
 	for id in tanks:
 		tanks[id].is_leader = not coop and order.size() > 0 and id == order[0] and int(arena.score.get(id, 0)) > 0
@@ -3186,7 +3239,7 @@ func refresh_arena_hud() -> void:
 		lines.append("%s  %d%s" % [_player_name(id), arena.kills[id] if coop else arena.score[id], hearts])
 	if arena.submode == "poly" and arena.poly.teams_on:
 		var tt: Array = arena.poly.team_totals()
-		lines[0] = "Оранжевые %d : %d Синие\nОчки" % [tt[0], tt[1]]
+		lines[0] = tr("Оранжевые %d : %d Синие\nОчки") % [tt[0], tt[1]]
 	if arena.submode == "siege":
 		var sg: Node = arena.siege
 		lines = [sg.wins_text(), "монеты · уничтожено"]
@@ -3204,8 +3257,8 @@ func refresh_arena_hud() -> void:
 	var me := multiplayer.get_unique_id()
 	if coop and tanks.has(me):
 		var cls2: String = stats.get(me, {}).get("class", "")
-		level_label.text = "Карточек %d   вагонов %d/%d   %s" % [cards_taken.get(me, []).size(), tanks[me].wagons - tanks[me].wagons_lost, tanks[me].wagons,
-			Cards.get_card(cls2)["name"] if cls2 != "" else "класс после %d-й волны" % Cards.CLASS_LEVEL]
+		level_label.text = tr("Карточек %d   вагонов %d/%d   %s") % [cards_taken.get(me, []).size(), tanks[me].wagons - tanks[me].wagons_lost, tanks[me].wagons,
+			Cards.get_card(cls2)["name"] if cls2 != "" else tr("класс после %d-й волны") % Cards.CLASS_LEVEL]
 	elif arena.submode == "siege":
 		var sg2: Node = arena.siege
 		var my_t: int = int(teams.get(me, 0))
@@ -3216,13 +3269,13 @@ func refresh_arena_hud() -> void:
 			for f2 in sg2.flags:
 				if int(f2["carrier"]) == me:
 					have = true
-			fl_txt = "   ваш флаг: %s%s" % [{"home": "на базе", "carried": "УКРАДЕН", "dropped": "брошен"}[mine2["state"]], "   ФЛАГ У ВАС — везите домой!" if have else ""]
+			fl_txt = tr("   ваш флаг: %s%s") % [{"home": tr("на базе"), "carried": tr("УКРАДЕН"), "dropped": tr("брошен")}[mine2["state"]], tr("   ФЛАГ У ВАС — везите домой!") if have else ""]
 		elif sg2.flags.size() == 2:
 			var mine: Dictionary = sg2.flags[my_t]
 			var theirs: Dictionary = sg2.flags[1 - my_t]
-			fl_txt = "   ваш флаг: %s   флаг врага: %s" % [{"home": "на базе", "carried": "УКРАДЕН", "dropped": "брошен"}[mine["state"]],
+			fl_txt = tr("   ваш флаг: %s   флаг врага: %s") % [{"home": tr("на базе"), "carried": tr("УКРАДЕН"), "dropped": tr("брошен")}[mine["state"]],
 				"У ВАС — везите домой!" if int(theirs["carrier"]) == me else {"home": "на их базе", "carried": "у вашей команды", "dropped": "брошен"}[theirs["state"]]]
-		level_label.text = "Монеты %d   улучшений %d%s" % [int(sg2.coins.get(me, 0)), cards_taken.get(me, []).size(), fl_txt]
+		level_label.text = tr("Монеты %d   улучшений %d%s") % [int(sg2.coins.get(me, 0)), cards_taken.get(me, []).size(), fl_txt]
 		if phase == Phase.FIGHT:
 			level_label.text += "   · монеты тратятся на стройке перед раундом"
 	elif arena.submode == "poly" and arena.level.has(me):
@@ -3231,15 +3284,15 @@ func refresh_arena_hud() -> void:
 		var names_c: Array = chain.map(func(c): return Cards.get_card(c)["name"])
 		var nxt := ""
 		if chain.size() < arena.poly.TIERS.size():
-			nxt = "  · след. класс на %d ур." % arena.poly.TIERS[chain.size()]
-		level_label.text = "Уровень %d   опыт %d/%d   %s%s" % [plv, arena.xp[me], arena.poly.xp_need(plv) if plv < arena.poly.MAX_LEVEL else 0,
+			nxt = tr("  · след. класс на %d ур.") % arena.poly.TIERS[chain.size()]
+		level_label.text = tr("Уровень %d   опыт %d/%d   %s%s") % [plv, arena.xp[me], arena.poly.xp_need(plv) if plv < arena.poly.MAX_LEVEL else 0,
 			(" → ".join(names_c)) if not names_c.is_empty() else "без класса", nxt]
 	elif arena.level.has(me):
 		var lvl: int = arena.level[me]
 		var cls: String = stats.get(me, {}).get("class", "")
-		var cls_text: String = Cards.get_card(cls)["name"] if cls != "" else "класс на %d ур." % Cards.CLASS_LEVEL
+		var cls_text: String = Cards.get_card(cls)["name"] if cls != "" else tr("класс на %d ур.") % Cards.CLASS_LEVEL
 		var wag: int = tanks[me].wagons if tanks.has(me) else 0
-		level_label.text = "Уровень %d   энергия %d/%d   вагонов %d   %s" % [
+		level_label.text = tr("Уровень %d   энергия %d/%d   вагонов %d   %s") % [
 			lvl, arena.xp[me], arena.xp_needed(lvl), wag, cls_text]
 	_refresh_poly_panel()
 	refresh_siege_panel()
@@ -3251,7 +3304,7 @@ func refresh_arena_hud() -> void:
 		elif arena.submode == "siege":
 			offer_hint.text = "Улучшение ждёт выбора — Tab"
 		else:
-			offer_hint.text = "Карточек ждёт: %d — выбор после гибели%s (или Tab)" % [n_off, " и между волнами" if arena.submode == "coop" else (" и между раундами" if arena.rounds_mode else "")]
+			offer_hint.text = tr("Карточек ждёт: %d — выбор после гибели%s (или Tab)") % [n_off, tr(" и между волнами") if arena.submode == "coop" else (tr(" и между раундами") if arena.rounds_mode else "")]
 
 
 func _siege_button(key: String) -> void:
@@ -3283,7 +3336,7 @@ func refresh_siege_panel() -> void:
 		b.text = "%s%s  %d" % ["▶ " if sg.tool == key else "", sg.ITEMS[key][0], int(sg.ITEMS[key][1])]
 		b.disabled = c < int(sg.ITEMS[key][1])
 	var ub: Button = siege_btns["upgrade"]
-	ub.text = "Улучшить танк  %d" % sg.upgrade_cost(me)
+	ub.text = tr("Улучшить танк  %d") % sg.upgrade_cost(me)
 	ub.disabled = c < sg.upgrade_cost(me) or not arena.my_offers.is_empty()
 	var rb: Button = siege_btns["ready"]
 	rb.visible = sg.building
@@ -3291,14 +3344,14 @@ func refresh_siege_panel() -> void:
 	rb.disabled = sg.ready_ids.has(me)
 	siege_hint.remove_theme_color_override("font_color")
 	if sg.last_deny != "":
-		siege_hint.text = "Монеты: %d   ·   %s" % [c, sg.last_deny]
+		siege_hint.text = tr("Монеты: %d   ·   %s") % [c, sg.last_deny]
 		siege_hint.add_theme_color_override("font_color", Color("ff8a7a"))
 	elif sg.tool != "":
-		siege_hint.text = "Монеты: %d   ·   ЛКМ — поставить на своей базе (в кругу), ПКМ или R — повернуть стену, ещё раз на кнопку — отмена" % c
+		siege_hint.text = tr("Монеты: %d   ·   ЛКМ — поставить на своей базе (в кругу), ПКМ или R — повернуть стену, ещё раз на кнопку — отмена") % c
 	elif sg.building:
-		siege_hint.text = "Монеты: %d   ·   Стройка перед раундом: выберите постройку или «Улучшить танк»" % c
+		siege_hint.text = tr("Монеты: %d   ·   Стройка перед раундом: выберите постройку или «Улучшить танк»") % c
 	else:
-		siege_hint.text = "Монеты: %d   ·   Вы на своей базе: можно строить и улучшать танк" % c
+		siege_hint.text = tr("Монеты: %d   ·   Вы на своей базе: можно строить и улучшать танк") % c
 
 
 func _refresh_poly_panel() -> void:
@@ -3313,7 +3366,7 @@ func _refresh_poly_panel() -> void:
 	if lv.is_empty():
 		return
 	var pts: int = arena.poly.points_left(me)
-	poly_rows[0].text = ("Очки прокачки: %d  (клавиши 1–8)" % pts) if pts > 0 else "Прокачка"
+	poly_rows[0].text = (tr("Очки прокачки: %d  (клавиши 1–8)") % pts) if pts > 0 else tr("Прокачка")
 	poly_rows[0].modulate = Color(1, 0.9, 0.4) if pts > 0 else Color(1, 1, 1, 0.7)
 	for i in arena.poly.STATS.size():
 		var b: Button = poly_rows[i + 1]
@@ -3336,7 +3389,7 @@ func _card_button(card_id: String, min_size: Vector2, font: int, prefix: String)
 	var card: Dictionary = Cards.get_card(card_id)
 	var btn := Button.new()
 	btn.custom_minimum_size = min_size
-	btn.text = "%s%s%s\n%s" % [prefix, card["name"], "\nредкая синергия" if card_id.begins_with("syn_") else "", card["desc"]]
+	btn.text = "%s%s%s\n%s" % [prefix, tr(card["name"]), tr("\nредкая синергия") if card_id.begins_with("syn_") else "", tr(card["desc"])]
 	btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.add_theme_font_size_override("font_size", font)
@@ -3856,6 +3909,18 @@ func _build_ui() -> void:
 	recap_box.add_theme_constant_override("separation", 10)
 	recap_panel.add_child(recap_box)
 	tutorial.build_ui(ui)
+	killcam = KillcamScript.new()
+	killcam.game = self
+	ui.add_child(killcam)
+	killcam.setup()
+	fps_label = Label.new()
+	fps_label.position = Vector2(8, 698)
+	fps_label.add_theme_font_size_override("font_size", 13)
+	fps_label.modulate = Color(0.7, 1.0, 0.7, 0.8)
+	fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fps_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	ui.add_child(fps_label)
+	apply_graphics()
 
 	# --- между раундами арены ---
 	round_panel = _overlay(0.78)
@@ -3963,7 +4028,7 @@ func maybe_show_hint(key: String) -> void:
 
 func refresh_progress_btn() -> void:
 	if progress_btn:
-		progress_btn.text = "Задания дня %d/3 · достижения" % progress.quests_done()
+		progress_btn.text = tr("Задания дня %d/3 · достижения") % progress.quests_done()
 	_refresh_mutator_btns()
 
 
@@ -3979,7 +4044,7 @@ func open_settings() -> void:
 func _refresh_map_btns() -> void:
 	var n: String = custom_map.get("name", "")
 	for b in map_btns:
-		b.text = "Карта раундов: %s" % (n if n != "" else "случайная")
+		b.text = tr("Карта раундов: %s") % (n if n != "" else tr("случайная"))
 		b.disabled = phase == Phase.WAITING and not multiplayer.is_server()
 
 
@@ -4027,7 +4092,7 @@ func _open_editor() -> void:
 
 func _refresh_profile_label() -> void:
 	var into := Profile.xp % Profile.XP_PER_LEVEL
-	profile_label.text = "%s · уровень профиля %d (%d/%d)" % [Profile.nickname, Profile.level(), into, Profile.XP_PER_LEVEL]
+	profile_label.text = tr("%s · уровень профиля %d (%d/%d)") % [Profile.nickname, Profile.level(), into, Profile.XP_PER_LEVEL]
 
 
 func _show_garage() -> void:
@@ -4096,10 +4161,10 @@ func _show_garage() -> void:
 	for lvl in lvls:
 		if Profile.level() < lvl:
 			for id in Profile.UNLOCKS[lvl]:
-				locked.append("ур. %d — %s" % [lvl, Profile.display_name(id)])
+				locked.append(tr("ур. %d — %s") % [lvl, Profile.display_name(id)])
 	var more: int = locked.size() - 4
-	garage_info.text = "Уровень профиля %d · опыт %d. Опыт дают любые матчи.\n%s" % [Profile.level(), Profile.xp,
-		("Впереди: " + "; ".join(locked.slice(0, 4)) + (" и ещё %d" % more if more > 0 else "")) if locked.size() > 0 else "Всё открыто!"]
+	garage_info.text = tr("Уровень профиля %d · опыт %d. Опыт дают любые матчи.\n%s") % [Profile.level(), Profile.xp,
+		("Впереди: " + "; ".join(locked.slice(0, 4)) + (tr(" и ещё %d") % more if more > 0 else "")) if locked.size() > 0 else tr("Всё открыто!")]
 	garage_panel.visible = true
 	menu_panel.visible = false
 
@@ -4154,7 +4219,7 @@ func _garage_btn(text: String, selected: bool, open: bool, cb: Callable) -> Butt
 ## Кнопка вещи, которая может быть закрыта до уровня профиля.
 func _garage_item(id: String, title: String, selected: bool, cb: Callable) -> Button:
 	var open := Profile.is_unlocked(id)
-	return _garage_btn(title if open else "%s (ур. %d)" % [title, Profile.unlock_level(id)], selected, open, cb)
+	return _garage_btn(title if open else tr("%s (ур. %d)") % [title, Profile.unlock_level(id)], selected, open, cb)
 
 
 func _rematch() -> void:
@@ -4227,7 +4292,7 @@ func _ability_test() -> void:
 			"overdrive": ok = me.overdrive_left > 0.0
 			"rocket": ok = rocket_seen
 		var cd_ok: bool = me.ability_cd > 0.5
-		print("[abtest] %s %s (перезарядка %.1f, в HUD «%s»)" % [kind, "OK" if ok and cd_ok else "FAIL", me.ability_cd, Cards.ABILITIES[kind][0]])
+		print(tr("[abtest] %s %s (перезарядка %.1f, в HUD «%s»)") % [kind, "OK" if ok and cd_ok else "FAIL", me.ability_cd, Cards.ABILITIES[kind][0]])
 		if not (ok and cd_ok):
 			fails += 1
 		await get_tree().create_timer(0.3).timeout
@@ -4240,7 +4305,7 @@ func _ability_test() -> void:
 	await get_tree().create_timer(0.3).timeout
 	var t2: Node2D = tanks.get(1)
 	var reset_ok: bool = t2.ability_cd == 0.0 and t2.overdrive_left == 0.0 and t2.block_left == 0.0
-	print("[abtest] сброс в новом раунде %s" % ("OK" if reset_ok else "FAIL"))
+	print(tr("[abtest] сброс в новом раунде %s") % ("OK" if reset_ok else "FAIL"))
 	if not reset_ok:
 		fails += 1
 	print("[abtest] DONE fails=%d" % fails)
@@ -4272,7 +4337,7 @@ func show_recap() -> void:
 		c.queue_free()
 	var d: Dictionary = recap.data
 	var title := _make_label(32)
-	title.text = "Итоги матча — %s" % d["mode"]
+	title.text = tr("Итоги матча — %s") % tr(d["mode"])
 	recap_box.add_child(title)
 	for h in d["hl"]:
 		var l := _make_label(18)
@@ -4305,7 +4370,7 @@ func show_recap() -> void:
 			grid.add_child(cl)
 		var cards: Array = r["cards"]
 		var ct := Label.new()
-		ct.text = ", ".join(cards.slice(0, 7)) + (" и ещё %d" % (cards.size() - 7) if cards.size() > 7 else "") if cards.size() > 0 else "—"
+		ct.text = ", ".join(cards.slice(0, 7)) + (tr(" и ещё %d") % (cards.size() - 7) if cards.size() > 7 else "") if cards.size() > 0 else "—"
 		ct.custom_minimum_size = Vector2(560, 0)
 		ct.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		ct.add_theme_font_size_override("font_size", 14)
@@ -4359,16 +4424,16 @@ func _update_presence() -> void:
 	if tutorial.on:
 		t = "Проходит обучение"
 	elif lobby_panel.visible:
-		t = "В лобби (%d/%d) — можно присоединиться" % [n, MAX_PLAYERS]
+		t = tr("В лобби (%d/%d) — можно присоединиться") % [n, MAX_PLAYERS]
 	elif phase != Phase.MENU:
 		var m: String = recap._mode_name()
 		var humans := 0
 		for id in players:
 			if int(id) > 0:
 				humans += 1
-		t = "%s · %s" % [m, "с ботами" if humans <= 1 else "%d игрока" % humans]
+		t = "%s · %s" % [tr(m), tr("с ботами") if humans <= 1 else tr("%d игрока") % humans]
 		if mode == "duel" and not race.on and not is_ffa() and wins.size() >= 2:
-			t += " · счёт %d:%d" % [int(wins.get(0, 0)), int(wins.get(1, 0))]
+			t += tr(" · счёт %d:%d") % [int(wins.get(0, 0)), int(wins.get(1, 0))]
 	if t != Net.presence_text:
 		if autotest:
 			print("[presence] ", t)
@@ -4380,8 +4445,8 @@ func _update_presence() -> void:
 func _refresh_mutator_btns() -> void:
 	var m: Dictionary = Cards.week_mutator()
 	if mutator_btn:
-		mutator_btn.text = "Мутатор недели: %s — %s" % [m["name"], "вкл" if Profile.mutator_on else "выкл"]
-		mutator_btn.tooltip_text = "%s\nДействует в «Раундах», «Дуэли», «2 на 2», «Арене», «Обороне» и «Штурме», если вы хост.\nНажмите, чтобы включить или выключить." % str(m["desc"]).replace("\n", " ")
+		mutator_btn.text = tr("Мутатор недели: %s — %s") % [tr(m["name"]), tr("вкл" if Profile.mutator_on else tr("выкл"))]
+		mutator_btn.tooltip_text = tr("%s\nДействует в «Раундах», «Дуэли», «2 на 2», «Арене», «Обороне» и «Штурме», если вы хост.\nНажмите, чтобы включить или выключить.") % tr(str(m["desc"])).replace("\n", " ")
 		mutator_btn.modulate = Color.WHITE if Profile.mutator_on else Color(1, 1, 1, 0.6)
 
 
@@ -4404,7 +4469,7 @@ func rpc_set_mutator(id: String) -> void:
 		return
 	if autotest:
 		print("[mutator] ", id)
-	flash_text("Мутатор недели: «%s» — %s" % [m["name"], str(m["desc"]).replace("\n", " ")], 4.0)
+	flash_text(tr("Мутатор недели: «%s» — %s") % [tr(m["name"]), tr(str(m["desc"])).replace("\n", " ")], 4.0)
 
 
 func _clean_st(st: Variant) -> Dictionary:
@@ -4412,3 +4477,8 @@ func _clean_st(st: Variant) -> Dictionary:
 		return {}
 	return {"m": clampi(int(st.get("m", 0)), 0, 1000000), "w": clampi(int(st.get("w", 0)), 0, 1000000),
 		"k": clampi(int(st.get("k", 0)), 0, 10000000), "lv": clampi(int(st.get("lv", 1)), 1, 999)}
+
+
+## В автотестах killcam выключен (кроме --killcam-test).
+func autotest_killcam_off() -> bool:
+	return autotest and not OS.get_cmdline_user_args().has("--killcam-test")

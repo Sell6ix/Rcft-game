@@ -162,12 +162,12 @@ func fetch() -> void:
 	_http.cancel_request()
 	var err := _http.request(CATALOG_URL + "?t=%d" % Time.get_unix_time_from_system())
 	if err != OK:
-		_status.text = "Не удалось начать загрузку каталога (%d). Коды карт работают и без сети." % err
+		_status.text = tr("Не удалось начать загрузку каталога (%d). Коды карт работают и без сети.") % err
 
 
 func _on_catalog(result: int, code: int, _h: PackedStringArray, body: PackedByteArray) -> void:
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
-		_status.text = "Каталог недоступен (нет сети? код %d/%d). Коды карт работают и без сети." % [result, code]
+		_status.text = tr("Каталог недоступен (нет сети? код %d/%d). Коды карт работают и без сети.") % [result, code]
 		return
 	_parse_catalog(body.get_string_from_utf8())
 
@@ -189,7 +189,7 @@ func _parse_catalog(text: String) -> void:
 		var m := decode(str(e.get("code", "")))
 		row.add_child(_thumb(m))
 		var l := Label.new()
-		l.text = "%s\n%s · автор: %s" % [str(e.get("name", "?")), str(e.get("desc", "")), str(e.get("author", "?"))]
+		l.text = tr("%s\n%s · автор: %s") % [str(e.get("name", "?")), str(e.get("desc", "")), str(e.get("author", "?"))]
 		l.custom_minimum_size = Vector2(320, 0)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.add_theme_font_size_override("font_size", 15)
@@ -200,9 +200,9 @@ func _parse_catalog(text: String) -> void:
 		row.add_child(b)
 		_list.add_child(row)
 		_list.add_child(HSeparator.new())
-	_status.text = "В каталоге карт: %d." % _catalog.size() if not _catalog.is_empty() else "Каталог пока пуст — предложите свою карту!"
+	_status.text = tr("В каталоге карт: %d.") % _catalog.size() if not _catalog.is_empty() else tr("Каталог пока пуст — предложите свою карту!")
 	if game.autotest or _offline_test != "":
-		print("[market] каталог: %d карт" % _catalog.size())
+		print(tr("[market] каталог: %d карт") % _catalog.size())
 
 
 ## Миниатюра карты 128×72: стены, ящики, точки старта.
@@ -234,7 +234,7 @@ func _download(e: Dictionary) -> void:
 	if str(e.get("name", "")) != "":
 		m["name"] = str(e["name"]).validate_filename().left(32)
 	var n := save_local(m)
-	_status.text = "Карта «%s» скачана. Выберите её кнопкой «Карта раундов»." % n
+	_status.text = tr("Карта «%s» скачана. Выберите её кнопкой «Карта раундов».") % n
 	_refresh_mine()
 	_parse_catalog(JSON.stringify({"maps": _catalog}))
 
@@ -267,16 +267,16 @@ func _refresh_mine() -> void:
 func _copy_code(n: String) -> void:
 	var m: Dictionary = game.MapEditorScript.load_map(n)
 	DisplayServer.clipboard_set(encode(m))
-	_status.text = "Код карты «%s» скопирован — отправьте его другу, он нажмёт «Вставить код карты»." % n
+	_status.text = tr("Код карты «%s» скопирован — отправьте его другу, он нажмёт «Вставить код карты».") % n
 
 
 func _paste_code() -> void:
 	var m := decode(DisplayServer.clipboard_get())
 	if m.is_empty():
-		_status.text = "В буфере обмена нет кода карты (он начинается с %s)." % PREFIX
+		_status.text = tr("В буфере обмена нет кода карты (он начинается с %s).") % PREFIX
 		return
 	var n := save_local(m)
-	_status.text = "Карта «%s» добавлена из кода." % n
+	_status.text = tr("Карта «%s» добавлена из кода.") % n
 	_refresh_mine()
 
 
@@ -284,7 +284,7 @@ func _submit(n: String) -> void:
 	var m: Dictionary = game.MapEditorScript.load_map(n)
 	var code := encode(m)
 	DisplayServer.clipboard_set(code)
-	var body := "Карта для каталога Rcft.\nОписание: (пара слов о карте)\n\n```\n%s\n```" % code
+	var body := tr("Карта для каталога Rcft.\nОписание: (пара слов о карте)\n\n```\n%s\n```") % code
 	var url := "%s?title=%s&body=%s" % [SUBMIT_URL, ("[Карта] " + n).uri_encode(), body.uri_encode()]
 	OS.shell_open(url)
 	_status.text = "Открыта страница GitHub: нажмите «Submit new issue» — карта появится в каталоге за пару минут. Код тоже скопирован."

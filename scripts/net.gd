@@ -91,11 +91,11 @@ func host_enet() -> bool:
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_server(PORT, 3)
 	if err != OK:
-		status.emit("Не удалось открыть порт %d (ошибка %d)" % [PORT, err])
+		status.emit(tr("Не удалось открыть порт %d (ошибка %d)") % [PORT, err])
 		return false
 	multiplayer.multiplayer_peer = peer
 	mode = "enet"
-	status.emit("Сервер запущен на порту %d. Ждём игроков…" % PORT)
+	status.emit(tr("Сервер запущен на порту %d. Ждём игроков…") % PORT)
 	hosting_started.emit()
 	return true
 
@@ -108,11 +108,11 @@ func join_enet(address: String) -> bool:
 		address = address.get_slice(":", 0)
 	var err := peer.create_client(address, port)
 	if err != OK:
-		status.emit("Не удалось подключиться (ошибка %d)" % err)
+		status.emit(tr("Не удалось подключиться (ошибка %d)") % err)
 		return false
 	multiplayer.multiplayer_peer = peer
 	mode = "enet"
-	status.emit("Подключаемся к %s…" % address)
+	status.emit(tr("Подключаемся к %s…") % address)
 	return true
 
 
@@ -151,7 +151,7 @@ func _init_steam() -> void:
 	elif bool(steam.call("isSteamRunning")):
 		steam_ok = true
 	if not steam_ok:
-		print("Steam недоступен: %s" % [res])
+		print(tr("Steam недоступен: %s") % [res])
 		return
 	steam.connect("lobby_created", _on_lobby_created)
 	steam.connect("lobby_joined", _on_lobby_joined)
@@ -203,7 +203,7 @@ func _make_steam_peer() -> MultiplayerPeer:
 
 func _on_lobby_created(result: int, id: int) -> void:
 	if result != 1:
-		status.emit("Не удалось создать лобби (код %d)" % result)
+		status.emit(tr("Не удалось создать лобби (код %d)") % result)
 		return
 	lobby_id = id
 	steam.call("setLobbyJoinable", id, true)
@@ -212,18 +212,18 @@ func _on_lobby_created(result: int, id: int) -> void:
 	var peer: MultiplayerPeer = _make_steam_peer()
 	var err = peer.call("create_host", 0)
 	if err != null and int(err) != OK:
-		status.emit("Ошибка SteamMultiplayerPeer.create_host: %s" % err)
+		status.emit(tr("Ошибка SteamMultiplayerPeer.create_host: %s") % err)
 		return
 	multiplayer.multiplayer_peer = peer
 	mode = "steam"
-	status.emit("Лобби создано. Пригласите друга через Steam.\nЕсли оверлей не открылся — код лобби: %d (друг вводит его в поле IP)" % id)
+	status.emit(tr("Лобби создано. Пригласите друга через Steam.\nЕсли оверлей не открылся — код лобби: %d (друг вводит его в поле IP)") % id)
 	hosting_started.emit()
 	lobby_ready.emit()
 
 
 func _on_lobby_joined(id: int, _perms: int, _locked: bool, response: int) -> void:
 	if response != ENTER_RESPONSE_SUCCESS:
-		status.emit("Не удалось войти в лобби (код %d)" % response)
+		status.emit(tr("Не удалось войти в лобби (код %d)") % response)
 		return
 	lobby_id = id
 	var owner_id := int(steam.call("getLobbyOwner", id))
@@ -232,7 +232,7 @@ func _on_lobby_joined(id: int, _perms: int, _locked: bool, response: int) -> voi
 	var peer: MultiplayerPeer = _make_steam_peer()
 	var err = peer.call("create_client", owner_id, 0)
 	if err != null and int(err) != OK:
-		status.emit("Ошибка SteamMultiplayerPeer.create_client: %s" % err)
+		status.emit(tr("Ошибка SteamMultiplayerPeer.create_client: %s") % err)
 		return
 	multiplayer.multiplayer_peer = peer
 	mode = "steam"
@@ -291,7 +291,7 @@ func steam_achievement(our_id: String) -> void:
 	var api: String = STEAM_ACH[our_id]
 	var ok = steam.call("setAchievement", api)
 	steam.call("storeStats")
-	print("Steam: достижение %s (%s) → %s" % [our_id, api, ok])
+	print(tr("Steam: достижение %s (%s) → %s") % [our_id, api, ok])
 
 
 ## При запуске: отправить в Steam уже полученные раньше достижения.

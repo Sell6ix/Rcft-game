@@ -99,7 +99,7 @@ func on_sync(id: int, sender: int, err: float) -> void:
 		var gap: float = now - float(s["last"])
 		s["gap_max"] = maxf(float(s["gap_max"]), gap)
 		if gap > 0.6 and _file != null:
-			log_event("ПАУЗА в данных танка %s: %.2f с" % [_name(id), gap])
+			log_event(tr("ПАУЗА в данных танка %s: %.2f с") % [_name(id), gap])
 	s["last"] = now
 	s["n"] = int(s["n"]) + 1
 	s["err_sum"] = float(s["err_sum"]) + err
@@ -153,7 +153,7 @@ func _update_warning() -> void:
 	var p := _my_ping() * 1000.0
 	var l := float(Net.loss.get(me, 0.0)) * 100.0
 	if l >= 5.0 or p >= 200.0:
-		warn_label.text = "⚠ Плохая связь с хостом: пинг %d мс, потери %d%% (F3 — подробности)" % [int(p), int(l)]
+		warn_label.text = tr("⚠ Плохая связь с хостом: пинг %d мс, потери %d%% (F3 — подробности)") % [int(p), int(l)]
 	else:
 		warn_label.text = ""
 
@@ -183,7 +183,7 @@ func _redraw() -> void:
 		c.queue_free()
 	var me := multiplayer.get_unique_id()
 	var role := ("хост" if multiplayer.is_server() else "клиент") if Net.is_online() else ""
-	head_label.text = "Сеть: %s %s · FPS %d · версия %s" % [_mode_text(), ("(вы — %s)" % role) if role != "" else "", Engine.get_frames_per_second(), VERSION]
+	head_label.text = tr("Сеть: %s %s · FPS %d · версия %s") % [_mode_text(), (tr("(вы — %s)") % role) if role != "" else "", Engine.get_frames_per_second(), VERSION]
 	for h in ["Игрок", "Пинг", "Разброс", "Потери", "Обновл./с", "Ошибка", "Пауза"]:
 		_cell(h, Color("9fe7ff"), 13)
 	var humans: Array = []
@@ -206,8 +206,8 @@ func _redraw() -> void:
 		var loss_p := 0.0 if id == 1 else float(Net.loss.get(id, 0.0)) * 100.0
 		var nm := _name(id) + (" (хост)" if id == 1 else "") + (" ← вы" if is_me else "")
 		_cell(nm, Color("ffd36b") if is_me else Color.WHITE)
-		_cell("—" if id == 1 else "%d мс" % int(ping_ms), _bad(ping_ms, 120, 200))
-		_cell("—" if id == 1 else "%d мс" % int(jit_ms), _bad(jit_ms, 25, 60))
+		_cell("—" if id == 1 else tr("%d мс") % int(ping_ms), _bad(ping_ms, 120, 200))
+		_cell("—" if id == 1 else tr("%d мс") % int(jit_ms), _bad(jit_ms, 25, 60))
 		_cell("—" if id == 1 else "%d%%" % int(round(loss_p)), _bad(loss_p, 2, 5))
 		if is_me or not shown.has(id):
 			_cell("свой" if is_me else "—", Color(0.7, 0.7, 0.75))
@@ -217,9 +217,9 @@ func _redraw() -> void:
 			var s: Dictionary = shown[id]
 			_cell("%d" % int(round(float(s["rate"]))), _bad(-float(s["rate"]), -20, -10))
 			_cell("%d px" % int(float(s["err"])), _bad(float(s["err"]), 15, 40))
-			_cell("%.1f с" % float(s["gap"]), _bad(float(s["gap"]), 0.25, 0.6))
+			_cell(tr("%.1f с") % float(s["gap"]), _bad(float(s["gap"]), 0.25, 0.6))
 	if bots_n > 0 and me != 1:
-		_cell("боты ×%d (от хоста)" % bots_n, Color(0.8, 0.85, 0.9))
+		_cell(tr("боты ×%d (от хоста)") % bots_n, Color(0.8, 0.85, 0.9))
 		_cell("")
 		_cell("")
 		_cell("")
@@ -227,7 +227,7 @@ func _redraw() -> void:
 		_cell("%d px" % int(bots_err / bots_n), _bad(bots_err / bots_n, 15, 40))
 		_cell("")
 	var lf := log_path.get_file() if log_path != "" else "не пишется (только в сетевой игре)"
-	foot_label.text = "Пинг/разброс/потери — до хоста. Ошибка — насколько танк «прыгнул» при обновлении.\nЛог матча: %s · папка: Esc → «Папка с логами» · F3 — скрыть" % lf
+	foot_label.text = tr("Пинг/разброс/потери — до хоста. Ошибка — насколько танк «прыгнул» при обновлении.\nЛог матча: %s · папка: Esc → «Папка с логами» · F3 — скрыть") % lf
 
 
 func _bad(v: float, warn: float, bad: float) -> Color:
@@ -263,8 +263,8 @@ func _tick_log() -> void:
 	var now := _now()
 	if fps < 30 and now - _fps_low_logged > 10.0 and not game.menu_panel.visible:
 		_fps_low_logged = now
-		log_event("Низкий FPS: %d" % fps)
-	var st := "%s/%s фаза=%s" % [game.mode, game.arena.submode if game.mode == "arena" else "-", PHASES[clampi(game.phase, 0, PHASES.size() - 1)]]
+		log_event(tr("Низкий FPS: %d") % fps)
+	var st := tr("%s/%s фаза=%s") % [game.mode, game.arena.submode if game.mode == "arena" else "-", PHASES[clampi(game.phase, 0, PHASES.size() - 1)]]
 	if st != _last_state:
 		_last_state = st
 		log_event("Состояние: " + st + " · игроки: " + ", ".join(game.names.keys().map(func(i): return "%s(%d)" % [_name(int(i)), int(i)])))
@@ -294,7 +294,7 @@ func _open_log() -> void:
 		log_path = ""
 		return
 	_last_state = ""
-	_write("Rcft %s · %s · %s · сеть: %s · мой id %d · %s" % [VERSION, OS.get_name(), Time.get_datetime_string_from_system(), _mode_text(), multiplayer.get_unique_id(), "хост" if multiplayer.is_server() else "клиент"])
+	_write(tr("Rcft %s · %s · %s · сеть: %s · мой id %d · %s") % [VERSION, OS.get_name(), Time.get_datetime_string_from_system(), _mode_text(), multiplayer.get_unique_id(), tr("хост") if multiplayer.is_server() else tr("клиент")])
 	_write("Поля: ping/jit — пинг и разброс до хоста (мс), loss — потери, upd — обновлений танка в секунду (норма ~30), err — средняя/макс. ошибка позиции (px), gap — самая длинная пауза в данных (с)")
 
 

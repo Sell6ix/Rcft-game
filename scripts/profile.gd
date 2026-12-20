@@ -2,7 +2,7 @@ extends Node
 
 ## Версия игры: у всех игроков в лобби должна совпадать (иначе хост не пустит).
 ## Повышать при каждой новой сборке: X.Y.Z — Y для новых режимов/механик, Z для правок.
-const GAME_VERSION := "0.10.0"
+const GAME_VERSION := "0.11.0"
 const BUILD_DATE := "20.12.2026"
 var sent_version := GAME_VERSION   # отладка: --fake-version=X
 
@@ -67,6 +67,13 @@ var binds: Dictionary = {}       # действие -> physical_keycode осно
 var hints_on := true
 var tutorial_done := false
 var mutator_on := true
+var lang := "ru"            # ru | en
+var fps_cap := 0            # 0 — без ограничения
+var vsync := true
+var fx_low := false         # упрощённые эффекты (для слабых ПК)
+var shake_on := true
+var show_fps := false
+var killcam_on := true
 var rating := 1000.0        # рейтинг Эло (матчи против живых игроков)
 var friends: Dictionary = {} # ник → {rt, m, w, k, lv, seen, together, beat, lost}      # мутатор недели в своих матчах   # обучение пройдено или пропущено
 var hints_seen: Array = []       # режимы, для которых уже показали подсказку
@@ -99,6 +106,13 @@ func _ready() -> void:
 		hints_on = cfg.get_value("s", "hints_on", true)
 		tutorial_done = cfg.get_value("s", "tutorial_done", false)
 		mutator_on = cfg.get_value("s", "mutator_on", true)
+		lang = str(cfg.get_value("s", "lang", "ru"))
+		fps_cap = int(cfg.get_value("s", "fps_cap", 0))
+		vsync = bool(cfg.get_value("s", "vsync", true))
+		fx_low = bool(cfg.get_value("s", "fx_low", false))
+		shake_on = bool(cfg.get_value("s", "shake_on", true))
+		show_fps = bool(cfg.get_value("s", "show_fps", false))
+		killcam_on = bool(cfg.get_value("s", "killcam_on", true))
 		rating = float(cfg.get_value("s", "rating", 1000.0))
 		friends = cfg.get_value("s", "friends", {})
 		hints_seen = cfg.get_value("s", "hints_seen", [])
@@ -108,8 +122,28 @@ func _ready() -> void:
 		quest_day = cfg.get_value("q", "quest_day", "")
 		reroll_day = cfg.get_value("q", "reroll_day", "")
 	if nickname == "":
-		nickname = Net.steam_name() if Net.steam_name() != "" else "Танкист %d" % (randi() % 900 + 100)
+		nickname = Net.steam_name() if Net.steam_name() != "" else tr("Танкист %d") % (randi() % 900 + 100)
 		save()
+	setup_lang()
+
+
+## Языки: русский (исходный) и английский (lang/en.json: русская строка → английская).
+## Надписи на кнопках и метках переводятся сами, строки с %d — через tr().
+func setup_lang() -> void:
+	var f := FileAccess.open("res://lang/en.json", FileAccess.READ)
+	if f:
+		var data = JSON.parse_string(f.get_as_text())
+		if typeof(data) == TYPE_DICTIONARY:
+			var t := Translation.new()
+			t.locale = "en"
+			for k in data:
+				t.add_message(k, str(data[k]))
+			TranslationServer.add_translation(t)
+	var use := lang
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--lang="):
+			use = a.substr(7)   # отладка: не сохраняется в профиль
+	TranslationServer.set_locale("en" if use == "en" else "ru")
 
 
 func save() -> void:
@@ -133,6 +167,8 @@ func save() -> void:
 	cfg.set_value("s", "hints_on", hints_on)
 	cfg.set_value("s", "tutorial_done", tutorial_done)
 	cfg.set_value("s", "mutator_on", mutator_on)
+	for k in ["lang", "fps_cap", "vsync", "fx_low", "shake_on", "show_fps", "killcam_on"]:
+		cfg.set_value("s", k, get(k))
 	cfg.set_value("s", "rating", rating)
 	cfg.set_value("s", "friends", friends)
 	cfg.set_value("s", "hints_seen", hints_seen)
@@ -193,14 +229,14 @@ func add_xp(amount: int) -> Array:
 func display_name(id: String) -> String:
 	for s in SKINS:
 		if s["id"] == id:
-			return "раскраска «%s»" % s["name"]
+			return tr("раскраска «%s»") % s["name"]
 	for e in EMBLEMS + EXHAUSTS:
 		if e[0] == id:
 			return "«%s»" % e[1]
 	var c: Dictionary = Cards.get_card(id)
 	if c.is_empty():
 		return id
-	return ("класс «%s»" if id.begins_with("cls_") else "карточка «%s»") % c["name"]
+	return (tr("класс «%s»") if id.begins_with("cls_") else tr("карточка «%s»")) % tr(str(c["name"]))
 
 
 ## Что отправляем хосту при входе в игру.

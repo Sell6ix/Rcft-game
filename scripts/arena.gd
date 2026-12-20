@@ -118,7 +118,7 @@ func host_start(humans: Array, p_sub: String, bot_n: int = -1) -> void:
 		ids.append(game.BOT_ID + 1 + i)
 	var names: Dictionary = game.names.duplicate()
 	for i in bot_n:
-		names[game.BOT_ID + 1 + i] = ("Союзник %d" if p_sub == "coop" else "Бот %d") % (i + 1)
+		names[game.BOT_ID + 1 + i] = (tr("Союзник %d") if p_sub == "coop" else tr("Бот %d")) % (i + 1)
 	if p_sub != "ffa":
 		rounds_mode = false
 	_round_ids = ids.duplicate()
@@ -817,7 +817,7 @@ func rpc_arena_pick(card_id: String) -> void:
 			found = i
 			break
 	if found == -1:
-		print("[cards] отклонён выбор %s от %d: нет в предложениях" % [card_id, sender])
+		print(tr("[cards] отклонён выбор %s от %d: нет в предложениях") % [card_id, sender])
 		_send_offers(sender)
 		return
 	pending[sender].remove_at(found)
@@ -869,7 +869,7 @@ func rpc_arena_card(id: int, card_id: String) -> void:
 		if card_id.begins_with("syn_"):
 			game.progress.event("synergy")
 	if game.autotest:
-		print("[autotest] arena %s взял %s (уровень %d)" % [id, card_id, level.get(id, 0)])
+		print(tr("[autotest] arena %s взял %s (уровень %d)") % [id, card_id, level.get(id, 0)])
 	game.refresh_arena_hud()
 
 
@@ -1223,7 +1223,7 @@ func _host_coop() -> void:
 
 @rpc("authority", "call_local", "reliable")
 func rpc_wave_countdown(next_wave: int, sec: int) -> void:
-	game.flash_text("Волна %d через %d…" % [next_wave, sec], 1.1)
+	game.flash_text(tr("Волна %d через %d…") % [next_wave, sec], 1.1)
 
 
 func _team_center(t: int) -> Vector2:
@@ -1459,8 +1459,8 @@ func rpc_spawn_wave(w: int, list: Array, special: String = "") -> void:
 		"meteors": tag = " — метеоритный дождь!"
 		"elite": tag = " — элитный отряд!"
 	if boss_name != "":
-		tag = " — босс %s!" % boss_name
-	game.flash_text("Волна %d%s" % [w, tag], 2.2 if tag != "" else 0.8)
+		tag = tr(" — босс %s!") % boss_name
+	game.flash_text(tr("Волна %d%s") % [w, tag], 2.2 if tag != "" else 0.8)
 	Sfx.play("level", null, -6.0)
 	game.refresh_arena_hud()
 
@@ -1481,9 +1481,9 @@ func rpc_wave_cleared(w: int) -> void:
 	if game.autotest:
 		print("[autotest] wave %d cleared" % w)
 	if w % 5 == 0:
-		game.flash_text("Босс повержен! Трофей — новая способность.\nВраги усиливаются: у каждого +%d карт." % mini(w / 5, 4), 3.5)
+		game.flash_text(tr("Босс повержен! Трофей — новая способность.\nВраги усиливаются: у каждого +%d карт.") % mini(w / 5, 4), 3.5)
 	else:
-		game.flash_text("Волна %d отбита!" % w)
+		game.flash_text(tr("Волна %d отбита!") % w)
 	game.refresh_arena_hud()
 
 

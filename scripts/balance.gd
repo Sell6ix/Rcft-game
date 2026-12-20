@@ -83,7 +83,7 @@ func on_round(winner_team: int) -> void:
 	var dec := maxi(1, a_wins + b_wins)
 	var pct := 100.0 * a_wins / dec
 	results.append([cfg[0], pct])
-	print("[balance] %-16s A %2d : %2d B  ничьих %2d  → %3d%%" % [cfg[0], a_wins, b_wins, draws, int(pct)])
+	print(tr("[balance] %-16s A %2d : %2d B  ничьих %2d  → %3d%%") % [cfg[0], a_wins, b_wins, draws, int(pct)])
 	idx += 1
 	if idx >= configs.size():
 		print("[balance] DONE")

@@ -175,7 +175,7 @@ func _physics_process(delta: float) -> void:
 		var dbg: Array = []
 		for i in standing():
 			var tk0: Node2D = game.tanks[i]
-			dbg.append("%d:л%d/чп%d/ai%d@(%d,%d)r%.1f v%d sp%.1f n%.1f %s" % [i, lap[i], next_cp[i], ai_idx.get(i, -1), tk0.position.x, tk0.position.y, tk0.rotation, tk0.get_real_velocity().length(), tk0.spin_left, tk0.nitro_left, str(held.get(i, []))])
+			dbg.append(tr("%d:л%d/чп%d/ai%d@(%d,%d)r%.1f v%d sp%.1f n%.1f %s") % [i, lap[i], next_cp[i], ai_idx.get(i, -1), tk0.position.x, tk0.position.y, tk0.rotation, tk0.get_real_velocity().length(), tk0.spin_left, tk0.nitro_left, str(held.get(i, []))])
 		print("[racedbg] %s t=%d %s" % [cur()["name"], int(_t0), " ".join(dbg)])
 	var c := cps()
 	for id in game.tanks:
@@ -416,7 +416,7 @@ func rpc_race_cp(id: int, n: int, l: int) -> void:
 	lap[id] = l
 	if id == multiplayer.get_unique_id():
 		if new_lap and l < laps:
-			game.flash_text("Круг %d / %d" % [l + 1, laps] + ("  — последний!" if l + 1 == laps else ""), 1.0)
+			game.flash_text(tr("Круг %d / %d") % [l + 1, laps] + (tr("  — последний!") if l + 1 == laps else ""), 1.0)
 			Sfx.play("level", null, -6.0)
 		elif not new_lap:
 			Sfx.play("card_pick", null, -14.0)
@@ -426,8 +426,8 @@ func _host_finish(id: int) -> void:
 	if game.autotest:
 		var info: Array = []
 		for i in standing():
-			info.append("%d:круг%d/чп%d" % [i, lap[i], next_cp[i]])
-		print("[race] %s финиш %d за %.1f с  %s" % [cur()["name"], id, _t0, " ".join(info)])
+			info.append(tr("%d:круг%d/чп%d") % [i, lap[i], next_cp[i]])
+		print(tr("[race] %s финиш %d за %.1f с  %s") % [cur()["name"], id, _t0, " ".join(info)])
 	game.rpc_float.rpc(game.tanks[id].position + Vector2(0, -40), "ФИНИШ!", Color(1, 0.9, 0.3))
 	game._host_finish_round(int(game.teams[id]))
 
@@ -541,8 +541,8 @@ func hud_text() -> String:
 	var parts: Array = []
 	for t in game.team_ids():
 		parts.append("%s %d" % [game._team_name(t), int(game.wins.get(t, 0))])
-	var head: String = "%s · круг %d/%d · место %d/%d" % [cur()["name"], mini(int(lap.get(me, 0)) + 1, laps), laps, place, st.size()] if place > 0 else cur()["name"]
-	return head + "     победы: " + ", ".join(parts) + " (до %d)" % WINS
+	var head: String = tr("%s · круг %d/%d · место %d/%d") % [cur()["name"], mini(int(lap.get(me, 0)) + 1, laps), laps, place, st.size()] if place > 0 else cur()["name"]
+	return head + "     победы: " + ", ".join(parts) + tr(" (до %d)") % WINS
 
 
 func item_text() -> String:
@@ -552,7 +552,7 @@ func item_text() -> String:
 	var names: Array = []
 	for it in h:
 		names.append(ITEMS[it][0])
-	return "ЛКМ / E — %s" % " + ".join(names)
+	return tr("ЛКМ / E — %s") % " + ".join(names)
 
 
 func _process(_delta: float) -> void:

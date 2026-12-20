@@ -114,7 +114,7 @@ func _on_load_selected(i: int) -> void:
 	if not m.is_empty():
 		map = m
 		_name_edit.text = str(map.get("name", ""))
-		_status.text = "Открыта карта «%s»" % _name_edit.text
+		_status.text = tr("Открыта карта «%s»") % _name_edit.text
 		queue_redraw()
 
 
@@ -188,7 +188,7 @@ func _save() -> void:
 	var f := FileAccess.open("%s/%s.json" % [DIR, n], FileAccess.WRITE)
 	f.store_string(JSON.stringify(map))
 	f.close()
-	_status.text = "Сохранено: «%s». Выберите её кнопкой «Карта раундов» в меню или лобби." % n
+	_status.text = tr("Сохранено: «%s». Выберите её кнопкой «Карта раундов» в меню или лобби.") % n
 	_refresh_list()
 
 
