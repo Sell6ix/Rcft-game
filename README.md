@@ -1,6 +1,6 @@
 # Rcft — сборка для Windows
 
-Сборка от 18.12 (ночь): «Гонки» с предметами, 5 трасс.
+Сборка v0.10.0 от 20.12: версия игры, проверка способностей, новый гараж.
 
 Скачать: [rcft_windows.zip](https://github.com/Sell6ix/Rcft-game/raw/claude/project-thread-bh5zi4/rcft_windows.zip)
 
