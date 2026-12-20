@@ -2,7 +2,7 @@ extends Node
 
 ## Версия игры: у всех игроков в лобби должна совпадать (иначе хост не пустит).
 ## Повышать при каждой новой сборке: X.Y.Z — Y для новых режимов/механик, Z для правок.
-const GAME_VERSION := "0.12.0"
+const GAME_VERSION := "0.13.0"
 const BUILD_DATE := "20.12.2026"
 var sent_version := GAME_VERSION   # отладка: --fake-version=X
 
@@ -74,6 +74,8 @@ var fx_low := false         # упрощённые эффекты (для сла
 var shake_on := true
 var show_fps := false
 var killcam_on := true
+var colorblind := false     # режим для дальтоников: палитра Окабэ–Ито + значки-фигуры над танками
+var ui_scale := 1.0         # размер игрового интерфейса (HUD, ники над танками), 0.8–1.3
 var rating := 1000.0        # рейтинг Эло (матчи против живых игроков)
 var friends: Dictionary = {} # ник → {rt, m, w, k, lv, seen, together, beat, lost}      # мутатор недели в своих матчах   # обучение пройдено или пропущено
 var hints_seen: Array = []       # режимы, для которых уже показали подсказку
@@ -113,6 +115,8 @@ func _ready() -> void:
 		shake_on = bool(cfg.get_value("s", "shake_on", true))
 		show_fps = bool(cfg.get_value("s", "show_fps", false))
 		killcam_on = bool(cfg.get_value("s", "killcam_on", true))
+		colorblind = bool(cfg.get_value("s", "colorblind", false))
+		ui_scale = clampf(float(cfg.get_value("s", "ui_scale", 1.0)), 0.8, 1.3)
 		rating = float(cfg.get_value("s", "rating", 1000.0))
 		friends = cfg.get_value("s", "friends", {})
 		hints_seen = cfg.get_value("s", "hints_seen", [])
@@ -167,7 +171,7 @@ func save() -> void:
 	cfg.set_value("s", "hints_on", hints_on)
 	cfg.set_value("s", "tutorial_done", tutorial_done)
 	cfg.set_value("s", "mutator_on", mutator_on)
-	for k in ["lang", "fps_cap", "vsync", "fx_low", "shake_on", "show_fps", "killcam_on"]:
+	for k in ["lang", "fps_cap", "vsync", "fx_low", "shake_on", "show_fps", "killcam_on", "colorblind", "ui_scale"]:
 		cfg.set_value("s", k, get(k))
 	cfg.set_value("s", "rating", rating)
 	cfg.set_value("s", "friends", friends)

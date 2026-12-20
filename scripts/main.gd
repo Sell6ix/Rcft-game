@@ -276,6 +276,17 @@ func _handle_cmdline() -> void:
 	if not Profile.tutorial_done and OS.get_cmdline_user_args().is_empty():
 		get_tree().create_timer(0.6).timeout.connect(_offer_tutorial)
 	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--soak"):
+			# отладка: гоняем все режимы подряд и печатаем число нод/объектов/память между ними
+			autotest = true
+			autopilot = true
+			Profile.persist = false
+			Engine.time_scale = 4.0
+			var cyc := int(a.substr(7)) if a.length() > 7 else 2
+			for i in cyc:
+				soak_list.append_array(["duel", "arena", "coop", "poly", "siege", "race", "teams", "ffa", "rounds"])
+			call_deferred("_soak_next")
+			continue
 		if a in ["--autotest", "--autotest-arena", "--autotest-coop", "--autotest-teams", "--autotest-rounds", "--autotest-ffa", "--autotest-poly", "--autotest-siege", "--autotest-race", "--autotest-tutorial"]:
 			autotest = true
 			autopilot = true
@@ -442,6 +453,12 @@ func _handle_cmdline() -> void:
 					if int(id) > 0:
 						parts.append("%d=(%d,%d)" % [id, int(tanks[id].position.x), int(tanks[id].position.y)])
 				print("[netpos] me=%d props=%d %s" % [multiplayer.get_unique_id(), props.size(), " ".join(parts)]))
+		elif a == "--cb":
+			Profile.colorblind = true   # отладка: режим для дальтоников (не сохраняется)
+			call_deferred("apply_graphics")
+		elif a.begins_with("--ui-scale="):
+			Profile.ui_scale = clampf(float(a.substr(11)), 0.8, 1.3)
+			call_deferred("apply_graphics")
 		elif a.begins_with("--relobby="):
 			relobby_mode = a.substr(10)
 		elif a.begins_with("--menu-mock="):
@@ -590,7 +607,13 @@ func _draw() -> void:
 		draw_line(Vector2(world_rect.position.x, y), Vector2(world_rect.end.x, y), grid)
 
 
+## Растёт при каждой очистке мира (новый режим, рематч, выход в меню).
+## Отложенные продолжения (await) сверяют его, чтобы не сработать в чужом матче.
+var world_gen := 0
+
+
 func _clear_world() -> void:
+	world_gen += 1
 	if killcam:
 		killcam.reset()
 	for c in world.get_children():
@@ -931,6 +954,7 @@ func spawn_tank(id: int, pos: Vector2, rot: float) -> void:
 	var t: CharacterBody2D = TankScript.new()
 	var ai: bool = (ai_driven(id) and multiplayer.is_server()) or (autopilot and id == multiplayer.get_unique_id())
 	t.setup(self, id, team_color(id), stats[id], pos, rot, ai)
+	t.marker = team_marker(id)
 	t.display_name = names.get(id, "") if (mode == "arena" or players.size() > 2 or not is_bot(id)) else ""
 	t.skin = profiles.get(id, {}).get("skin", "plain")
 	t.cos = profiles.get(id, {}).get("cos", {})
@@ -1434,7 +1458,51 @@ func same_team(a: int, b: int) -> bool:
 	return a != b and teams.has(a) and teams.has(b) and teams[a] == teams[b]
 
 
+## Режим для дальтоников: палитра Окабэ–Ито (различима при протанопии, дейтеранопии и тританопии).
+const CB_PAL := [Color("e69f00"), Color("56b4e9"), Color("f0e442"), Color("cc79a7"), Color("009e73"), Color("f2f2f2")]
+const CB_TEAMS := [[Color("ffb000"), Color("f0e442")], [Color("5ec8ff"), Color("a8e0ff")]]
+
+
+## Две команды (2 на 2, «Полигон» командами, обычный «Штурм»).
+func two_teams() -> bool:
+	if mode == "duel":
+		return players.size() > 2 and not is_ffa()
+	if mode == "arena":
+		return (arena.submode == "poly" and arena.poly.teams_on) or (arena.submode == "siege" and not arena.siege.solo)
+	return false
+
+
+func _cb_color(id: int) -> Color:
+	if mode == "arena" and arena.submode == "coop":
+		if teams.get(id, 0) == 1:
+			return Color("8e3b74") if arena.bosses.has(id) else Color("cc79a7")
+		var hum: Array = players.filter(func(x): return teams.get(x, 0) != 1)
+		return [CB_PAL[0], CB_PAL[1], CB_PAL[2], CB_PAL[4], CB_PAL[5]][maxi(0, hum.find(id)) % 5]
+	var struct: bool = mode == "arena" and arena.submode == "siege" and arena.siege.is_struct(id)
+	var c: Color
+	if mode == "arena" and arena.submode == "siege" and arena.siege.solo and teams.has(id):
+		c = CB_PAL[int(teams[id]) % CB_PAL.size()]
+	elif two_teams() and teams.has(id):
+		var mates: Array = players.filter(func(x): return teams.get(x, -1) == teams[id] and not (mode == "arena" and arena.submode == "siege" and arena.siege.is_struct(x)))
+		c = CB_TEAMS[int(teams[id]) % 2][maxi(0, mates.find(id)) % 2]
+	else:
+		c = CB_PAL[maxi(0, players.find(id)) % CB_PAL.size()]
+	return c.darkened(0.2) if struct else c
+
+
+## Значок-фигура над танком (режим для дальтоников): в командах — по команде, иначе — по игроку.
+## 0 круг, 1 треугольник, 2 квадрат, 3 ромб, 4 звезда, 5 шестиугольник, 6 крест (враги в «Волнах»).
+func team_marker(id: int) -> int:
+	if mode == "arena" and arena.submode == "coop":
+		return 6 if teams.get(id, 0) == 1 else 0
+	if teams.has(id) and (two_teams() or (mode == "arena" and arena.submode == "siege")):
+		return int(teams[id]) % 6
+	return maxi(0, players.find(id)) % 6
+
+
 func team_color(id: int) -> Color:
+	if Profile.colorblind:
+		return _cb_color(id)
 	if mode == "duel" and players.size() > 2 and not is_ffa():
 		var palette := [[Color("ff8a3d"), Color("ffc15e")], [Color("3dd6ff"), Color("7d8cff")]]
 		var t: int = teams[id]
@@ -1696,8 +1764,8 @@ func host_check_bullet(b: Node2D) -> void:
 		if hit_mult > 0.0 and b.hit_ids.has(id):
 			continue
 		if hit_mult > 0.0:
-			var os: Dictionary = stats[b.owner_id]
-			var mult: float = 1.0 + float(os["bounce_dmg"]) * b.bounces_done
+			var os: Dictionary = stats.get(b.owner_id, {})   # стрелок мог уже выйти из матча
+			var mult: float = 1.0 + float(os.get("bounce_dmg", 0.0)) * b.bounces_done
 			if b.effects and randf() < float(os.get("crit", 0.0)):
 				mult *= float(os.get("crit_mult", 2.0))
 				rpc_float.rpc(t.position + Vector2(0, -30), "КРИТ!", Color(1, 0.85, 0.2))
@@ -1731,7 +1799,7 @@ func host_check_bullet(b: Node2D) -> void:
 
 ## «Цепная молния»: урон перескакивает на ближайших врагов.
 func _host_chain(first: int, owner_id: int, from: Vector2, dmg: float) -> void:
-	var s: Dictionary = stats[owner_id]
+	var s: Dictionary = stats.get(owner_id, {})
 	var hit: Array = [first]
 	var p := from
 	for j in int(s.get("chain_jumps", 1)):
@@ -2237,8 +2305,9 @@ func _host_finish_round(winner: int) -> void:
 	if winner != -1:
 		wins[winner] += 1
 	rpc_round_result.rpc(winner, wins)
+	var gen := world_gen
 	await get_tree().create_timer(1.5).timeout
-	if mode != "duel" or phase == Phase.MENU:
+	if mode != "duel" or phase == Phase.MENU or gen != world_gen:
 		return
 	if winner != -1 and wins[winner] >= wins_to_win():
 		rpc_match_over.rpc(winner)
@@ -2301,8 +2370,9 @@ func rpc_show_pick(picks: Dictionary) -> void:
 	var me := multiplayer.get_unique_id()
 	var mine := picks.has(me)
 	if killcam.active:
+		var gen := world_gen
 		await killcam.finished
-		if phase != Phase.PICK:
+		if phase != Phase.PICK or gen != world_gen:
 			return
 	if mine:
 		var options: Array = picks[me]
@@ -2337,16 +2407,19 @@ func _host_apply_pick(picker: int, idx: int) -> void:
 	if tutorial.on:
 		tutorial.on_pick_done()
 	if pending_picks.is_empty():
+		var gen := world_gen
 		await get_tree().create_timer(0.8).timeout
-		if mode == "duel" and phase != Phase.MENU:
+		if mode == "duel" and phase != Phase.MENU and gen == world_gen:
 			_host_next_round()
 
 
 @rpc("authority", "call_local", "reliable")
 func rpc_card_applied(picker: int, card_id: String) -> void:
-	if _quick_spectator():
+	if _quick_spectator() or not stats.has(picker):
 		return
 	Cards.apply(stats[picker], card_id)
+	if not cards_taken.has(picker):
+		cards_taken[picker] = []
 	cards_taken[picker].append(card_id)
 	pending_picks.erase(picker)
 	if picker == multiplayer.get_unique_id():
@@ -3144,7 +3217,78 @@ func rpc_back_to_lobby() -> void:
 		get_tree().create_timer(1.0).timeout.connect(_autostart.bind(m))
 
 
+var soak_list: Array = []
+var soak_runs := 0
+var _soak_base := {}
+var _soak_token := 0
+var _soak_prev := {}
+
+
+func _soak_walk(n: Node, cnt: Dictionary) -> void:
+	for c in n.get_children():
+		var k := str(n.get_path()).replace("/root/", "") + " > " + c.get_class()
+		cnt[k] = int(cnt.get(k, 0)) + 1
+		_soak_walk(c, cnt)
+
+
+func _soak_stats() -> Dictionary:
+	return {"nodes": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
+		"orphans": int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)),
+		"objects": int(Performance.get_monitor(Performance.OBJECT_COUNT)),
+		"res": int(Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT)),
+		"mem_mb": snappedf(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, 0.1)}
+
+
+func _soak_next() -> void:
+	_soak_token += 1
+	_show_menu("")
+	await get_tree().create_timer(1.0).timeout
+	await get_tree().process_frame
+	var st := _soak_stats()
+	if _soak_base.is_empty():
+		_soak_base = st
+	print("[soak] after %d runs: %s (start %s)" % [soak_runs, st, _soak_base])
+	var cnt := {}
+	_soak_walk(get_tree().root, cnt)
+	if not _soak_prev.is_empty():
+		for k in cnt:
+			if int(cnt[k]) != int(_soak_prev.get(k, 0)):
+				print("[soak]   %s: %d -> %d" % [k, int(_soak_prev.get(k, 0)), int(cnt[k])])
+	_soak_prev = cnt
+	if soak_list.is_empty():
+		print("[soak] DONE")
+		get_tree().quit()
+		return
+	var m: String = soak_list.pop_front()
+	soak_runs += 1
+	print("[soak] run %d: %s" % [soak_runs, m])
+	arena.match_time = 45.0
+	arena.round_time = 25.0
+	arena.rounds_mode = m == "rounds"
+	var tok := _soak_token
+	# сторож: режим не закончился сам за 70 с реального времени — идём дальше
+	get_tree().create_timer(150.0, true, false, true).timeout.connect(func() -> void:
+		if tok == _soak_token:
+			print("[soak] timeout in ", m)
+			_soak_next())
+	match m:
+		"arena", "rounds": _start_bot_arena()
+		"coop": _start_bot_coop()
+		"poly": _start_bot_poly()
+		"siege": _start_bot_siege()
+		"race": _start_bot_race()
+		"teams": _start_bot_teams()
+		"ffa": _start_bot_ffa()
+		_: _start_bot_match()
+
+
 func _autotest_end() -> void:
+	if not soak_list.is_empty() or soak_runs > 0:
+		var tok := _soak_token
+		get_tree().create_timer(1.0).timeout.connect(func() -> void:
+			if tok == _soak_token:
+				_soak_next())
+		return
 	if quick:
 		return  # быстрый онлайн: проверяем автоматический следующий матч
 	if relobby_mode != "":
@@ -3160,6 +3304,31 @@ func apply_graphics() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if Profile.vsync else DisplayServer.VSYNC_DISABLED)
 	if fps_label:
 		fps_label.visible = Profile.show_fps
+	apply_ui_scale()
+	# перекрасить танки на лету, если переключили режим для дальтоников
+	for id in tanks:
+		if is_instance_valid(tanks[id]) and not tanks[id].dead:
+			tanks[id].color = team_color(id)
+			tanks[id].marker = team_marker(id)
+			tanks[id].queue_redraw()
+
+
+## Размер HUD: каждый элемент растёт от своего угла/края экрана, чтобы не уезжать за край.
+func apply_ui_scale() -> void:
+	if hud == null:
+		return
+	var s := Profile.ui_scale
+	var vs := Vector2(1280, 720)
+	for c in hud.get_children():
+		if not c is Control:
+			continue
+		var ctl: Control = c
+		var r := Rect2(ctl.position, ctl.size)
+		var cen := r.get_center()
+		var px := 0.0 if cen.x < vs.x / 3.0 else (r.size.x * 0.5 if cen.x < vs.x * 2.0 / 3.0 else r.size.x)
+		var py := 0.0 if cen.y < vs.y / 3.0 else (r.size.y * 0.5 if cen.y < vs.y * 2.0 / 3.0 else r.size.y)
+		ctl.pivot_offset = Vector2(px, py)
+		ctl.scale = Vector2(s, s)
 
 
 var fps_label: Label

@@ -1198,10 +1198,11 @@ func _host_coop() -> void:
 				rpc_heal_full.rpc(id)
 	# пауза между волнами: минимум 4 с, и ждём, пока люди выберут карточки (не дольше 45 с)
 	var waited := 0.0
+	var gen: int = game.world_gen
 	while waited < 45.0:
 		await get_tree().create_timer(0.5).timeout
 		waited += 0.5
-		if not active:
+		if not active or gen != game.world_gen:
 			return
 		var picking := false
 		for id in _coop_humans():
@@ -1215,7 +1216,7 @@ func _host_coop() -> void:
 	for c in [3, 2, 1]:
 		rpc_wave_countdown.rpc(wave + 1, c)
 		await get_tree().create_timer(1.0).timeout
-		if not active:
+		if not active or gen != game.world_gen:
 			return
 	_spawn_wave(wave + 1)
 	_wave_pending = false

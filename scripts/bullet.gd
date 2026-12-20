@@ -129,7 +129,22 @@ func die() -> void:
 	queue_free()
 
 
+var _hostile := -1   # -1 ещё не знаем, 0 свой, 1 вражеский (для обводки в режиме дальтоников)
+
+
+func _draw_cb_ring() -> void:
+	if not Profile.colorblind or game == null:
+		return
+	if _hostile < 0:
+		var me := multiplayer.get_unique_id()
+		_hostile = 0 if owner_id == me or game.same_team(owner_id, me) else 1
+	if _hostile == 1:
+		draw_arc(Vector2.ZERO, radius + 2.5, 0, TAU, 14, Color(0, 0, 0, 0.9), 2.5)
+		draw_arc(Vector2.ZERO, radius + 4.5, 0, TAU, 14, Color(1, 1, 1, 0.85), 1.5)
+
+
 func _draw() -> void:
+	_draw_cb_ring()
 	if Art.enabled():
 		for i in trail.size():
 			var c2 := color

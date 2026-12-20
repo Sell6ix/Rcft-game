@@ -10,6 +10,7 @@ var _waiting := ""         # действие, для которого ждём 
 var _hints_btn: Button
 var _info: Label
 var _gfx: Dictionary = {}   # ключ → кнопка
+const UI_STEPS := [0.8, 0.9, 1.0, 1.1, 1.2, 1.3]
 const FPS_STEPS := [0, 30, 60, 120, 144, 240]
 
 
@@ -88,6 +89,10 @@ func _ready() -> void:
 	gb.call("shake", func() -> void: Profile.shake_on = not Profile.shake_on)
 	gb.call("showfps", func() -> void: Profile.show_fps = not Profile.show_fps)
 	gb.call("killcam", func() -> void: Profile.killcam_on = not Profile.killcam_on)
+	gb.call("cb", func() -> void: Profile.colorblind = not Profile.colorblind)
+	gb.call("uiscale", func() -> void:
+		var i := UI_STEPS.find(snappedf(Profile.ui_scale, 0.1))
+		Profile.ui_scale = UI_STEPS[(i + 1) % UI_STEPS.size()])
 	# правая колонка — управление
 	var right := VBoxContainer.new()
 	right.position = Vector2(640, 100)
@@ -182,6 +187,10 @@ func _refresh() -> void:
 	_gfx["shake"].text = tr("Тряска экрана: %s") % on.call(Profile.shake_on)
 	_gfx["showfps"].text = tr("Счётчик FPS: %s") % on.call(Profile.show_fps)
 	_gfx["killcam"].text = tr("Повтор гибели: %s") % on.call(Profile.killcam_on)
+	_gfx["cb"].text = tr("Для дальтоников: %s") % on.call(Profile.colorblind)
+	_gfx["cb"].tooltip_text = tr("Цвета, различимые при любом типе дальтонизма, значки-фигуры над танками\nи обводка у вражеских снарядов")
+	_gfx["uiscale"].text = tr("Размер интерфейса: %d%%") % int(round(Profile.ui_scale * 100.0))
+	_gfx["uiscale"].tooltip_text = tr("Размер игрового интерфейса: счёт, способность, мини-карта, ники над танками")
 	for action in _bind_btns:
 		var b: Button = _bind_btns[action]
 		b.text = "… нажмите клавишу" if _waiting == action else C.key_name(C.primary(action))

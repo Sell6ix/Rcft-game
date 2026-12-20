@@ -688,8 +688,9 @@ func _host_round_end(winner: int, reason: String, carrier: int = 0) -> void:
 		coins[id] = int(coins[id]) + bonus
 	var final: bool = team_wins.any(func(x): return int(x) >= WIN_ROUNDS)
 	rpc_round_end.rpc(winner, reason, team_wins, coins, final, carrier)
+	var gen: int = game.world_gen
 	await get_tree().create_timer(4.0).timeout
-	if not on:
+	if not on or gen != game.world_gen:
 		return
 	if final:
 		arena.rpc_arena_over.rpc(arena.score, arena.kills)

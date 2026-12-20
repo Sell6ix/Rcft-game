@@ -11,6 +11,7 @@ const WAGON_RANGE := 420.0
 var game: Node
 var peer_id := 0
 var display_name := ""
+var marker := -1            # значок-фигура для режима дальтоников (game.team_marker)
 var skin := "plain"
 var cos: Dictionary = {}     # второй цвет, эмблема, выхлоп, вымпел (из профиля)
 var color := Color.WHITE
@@ -529,8 +530,11 @@ func _draw() -> void:
 	var w := 46.0
 	draw_rect(Rect2(-w / 2, top, w, 6), Color(0, 0, 0, 0.6))
 	draw_rect(Rect2(-w / 2, top, w * clampf(hp / maxhp, 0, 1), 6), color.lightened(0.1))
+	if Profile.colorblind and marker >= 0:
+		draw_marker(self, Vector2(-w / 2 - 10, top + 3), marker, color, 6.0 * Profile.ui_scale)
 	if display_name != "":
-		draw_string(ThemeDB.fallback_font, Vector2(-80, top - 4), display_name, HORIZONTAL_ALIGNMENT_CENTER, 160, 13, Color(1, 1, 1, 0.85))
+		var fs := int(round(13 * Profile.ui_scale))
+		draw_string(ThemeDB.fallback_font, Vector2(-80, top - 4), display_name, HORIZONTAL_ALIGNMENT_CENTER, 160, fs, Color(1, 1, 1, 0.85))
 	# магазин
 	var n := int(st["ammo"])
 	var bottom := 22.0 * size_k + 12.0
@@ -548,6 +552,41 @@ func _draw() -> void:
 	if reload_left > 0.0:
 		var k := 1.0 - reload_left / float(st["reload"])
 		draw_rect(Rect2(-w / 2, bottom + 6, w * k, 3), Color(1, 1, 1, 0.6))
+
+
+## Значок-фигура (режим для дальтоников): заливка цветом игрока и тёмная обводка.
+static func draw_marker(ci: CanvasItem, c: Vector2, kind: int, col: Color, r: float) -> void:
+	var pts := PackedVector2Array()
+	match kind:
+		0:
+			ci.draw_circle(c, r + 1.5, Color(0, 0, 0, 0.9))
+			ci.draw_circle(c, r, col)
+			return
+		1:
+			for i in 3:
+				pts.append(c + Vector2.UP.rotated(TAU * i / 3.0) * r * 1.25)
+		2:
+			for v in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+				pts.append(c + v * r * 0.85)
+		3:
+			for i in 4:
+				pts.append(c + Vector2.UP.rotated(TAU * i / 4.0) * r * 1.2)
+		4:
+			for i in 10:
+				pts.append(c + Vector2.UP.rotated(TAU * i / 10.0) * (r * 1.3 if i % 2 == 0 else r * 0.55))
+		5:
+			for i in 6:
+				pts.append(c + Vector2.RIGHT.rotated(TAU * i / 6.0) * r * 1.1)
+		_:
+			ci.draw_line(c + Vector2(-r, -r), c + Vector2(r, r), Color(0, 0, 0, 0.9), 5.0)
+			ci.draw_line(c + Vector2(-r, r), c + Vector2(r, -r), Color(0, 0, 0, 0.9), 5.0)
+			ci.draw_line(c + Vector2(-r, -r), c + Vector2(r, r), col, 2.5)
+			ci.draw_line(c + Vector2(-r, r), c + Vector2(r, -r), col, 2.5)
+			return
+	var outline := pts.duplicate()
+	outline.append(pts[0])
+	ci.draw_colored_polygon(pts, col)
+	ci.draw_polyline(outline, Color(0, 0, 0, 0.9), 1.5)
 
 
 ## «Штурм»: турель стоит на бетонной площадке вместо корпуса с гусеницами.
