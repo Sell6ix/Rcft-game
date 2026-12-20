@@ -180,7 +180,66 @@ const CARDS := [
 
 
 func base_stats() -> Dictionary:
-	return BASE_STATS.duplicate()
+	var s: Dictionary = BASE_STATS.duplicate()
+	if mutator != "":
+		_apply_mutator(s, mutator)
+	return s
+
+
+# ---------- Мутатор недели ----------
+## Каждую неделю (с понедельника) у всех одно и то же правило; хост может выключить.
+const MUTATORS := [
+	{"id": "rockets", "name": "Ракетный день", "desc": "у всех способность «Ракета»,\nперезарядка вдвое быстрее"},
+	{"id": "glass", "name": "Стеклянные пушки", "desc": "урон ×2, здоровье −40%"},
+	{"id": "bouncy", "name": "Попрыгунчики", "desc": "+3 рикошета,\nкаждый рикошет +15% урона"},
+	{"id": "turbo", "name": "Турбо", "desc": "танки быстрее на 35%,\nперезарядка быстрее"},
+	{"id": "heavy", "name": "Тяжёлые снаряды", "desc": "снаряды медленные и крупные,\nурон +30%"},
+	{"id": "fire", "name": "Огненная неделя", "desc": "каждое попадание поджигает"},
+	{"id": "vampire", "name": "Вампиры", "desc": "30% урона лечит стрелка,\nздоровье −20%"},
+	{"id": "smart", "name": "Умные пули", "desc": "все снаряды слегка\nсамонаводятся"},
+]
+var mutator := ""   # активный мутатор матча (ставит хост, см. main.rpc_set_mutator)
+
+
+func week_mutator() -> Dictionary:
+	var week := int((Time.get_unix_time_from_system() + 3 * 86400) / 604800.0)  # недели с понедельника
+	return MUTATORS[week % MUTATORS.size()]
+
+
+func mutator_info(id: String) -> Dictionary:
+	for m in MUTATORS:
+		if m["id"] == id:
+			return m
+	return {}
+
+
+func _apply_mutator(s: Dictionary, id: String) -> void:
+	match id:
+		"rockets":
+			s["ability"] = "rocket"
+			s["ab_cd_mult"] *= 0.5
+		"glass":
+			s["damage"] *= 2.0
+			s["max_hp"] *= 0.6
+		"bouncy":
+			s["bounces"] += 3
+			s["bounce_dmg"] += 0.15
+		"turbo":
+			s["speed"] *= 1.35
+			s["turn_speed"] *= 1.2
+			s["reload"] *= 0.7
+			s["cooldown"] *= 0.8
+		"heavy":
+			s["bullet_speed"] *= 0.6
+			s["bullet_size"] *= 1.8
+			s["damage"] *= 1.3
+		"fire":
+			s["burn"] += 6.0
+		"vampire":
+			s["lifesteal"] += 0.3
+			s["max_hp"] *= 0.8
+		"smart":
+			s["homing"] += 1.4
 
 
 ## Режим «Полигон»: своя ветка классов (15 → 30 → 45 уровень).

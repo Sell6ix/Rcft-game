@@ -118,8 +118,77 @@ func match_end(won: bool) -> void:
 	played[key] = int(played.get(key, 0)) + 1
 	Profile.stats["by_mode"] = played
 	Profile.stats["modes"] = played.size()
+	_rate_match(won)
 	_check_achievements()
 	Profile.save()
+
+
+# ---------- Рейтинг и друзья ----------
+## Рейтинг по системе Эло (старт 1000) меняется только в матчах против живых игроков.
+## Каждый считает свой рейтинг сам по рейтингам соперников из лобби.
+const K_FACTOR := 32.0
+
+
+func _rate_match(won: bool) -> void:
+	var me := game.multiplayer.get_unique_id()
+	var my_team: int = int(game.teams.get(me, -999))
+	var opp: Array = []
+	var mates: Array = []
+	for id in game.players:
+		var pid := int(id)
+		if pid <= 0 or pid == me or not game.profiles.has(pid):
+			continue
+		var same: bool = my_team != -999 and int(game.teams.get(pid, -998)) == my_team
+		if game.mode == "arena" and game.arena.submode == "coop":
+			same = true
+		(mates if same else opp).append(pid)
+	for pid in opp + mates:
+		_remember(pid, won if opp.has(pid) else null)
+	if opp.is_empty():
+		return
+	var sum := 0.0
+	for pid in opp:
+		sum += clampf(float(game.profiles[pid].get("rt", 1000)), 100.0, 4000.0)
+	var opp_rt := sum / opp.size()
+	var e := 1.0 / (1.0 + pow(10.0, (opp_rt - Profile.rating) / 400.0))
+	var before := int(round(Profile.rating))
+	Profile.rating = maxf(100.0, Profile.rating + K_FACTOR * ((1.0 if won else 0.0) - e))
+	var after := int(round(Profile.rating))
+	Profile.stats["rated"] = int(Profile.stats.get("rated", 0)) + 1
+	_toast("Рейтинг: %d → %d (%s%d)" % [before, after, "+" if after >= before else "", after - before])
+
+
+## Запоминаем друга: его статистику из лобби и наш общий счёт.
+func _remember(pid: int, i_won: Variant) -> void:
+	var p: Dictionary = game.profiles[pid]
+	var n: String = str(p.get("name", "?")).left(24)
+	var f: Dictionary = Profile.friends.get(n, {})
+	var st: Dictionary = p.get("st", {}) if typeof(p.get("st", {})) == TYPE_DICTIONARY else {}
+	f["rt"] = clampi(int(p.get("rt", 1000)), 100, 4000)
+	f["m"] = maxi(0, int(st.get("m", 0))) + 1
+	f["w"] = maxi(0, int(st.get("w", 0)))
+	f["k"] = maxi(0, int(st.get("k", 0)))
+	f["lv"] = clampi(int(st.get("lv", 1)), 1, 999)
+	f["seen"] = today()
+	f["together"] = int(f.get("together", 0)) + 1
+	if i_won != null:
+		if i_won:
+			f["beat"] = int(f.get("beat", 0)) + 1
+		else:
+			f["lost"] = int(f.get("lost", 0)) + 1
+	Profile.friends[n] = f
+
+
+func friends_rows() -> Array:
+	var rows: Array = [{"name": Profile.nickname + " (вы)", "rt": int(round(Profile.rating)), "m": int(Profile.stats.get("match", 0)),
+		"w": int(Profile.stats.get("win", 0)), "k": int(Profile.stats.get("kill", 0)), "lv": Profile.level(), "me": true}]
+	for n in Profile.friends:
+		var f: Dictionary = Profile.friends[n]
+		var r := f.duplicate()
+		r["name"] = n
+		rows.append(r)
+	rows.sort_custom(func(a, b): return int(a["rt"]) > int(b["rt"]))
+	return rows
 
 
 func mode_key() -> String:
@@ -195,6 +264,88 @@ func _build() -> void:
 		panel.visible = false
 		game.refresh_progress_btn())
 	panel.add_child(close)
+	var fr := Button.new()
+	fr.text = "Рейтинг друзей"
+	fr.position = Vector2(900, 650)
+	fr.size = Vector2(240, 48)
+	fr.focus_mode = Control.FOCUS_NONE
+	fr.add_theme_font_size_override("font_size", 20)
+	fr.pressed.connect(open_friends)
+	panel.add_child(fr)
+
+
+var _fpanel: ColorRect
+var _fgrid: GridContainer
+
+
+func open_friends() -> void:
+	if panel == null:
+		_build()
+	if _fpanel == null:
+		_fpanel = ColorRect.new()
+		_fpanel.color = Color(0.04, 0.05, 0.08, 0.98)
+		_fpanel.size = Vector2(1280, 720)
+		_fpanel.mouse_filter = Control.MOUSE_FILTER_STOP
+		game.ui.add_child(_fpanel)
+		var t := Label.new()
+		t.text = "Рейтинг друзей"
+		t.add_theme_font_size_override("font_size", 32)
+		t.size = Vector2(1280, 44)
+		t.position = Vector2(0, 20)
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_fpanel.add_child(t)
+		var sub := Label.new()
+		sub.text = "Рейтинг растёт за победы над живыми игроками (против сильных — больше). Друзья попадают сюда после общего матча."
+		sub.modulate = Color(1, 1, 1, 0.6)
+		sub.size = Vector2(1280, 24)
+		sub.position = Vector2(0, 68)
+		sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_fpanel.add_child(sub)
+		var sc := ScrollContainer.new()
+		sc.position = Vector2(60, 110)
+		sc.size = Vector2(1160, 520)
+		_fpanel.add_child(sc)
+		_fgrid = GridContainer.new()
+		_fgrid.columns = 9
+		_fgrid.add_theme_constant_override("h_separation", 26)
+		_fgrid.add_theme_constant_override("v_separation", 8)
+		sc.add_child(_fgrid)
+		var back := Button.new()
+		back.text = "Назад"
+		back.position = Vector2(540, 650)
+		back.size = Vector2(200, 48)
+		back.focus_mode = Control.FOCUS_NONE
+		back.add_theme_font_size_override("font_size", 20)
+		back.pressed.connect(func() -> void: _fpanel.visible = false)
+		_fpanel.add_child(back)
+	for c in _fgrid.get_children():
+		c.queue_free()
+	var heads := ["#", "Игрок", "Рейтинг", "Уровень", "Матчей", "Побед", "Уничтожил", "Сыграли вместе", "Ваш счёт с ним"]
+	for h in heads:
+		_fgrid.add_child(_cell(h, 15, Color(1, 1, 1, 0.55)))
+	var rows := friends_rows()
+	for i in rows.size():
+		var r: Dictionary = rows[i]
+		var me: bool = r.get("me", false)
+		var col := Color(0.6, 1.0, 0.8) if me else Color.WHITE
+		var medal: String = ["🥇", "🥈", "🥉"][i] if i < 3 else str(i + 1)
+		var vals := [medal, str(r["name"]), str(int(r["rt"])), str(int(r.get("lv", 1))), str(int(r.get("m", 0))), str(int(r.get("w", 0))), str(int(r.get("k", 0))),
+			"—" if me else str(int(r.get("together", 0))), "—" if me else "%d : %d" % [int(r.get("beat", 0)), int(r.get("lost", 0))]]
+		for v in vals:
+			_fgrid.add_child(_cell(v, 18, col))
+	if rows.size() == 1:
+		var l := _cell("Пока только вы. Сыграйте с друзьями через Steam или по IP — они появятся здесь.", 16, Color(1, 1, 1, 0.6))
+		_fgrid.add_child(l)
+	_fpanel.visible = true
+	_fpanel.move_to_front()
+
+
+func _cell(text: String, fs: int, col: Color) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", fs)
+	l.modulate = col
+	return l
 
 
 func _column(pos: Vector2, w: float, head: String) -> VBoxContainer:
@@ -265,6 +416,7 @@ func _refresh() -> void:
 		"Уничтожено: %d" % kills,
 		"Потеряно танков: %d" % deaths,
 		"Соотношение: %.2f" % (float(kills) / maxf(1.0, float(deaths))),
+		"Рейтинг: %d (матчей с людьми: %d)" % [int(round(Profile.rating)), int(s.get("rated", 0))],
 		"Карточек взято: %d" % int(s.get("card", 0)),
 		"Способностей применено: %d" % int(s.get("ability", 0)),
 		"Лучшая волна: %d" % int(s.get("best_wave", 0)),

@@ -107,6 +107,7 @@ func _ready() -> void:
 
 
 func host_start(humans: Array, p_sub: String, bot_n: int = -1) -> void:
+	game.host_sync_mutator(p_sub in ["ffa", "coop", "siege"])
 	round_no = 1
 	round_wins.clear()
 	perm.clear()

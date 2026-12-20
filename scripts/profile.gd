@@ -65,7 +65,10 @@ var vol_music := 0.7
 var vol_sfx := 0.9
 var binds: Dictionary = {}       # действие -> physical_keycode основной клавиши
 var hints_on := true
-var tutorial_done := false   # обучение пройдено или пропущено
+var tutorial_done := false
+var mutator_on := true
+var rating := 1000.0        # рейтинг Эло (матчи против живых игроков)
+var friends: Dictionary = {} # ник → {rt, m, w, k, lv, seen, together, beat, lost}      # мутатор недели в своих матчах   # обучение пройдено или пропущено
 var hints_seen: Array = []       # режимы, для которых уже показали подсказку
 # задания, достижения, статистика
 var stats: Dictionary = {}       # счётчики за всё время (матчи, победы, уничтожено, флаги…)
@@ -95,6 +98,9 @@ func _ready() -> void:
 		binds = cfg.get_value("s", "binds", {})
 		hints_on = cfg.get_value("s", "hints_on", true)
 		tutorial_done = cfg.get_value("s", "tutorial_done", false)
+		mutator_on = cfg.get_value("s", "mutator_on", true)
+		rating = float(cfg.get_value("s", "rating", 1000.0))
+		friends = cfg.get_value("s", "friends", {})
 		hints_seen = cfg.get_value("s", "hints_seen", [])
 		stats = cfg.get_value("q", "stats", {})
 		achievements = cfg.get_value("q", "achievements", [])
@@ -126,6 +132,9 @@ func save() -> void:
 	cfg.set_value("s", "binds", binds)
 	cfg.set_value("s", "hints_on", hints_on)
 	cfg.set_value("s", "tutorial_done", tutorial_done)
+	cfg.set_value("s", "mutator_on", mutator_on)
+	cfg.set_value("s", "rating", rating)
+	cfg.set_value("s", "friends", friends)
 	cfg.set_value("s", "hints_seen", hints_seen)
 	cfg.set_value("q", "stats", stats)
 	cfg.set_value("q", "achievements", achievements)
@@ -196,7 +205,8 @@ func display_name(id: String) -> String:
 
 ## Что отправляем хосту при входе в игру.
 func public_info() -> Dictionary:
-	return {"name": nickname, "color": color, "skin": skin, "cards": card_pool(), "classes": class_pool(), "ver": sent_version, "cos": cosmetics()}
+	return {"name": nickname, "color": color, "skin": skin, "cards": card_pool(), "classes": class_pool(), "ver": sent_version, "cos": cosmetics(),
+		"rt": int(round(rating)), "st": {"m": int(stats.get("match", 0)), "w": int(stats.get("win", 0)), "k": int(stats.get("kill", 0)), "lv": level()}}
 
 
 ## Внешний вид для других игроков (передаётся в лобби).

@@ -60,9 +60,9 @@ func host_send() -> void:
 			var cd: Dictionary = Cards.get_card(str(c))
 			names.append(str(cd.get("name", c)))
 		var bh: Array = best_hit.get(id, [0.0, 0])
-		rows.append({"id": id, "name": game._player_name(id), "dmg": int(round(float(dmg.get(id, 0.0)))),
+		rows.append({"id": id, "name": _nm(id), "dmg": int(round(float(dmg.get(id, 0.0)))),
 			"kills": int(kills.get(id, 0)), "deaths": int(deaths.get(id, 0)), "cards": names,
-			"hit": int(round(float(bh[0]))), "hit_on": game._player_name(int(bh[1])) if int(bh[0]) > 0 else "",
+			"hit": int(round(float(bh[0]))), "hit_on": _nm(int(bh[1])) if int(bh[0]) > 0 else "",
 			"streak": int(best_streak.get(id, 0)), "wins": _wins_of(id)})
 	var hl: Array = []
 	var top: Dictionary = _top(rows, "dmg")
@@ -92,6 +92,10 @@ func _wins_of(id: int) -> int:
 	if game.mode == "arena":
 		return int(game.arena.round_wins.get(id, 0))
 	return 0
+
+
+func _nm(id: int) -> String:
+	return str(game.names.get(id, "Бот" if game.is_bot(id) else "Игрок"))
 
 
 func _pl(n: int, one: String, few: String, many: String) -> String:

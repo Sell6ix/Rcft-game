@@ -41,6 +41,7 @@ var recap: Node
 var recap_panel: Control
 var tutorial: Node
 var market: Control
+var mutator_btn: Button
 var recap_box: VBoxContainer
 var race: Node2D
 const MapEditorScript := preload("res://scripts/editor.gd")
@@ -471,6 +472,10 @@ func _handle_cmdline() -> void:
 		elif a.begins_with("--market-test="):
 			market._offline_test = a.substr(14)
 			get_tree().create_timer(0.8).timeout.connect(func() -> void: market.open())
+		elif a == "--friends-demo":
+			Profile.persist = false
+			Profile.friends = {"Lexa": {"rt": 1064, "m": 41, "w": 22, "k": 310, "lv": 9, "together": 12, "beat": 5, "lost": 7}, "Dimon": {"rt": 968, "m": 18, "w": 6, "k": 95, "lv": 4, "together": 6, "beat": 4, "lost": 2}}
+			get_tree().create_timer(0.8).timeout.connect(func() -> void: progress.open_friends())
 		elif a == "--start-tutorial":
 			Profile.persist = false
 			call_deferred("_start_tutorial")
@@ -1315,6 +1320,7 @@ func _make_teams(humans: Array, want_2v2: bool) -> Array:
 
 
 func _start_duel(p_players: Array, p_teams: Dictionary, p_race: bool = false) -> void:
+	host_sync_mutator(not p_race and not tutorial.on)
 	rpc_duel_init.rpc(p_players, names, p_teams, p_race)
 	_host_next_round()
 
@@ -2608,7 +2614,8 @@ func rpc_register_profile(info: Dictionary) -> void:
 		var n := str(info.get("name", "Игрок")).substr(0, 24)
 		names[sender] = n
 		profiles[sender] = {"name": n, "color": str(info.get("color", "ffffff")), "skin": str(info.get("skin", "plain")),
-			"cards": info.get("cards", []), "classes": info.get("classes", []), "ver": ver, "cos": _clean_cos(info.get("cos", {}))}
+			"cards": info.get("cards", []), "classes": info.get("classes", []), "ver": ver, "cos": _clean_cos(info.get("cos", {})),
+			"rt": clampi(int(info.get("rt", 1000)), 100, 4000), "st": _clean_st(info.get("st", {}))}
 		rpc_lobby.rpc(names, profiles)
 
 
@@ -3128,7 +3135,14 @@ func _refresh_lobby() -> void:
 	var ids: Array = names.keys()
 	ids.sort()
 	for id in ids:
-		lines.append(("★ " if id == 1 else "• ") + str(names[id]))
+		var prt: String = " · рейтинг %d" % int(profiles[id].get("rt", 1000)) if profiles.has(id) and profiles[id].has("rt") else ""
+		lines.append(("★ " if id == 1 else "• ") + str(names[id]) + prt)
+	var wm: Dictionary = Cards.week_mutator()
+	lines.append("")
+	if multiplayer.is_server():
+		lines.append("Мутатор недели: «%s» — %s (переключается в меню)" % [wm["name"], "вкл" if Profile.mutator_on else "выкл"])
+	else:
+		lines.append("Мутатор недели: «%s» — включает хост" % wm["name"])
 	lobby_label.text = "\n".join(lines)
 
 
@@ -3444,20 +3458,27 @@ func _build_ui() -> void:
 	mid.position = Vector2(0, 492)
 	mid.size = Vector2(1280, 40)
 	menu_panel.add_child(mid)
-	var mb := _bar_button("", 280, Color(0.2, 0.24, 0.3), _cycle_map)
-	mb.custom_minimum_size = Vector2(280, 38)
+	var mb := _bar_button("", 250, Color(0.2, 0.24, 0.3), _cycle_map)
+	mb.custom_minimum_size = Vector2(250, 38)
 	mb.clip_text = true
 	mb.add_theme_font_size_override("font_size", 16)
 	map_btns.append(mb)
 	mid.add_child(mb)
-	progress_btn = _bar_button("", 300, Color(0.36, 0.28, 0.12), func() -> void: progress.open())
-	progress_btn.custom_minimum_size = Vector2(300, 38)
+	progress_btn = _bar_button("", 280, Color(0.36, 0.28, 0.12), func() -> void: progress.open())
+	progress_btn.custom_minimum_size = Vector2(280, 38)
 	progress_btn.add_theme_font_size_override("font_size", 16)
 	mid.add_child(progress_btn)
-	var mk := _bar_button("Рынок карт", 180, Color(0.18, 0.3, 0.24), func() -> void: market.open())
-	mk.custom_minimum_size = Vector2(180, 38)
+	var mk := _bar_button("Рынок карт", 160, Color(0.18, 0.3, 0.24), func() -> void: market.open())
+	mk.custom_minimum_size = Vector2(160, 38)
 	mk.add_theme_font_size_override("font_size", 16)
 	mid.add_child(mk)
+	mutator_btn = _bar_button("", 320, Color(0.34, 0.16, 0.36), func() -> void:
+		Profile.mutator_on = not Profile.mutator_on
+		Profile.save()
+		_refresh_mutator_btns())
+	mutator_btn.custom_minimum_size = Vector2(320, 38)
+	mutator_btn.add_theme_font_size_override("font_size", 16)
+	mid.add_child(mutator_btn)
 	status_label = _make_label(16)
 	status_label.position = Vector2(140, 538)
 	status_label.size = Vector2(1000, 60)
@@ -3943,6 +3964,7 @@ func maybe_show_hint(key: String) -> void:
 func refresh_progress_btn() -> void:
 	if progress_btn:
 		progress_btn.text = "Задания дня %d/3 · достижения" % progress.quests_done()
+	_refresh_mutator_btns()
 
 
 func open_settings() -> void:
@@ -4351,3 +4373,42 @@ func _update_presence() -> void:
 		if autotest:
 			print("[presence] ", t)
 		Net.set_presence(t, n, MAX_PLAYERS)
+
+
+# ---------- Мутатор недели ----------
+
+func _refresh_mutator_btns() -> void:
+	var m: Dictionary = Cards.week_mutator()
+	if mutator_btn:
+		mutator_btn.text = "Мутатор недели: %s — %s" % [m["name"], "вкл" if Profile.mutator_on else "выкл"]
+		mutator_btn.tooltip_text = "%s\nДействует в «Раундах», «Дуэли», «2 на 2», «Арене», «Обороне» и «Штурме», если вы хост.\nНажмите, чтобы включить или выключить." % str(m["desc"]).replace("\n", " ")
+		mutator_btn.modulate = Color.WHITE if Profile.mutator_on else Color(1, 1, 1, 0.6)
+
+
+## Хост решает, действует ли мутатор в этом матче, и сообщает всем.
+func host_sync_mutator(allowed: bool) -> void:
+	if not multiplayer.is_server():
+		return
+	var id: String = Cards.week_mutator()["id"] if allowed and Profile.mutator_on and not balance else ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--mutator="):
+			id = a.substr(10)
+	rpc_set_mutator.rpc(id)
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_set_mutator(id: String) -> void:
+	Cards.mutator = id
+	var m: Dictionary = Cards.mutator_info(id)
+	if m.is_empty():
+		return
+	if autotest:
+		print("[mutator] ", id)
+	flash_text("Мутатор недели: «%s» — %s" % [m["name"], str(m["desc"]).replace("\n", " ")], 4.0)
+
+
+func _clean_st(st: Variant) -> Dictionary:
+	if typeof(st) != TYPE_DICTIONARY:
+		return {}
+	return {"m": clampi(int(st.get("m", 0)), 0, 1000000), "w": clampi(int(st.get("w", 0)), 0, 1000000),
+		"k": clampi(int(st.get("k", 0)), 0, 10000000), "lv": clampi(int(st.get("lv", 1)), 1, 999)}
