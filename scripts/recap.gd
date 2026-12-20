@@ -1,0 +1,133 @@
+extends Node
+## Итоги матча: урон, уничтожения, гибели, карточки и лучшие моменты каждого игрока.
+## Считает хост, в конце матча рассылает всем (rpc_recap), экран показывает main.
+
+var game: Node
+var ids: Array = []          # участники (люди и боты, без построек и волн)
+var dmg: Dictionary = {}
+var kills: Dictionary = {}
+var deaths: Dictionary = {}
+var best_hit: Dictionary = {}   # id → [урон, жертва]
+var streak: Dictionary = {}     # id → [число, время последнего]
+var best_streak: Dictionary = {}
+var data: Dictionary = {}       # что пришло от хоста
+var _t := 0.0
+
+
+func reset(p_ids: Array) -> void:
+	ids = p_ids.duplicate()
+	dmg.clear()
+	kills.clear()
+	deaths.clear()
+	best_hit.clear()
+	streak.clear()
+	best_streak.clear()
+	data = {}
+
+
+func _process(delta: float) -> void:
+	_t += delta
+
+
+func on_damage(attacker: int, victim: int, amount: float) -> void:
+	if amount <= 0.0 or attacker == victim or not ids.has(attacker):
+		return
+	dmg[attacker] = float(dmg.get(attacker, 0.0)) + amount
+	if amount > float(best_hit.get(attacker, [0.0])[0]):
+		best_hit[attacker] = [amount, victim]
+
+
+func on_kill(attacker: int, victim: int) -> void:
+	if ids.has(victim):
+		deaths[victim] = int(deaths.get(victim, 0)) + 1
+	if attacker == victim or not ids.has(attacker):
+		return
+	kills[attacker] = int(kills.get(attacker, 0)) + 1
+	var s: Array = streak.get(attacker, [0, -100.0])
+	var n: int = s[0] + 1 if _t - float(s[1]) < 4.0 else 1   # серия: уничтожения с разрывом < 4 с
+	streak[attacker] = [n, _t]
+	best_streak[attacker] = maxi(int(best_streak.get(attacker, 0)), n)
+
+
+## Хост: собрать итоги и разослать.
+func host_send() -> void:
+	if not multiplayer.is_server():
+		return
+	var rows: Array = []
+	for id in ids:
+		var names: Array = []
+		for c in game.cards_taken.get(id, []):
+			var cd: Dictionary = Cards.get_card(str(c))
+			names.append(str(cd.get("name", c)))
+		var bh: Array = best_hit.get(id, [0.0, 0])
+		rows.append({"id": id, "name": game._player_name(id), "dmg": int(round(float(dmg.get(id, 0.0)))),
+			"kills": int(kills.get(id, 0)), "deaths": int(deaths.get(id, 0)), "cards": names,
+			"hit": int(round(float(bh[0]))), "hit_on": game._player_name(int(bh[1])) if int(bh[0]) > 0 else "",
+			"streak": int(best_streak.get(id, 0)), "wins": _wins_of(id)})
+	var hl: Array = []
+	var top: Dictionary = _top(rows, "dmg")
+	if not top.is_empty() and int(top["dmg"]) > 0:
+		hl.append("Больше всех урона: %s — %d" % [top["name"], top["dmg"]])
+	top = _top(rows, "kills")
+	if not top.is_empty() and int(top["kills"]) > 0:
+		hl.append("Главный охотник: %s — %s" % [top["name"], _pl(int(top["kills"]), "уничтожение", "уничтожения", "уничтожений")])
+	top = _top(rows, "hit")
+	if not top.is_empty() and int(top["hit"]) > 0:
+		hl.append("Лучший выстрел: %s — %d урона по «%s»" % [top["name"], top["hit"], top["hit_on"]])
+	top = _top(rows, "streak")
+	if not top.is_empty() and int(top["streak"]) >= 2:
+		hl.append("Серия: %s — %s подряд" % [top["name"], _pl(int(top["streak"]), "уничтожение", "уничтожения", "уничтожений")])
+	var most_cards: Dictionary = {}
+	for r in rows:
+		if most_cards.is_empty() or r["cards"].size() > most_cards["cards"].size():
+			most_cards = r
+	if not most_cards.is_empty() and most_cards["cards"].size() > 0:
+		hl.append("Коллекционер: %s — %s" % [most_cards["name"], _pl(most_cards["cards"].size(), "карточка", "карточки", "карточек")])
+	rpc_recap.rpc({"rows": rows, "hl": hl, "mode": _mode_name()})
+
+
+func _wins_of(id: int) -> int:
+	if game.mode == "duel" and game.teams.has(id):
+		return int(game.wins.get(game.teams[id], 0))
+	if game.mode == "arena":
+		return int(game.arena.round_wins.get(id, 0))
+	return 0
+
+
+func _pl(n: int, one: String, few: String, many: String) -> String:
+	var m10 := n % 10
+	var m100 := n % 100
+	var w := many
+	if m10 == 1 and m100 != 11:
+		w = one
+	elif m10 >= 2 and m10 <= 4 and (m100 < 12 or m100 > 14):
+		w = few
+	return "%d %s" % [n, w]
+
+
+func _top(rows: Array, key: String) -> Dictionary:
+	var best: Dictionary = {}
+	for r in rows:
+		if best.is_empty() or int(r[key]) > int(best[key]):
+			best = r
+	return best
+
+
+func _mode_name() -> String:
+	if game.mode == "duel":
+		if game.race.on:
+			return "Гонки"
+		return "Раунды" if game.is_ffa() else ("2 на 2" if game.players.size() > 2 else "Дуэль")
+	match str(game.arena.submode):
+		"coop": return "Оборона"
+		"poly": return "Полигон"
+		"siege": return "Штурм"
+	return "Арена"
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_recap(d: Dictionary) -> void:
+	data = d
+	if game.autotest:
+		print("[recap] ", d["mode"], " ", d["hl"])
+	game.show_recap()

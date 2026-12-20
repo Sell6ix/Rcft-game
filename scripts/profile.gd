@@ -65,6 +65,7 @@ var vol_music := 0.7
 var vol_sfx := 0.9
 var binds: Dictionary = {}       # действие -> physical_keycode основной клавиши
 var hints_on := true
+var tutorial_done := false   # обучение пройдено или пропущено
 var hints_seen: Array = []       # режимы, для которых уже показали подсказку
 # задания, достижения, статистика
 var stats: Dictionary = {}       # счётчики за всё время (матчи, победы, уничтожено, флаги…)
@@ -93,6 +94,7 @@ func _ready() -> void:
 		vol_sfx = cfg.get_value("s", "vol_sfx", vol_sfx)
 		binds = cfg.get_value("s", "binds", {})
 		hints_on = cfg.get_value("s", "hints_on", true)
+		tutorial_done = cfg.get_value("s", "tutorial_done", false)
 		hints_seen = cfg.get_value("s", "hints_seen", [])
 		stats = cfg.get_value("q", "stats", {})
 		achievements = cfg.get_value("q", "achievements", [])
@@ -123,6 +125,7 @@ func save() -> void:
 	cfg.set_value("s", "vol_sfx", vol_sfx)
 	cfg.set_value("s", "binds", binds)
 	cfg.set_value("s", "hints_on", hints_on)
+	cfg.set_value("s", "tutorial_done", tutorial_done)
 	cfg.set_value("s", "hints_seen", hints_seen)
 	cfg.set_value("q", "stats", stats)
 	cfg.set_value("q", "achievements", achievements)
