@@ -118,7 +118,7 @@ func host_start(humans: Array, p_sub: String, bot_n: int = -1) -> void:
 		ids.append(game.BOT_ID + 1 + i)
 	var names: Dictionary = game.names.duplicate()
 	for i in bot_n:
-		names[game.BOT_ID + 1 + i] = (tr("Союзник %d") if p_sub == "coop" else tr("Бот %d")) % (i + 1)
+		names[game.BOT_ID + 1 + i] = game.bot_name(i)
 	if p_sub != "ffa":
 		rounds_mode = false
 	_round_ids = ids.duplicate()

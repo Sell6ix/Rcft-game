@@ -861,5 +861,16 @@
 "Это всё, что нужно для боя. Дальше — режимы в меню: играй с ботами\nили позови друзей через «Steam: лобби с друзьями».": "That's all you need for battle. Next — modes in the menu: play with bots\nor invite friends via «Steam: lobby with friends».",
 "Вас уничтожил: %s": "Destroyed by: %s",
 "● ПОВТОР": "● REPLAY",
-"Повтор гибели: %s": "Death replay: %s"
+"Повтор гибели: %s": "Death replay: %s",
+"Играть онлайн": "Play online",
+"Быстрый матч «Раунды» с другими игроками через Steam.\nЕсли никого нет — сразу играете с ботами, а люди заменяют ботов по ходу игры.": "A quick «Rounds» match with other players via Steam.\nIf nobody is online you play with bots right away, and people replace bots as they join.",
+"Онлайн работает через Steam (%s) — пока играем с ботами.": "Online play works through Steam (%s) — playing with bots for now.",
+"Ищем открытую игру…": "Looking for an open game…",
+"Нашли игру — подключаемся…": "Found a game — connecting…",
+"Открытых игр нет — создаём свою, пока играем с ботами.": "No open games — creating one, playing with bots meanwhile.",
+"В этой игре нет мест.": "This game is full.",
+"Идёт раунд — вы войдёте со следующего, вместо бота.\nСейчас играют: %s": "A round is in progress — you'll join from the next one, replacing a bot.\nPlaying now: %s",
+"%s присоединился": "%s joined",
+"\n\nНовый матч начнётся через 12 с": "\n\nA new match starts in 12 s",
+"Создаём открытую игру…": "Creating an open game…"
 }

@@ -310,6 +310,12 @@ func _handle_cmdline() -> void:
 			autostart_mode = spec.split(":")[0]
 			autostart_players = int(spec.split(":")[1]) if spec.contains(":") else 2
 			call_deferred("_on_host_ip")
+		elif a == "--test-quick-host":
+			autotest = true
+			autopilot = true
+			Profile.persist = false
+			Engine.time_scale = 2.0
+			call_deferred("_test_quick_host")
 		elif a.begins_with("--test-join="):
 			autotest = true
 			autopilot = true
@@ -1168,7 +1174,7 @@ func _make_ffa(humans: Array) -> Array:
 	var add: int = maxi(0, 3 - ids.size()) if bot_setting < 0 else mini(bot_setting, 4 - ids.size())
 	for i in maxi(0, add):
 		var b: int = BOT_ID + i
-		names[b] = tr("Бот %d") % (i + 1)
+		names[b] = bot_name(i)
 		ids.append(b)
 	var t := {}
 	for i in ids.size():
@@ -1216,7 +1222,7 @@ func _start_tutorial() -> void:
 
 func _start_bot_match() -> void:
 	Net.leave()
-	names = {1: my_name(), BOT_ID: "Бот"}
+	names = {1: my_name(), BOT_ID: bot_name(0)}
 	profiles = {1: Profile.public_info()}
 	_start_duel([1, BOT_ID], {1: 0, BOT_ID: 1})
 
@@ -1231,7 +1237,7 @@ func _start_balance(n: int, only: Array) -> void:
 
 func _start_bot_teams() -> void:
 	Net.leave()
-	names = {1: my_name(), BOT_ID: "Напарник", BOT_ID + 1: "Бот 1", BOT_ID + 2: "Бот 2"}
+	names = {1: my_name(), BOT_ID: bot_name(0), BOT_ID + 1: bot_name(1), BOT_ID + 2: bot_name(2)}
 	profiles = {1: Profile.public_info()}
 	_start_duel([1, BOT_ID, BOT_ID + 1, BOT_ID + 2], {1: 0, BOT_ID: 0, BOT_ID + 1: 1, BOT_ID + 2: 1})
 
@@ -1333,7 +1339,7 @@ func _make_teams(humans: Array, want_2v2: bool) -> Array:
 	while ids.size() < limit:
 		var b: int = BOT_ID + bot_n
 		bot_n += 1
-		names[b] = tr("Бот %d") % bot_n
+		names[b] = bot_name(bot_n - 1)
 		var counts := [0, 0]
 		for id in t:
 			counts[t[id]] += 1
@@ -1353,7 +1359,7 @@ func _make_race(humans: Array) -> Array:
 	var add: int = maxi(0, 4 - ids.size()) if bot_setting < 0 else mini(bot_setting, 6 - ids.size())
 	for i in maxi(0, add):
 		var b: int = BOT_ID + i
-		names[b] = tr("Бот %d") % (i + 1)
+		names[b] = bot_name(i)
 		ids.append(b)
 	var t := {}
 	for i in ids.size():
@@ -1448,6 +1454,8 @@ func team_color(id: int) -> Color:
 
 
 func _host_next_round() -> void:
+	if quick and mode == "duel" and not quick_queue.is_empty():
+		_quick_swap_in()
 	var layout := rng.randi_range(0, (race.TRACKS.size() if race.on else LAYOUTS.size()) - 1)
 	round_over_sent = false
 	rpc_start_round.rpc(layout, round_num + 1, stats, wins, randi(), custom_map)
@@ -1455,6 +1463,8 @@ func _host_next_round() -> void:
 
 @rpc("authority", "call_local", "reliable")
 func rpc_start_round(layout: int, rnum: int, s: Dictionary, w: Dictionary, seed: int, cmap: Dictionary) -> void:
+	if _quick_spectator():
+		return
 	stats = s
 	wins = w
 	round_num = rnum
@@ -1884,7 +1894,7 @@ func rpc_ability(owner_id: int, kind: String, salt: int, aim: float = 0.0) -> vo
 
 func _remove_mine(key: String) -> void:
 	if mines.has(key):
-		var m: Node2D = mines[key]
+		var m = mines[key]   # без типа: мина могла уже удалиться вместе с миром
 		mines.erase(key)
 		if is_instance_valid(m):
 			m.queue_free()
@@ -2250,6 +2260,8 @@ func _team_name(t: int) -> String:
 
 @rpc("authority", "call_local", "reliable")
 func rpc_round_result(winner: int, w: Dictionary) -> void:
+	if _quick_spectator():
+		return
 	wins = w
 	phase = Phase.ROUND_END
 	if winner == -1:
@@ -2262,6 +2274,8 @@ func rpc_round_result(winner: int, w: Dictionary) -> void:
 
 @rpc("authority", "call_local", "reliable")
 func rpc_show_pick(picks: Dictionary) -> void:
+	if _quick_spectator():
+		return
 	phase = Phase.PICK
 	pending_picks = picks
 	center_label.text = ""
@@ -2314,6 +2328,8 @@ func _host_apply_pick(picker: int, idx: int) -> void:
 
 @rpc("authority", "call_local", "reliable")
 func rpc_card_applied(picker: int, card_id: String) -> void:
+	if _quick_spectator():
+		return
 	Cards.apply(stats[picker], card_id)
 	cards_taken[picker].append(card_id)
 	pending_picks.erase(picker)
@@ -2333,6 +2349,8 @@ func rpc_card_applied(picker: int, card_id: String) -> void:
 
 @rpc("authority", "call_local", "reliable")
 func rpc_match_over(winner: int) -> void:
+	if _quick_spectator():
+		return
 	phase = Phase.MATCH_OVER
 	if tutorial.on:
 		center_label.text = ""
@@ -2359,9 +2377,13 @@ func rpc_match_over(winner: int) -> void:
 	Sfx.play("victory" if me_won else "defeat")
 	progress.match_end(me_won)
 	over_label.text += _award_xp(15 + wins.get(teams.get(multiplayer.get_unique_id(), 0), 0) * 5 + (30 if me_won else 0))
-	rematch_btn.visible = multiplayer.is_server()
-	lobby_back_btn.visible = is_net_host()
+	rematch_btn.visible = multiplayer.is_server() and not quick
+	lobby_back_btn.visible = is_net_host() and not quick
 	over_panel.visible = true
+	if quick:
+		over_label.text += tr("\n\nНовый матч начнётся через 12 с")
+		if multiplayer.is_server():
+			get_tree().create_timer(12.0).timeout.connect(_quick_next_match)
 	if autotest:
 		print("[autotest] MATCH OVER winner_team=%s wins=%s rounds=%d" % [winner, wins, round_num])
 		_autotest_end()
@@ -2594,6 +2616,9 @@ func _on_join_ip() -> void:
 
 
 func _on_hosting_started() -> void:
+	if quick:
+		_quick_start_host()
+		return
 	names = {1: my_name()}
 	profiles = {1: Profile.public_info()}
 	_show_lobby(true)
@@ -2615,6 +2640,9 @@ func _on_peer_connected(id: int) -> void:
 	if not multiplayer.is_server():
 		return
 	Net.tune_timeout(id)
+	if quick and phase != Phase.WAITING:
+		_quick_enqueue(id)
+		return
 	if phase != Phase.WAITING or names.size() >= MAX_PLAYERS:
 		# матч уже идёт или мест нет: объясняем и отключаем
 		rpc_kicked.rpc_id(id, "Матч уже идёт — подождите конца матча." if phase != Phase.WAITING else tr("В лобби нет мест (максимум %d).") % MAX_PLAYERS)
@@ -2642,6 +2670,12 @@ func rpc_register_profile(info: Dictionary) -> void:
 		profiles.erase(sender)
 		_kick(sender, tr("Разные версии игры: у хоста v%s, у вас %s.\nСкачайте одну и ту же сборку и подключитесь снова.") % [Profile.GAME_VERSION, ("v" + ver) if ver != "" else tr("старая версия")])
 		rpc_lobby.rpc(names, profiles)
+		return
+	if quick_queue.has(sender):
+		var qn := str(info.get("name", "Игрок")).substr(0, 24)
+		quick_profiles[sender] = {"name": qn, "color": str(info.get("color", "ffffff")), "skin": str(info.get("skin", "plain")),
+			"cards": info.get("cards", []), "classes": info.get("classes", []), "ver": ver, "cos": _clean_cos(info.get("cos", {})),
+			"rt": clampi(int(info.get("rt", 1000)), 100, 4000), "st": _clean_st(info.get("st", {}))}
 		return
 	if names.has(sender):
 		var n := str(info.get("name", "Игрок")).substr(0, 24)
@@ -2687,6 +2721,10 @@ func _autostart(m: String) -> void:
 func _on_peer_disconnected(id: int) -> void:
 	diag.log_event(tr("Отключился игрок %s (id %d)") % [str(names.get(id, "?")), id])
 	if not multiplayer.is_server():
+		return
+	if quick_queue.has(id):
+		quick_queue.erase(id)
+		quick_profiles.erase(id)
 		return
 	if phase == Phase.WAITING:
 		names.erase(id)
@@ -3091,6 +3129,8 @@ func rpc_back_to_lobby() -> void:
 
 
 func _autotest_end() -> void:
+	if quick:
+		return  # быстрый онлайн: проверяем автоматический следующий матч
 	if relobby_mode != "":
 		if multiplayer.is_server():
 			get_tree().create_timer(1.0).timeout.connect(host_back_to_lobby)
@@ -3157,6 +3197,10 @@ func _show_menu(msg: String) -> void:
 	garage_panel.visible = false
 	editor.visible = false
 	takeover.clear()
+	quick = false
+	quick_waiting = false
+	quick_queue.clear()
+	quick_profiles.clear()
 	Sfx.play_music("menu")
 	status_label.text = msg
 	_refresh_map_btns()
@@ -3165,6 +3209,8 @@ func _show_menu(msg: String) -> void:
 
 func _show_lobby(is_host: bool) -> void:
 	phase = Phase.WAITING
+	if not is_host and not quick_waiting:
+		quick = false
 	menu_panel.visible = false
 	over_panel.visible = false
 	hud.visible = false
@@ -3539,20 +3585,25 @@ func _build_ui() -> void:
 	menu_panel.add_child(status_label)
 	var bar := HBoxContainer.new()
 	bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	bar.add_theme_constant_override("separation", 14)
+	bar.add_theme_constant_override("separation", 8)
 	bar.position = Vector2(0, 610)
 	bar.size = Vector2(1280, 60)
 	menu_panel.add_child(bar)
-	steam_host_btn = _bar_button("Steam: лобби с друзьями", 290, Color("ff8a3d"), func() -> void:
+	var online := _bar_button("Играть онлайн", 170, Color("3fae5a"), _quick_play)
+	online.tooltip_text = "Быстрый матч «Раунды» с другими игроками через Steam.\nЕсли никого нет — сразу играете с ботами, а люди заменяют ботов по ходу игры."
+	bar.add_child(online)
+	steam_host_btn = _bar_button("Steam: лобби с друзьями", 230, Color("ff8a3d"), func() -> void:
 		Net.leave()
 		Net.host_steam())
 	bar.add_child(steam_host_btn)
-	bar.add_child(_bar_button("Игра по IP", 160, Color(0.2, 0.24, 0.3), func() -> void: ip_panel.visible = true))
-	bar.add_child(_bar_button("Гараж", 140, Color(0.2, 0.24, 0.3), _show_garage))
-	bar.add_child(_bar_button("Редактор", 140, Color(0.2, 0.24, 0.3), _open_editor))
-	bar.add_child(_bar_button("Настройки", 150, Color(0.2, 0.24, 0.3), open_settings))
-	bar.add_child(_bar_button("Обучение", 140, Color(0.16, 0.34, 0.4), _start_tutorial))
-	bar.add_child(_bar_button("Выход", 120, Color(0.38, 0.14, 0.12), _quit_game))
+	bar.add_child(_bar_button("Игра по IP", 130, Color(0.2, 0.24, 0.3), func() -> void: ip_panel.visible = true))
+	bar.add_child(_bar_button("Гараж", 110, Color(0.2, 0.24, 0.3), _show_garage))
+	bar.add_child(_bar_button("Редактор", 120, Color(0.2, 0.24, 0.3), _open_editor))
+	bar.add_child(_bar_button("Настройки", 130, Color(0.2, 0.24, 0.3), open_settings))
+	bar.add_child(_bar_button("Обучение", 125, Color(0.16, 0.34, 0.4), _start_tutorial))
+	bar.add_child(_bar_button("Выход", 95, Color(0.38, 0.14, 0.12), _quit_game))
+	for bb in bar.get_children():
+		(bb as Button).add_theme_font_size_override("font_size", 17)
 	var help := _make_label(13)
 	help.text = "WASD — езда · мышь — прицел · ЛКМ/пробел — огонь · ПКМ/E — способность · R — перезарядка · Shift — ускорение (арена)"
 	help.modulate = Color(1, 1, 1, 0.45)
@@ -4482,3 +4533,214 @@ func _clean_st(st: Variant) -> Dictionary:
 ## В автотестах killcam выключен (кроме --killcam-test).
 func autotest_killcam_off() -> bool:
 	return autotest and not OS.get_cmdline_user_args().has("--killcam-test")
+
+
+# ---------- Ники ботов ----------
+## Боты выглядят как обычные игроки: ник из списка, без повторов в одном матче.
+const BOT_NICKS := ["Vortex", "Сокол", "Mira_7", "Grizzly", "Котик", "Nord", "Rex99", "Шмель", "Lynx", "Tumbler",
+	"Барон", "Kasper", "Ёжик", "Blitz", "Morok", "Pixel", "Ворон", "Zefir", "Тайфун", "Orbit", "Dobro", "Kraken",
+	"Луна", "Sparky", "Гром", "Neon", "Филин", "Rusty", "Батон", "Vega", "Comet", "Тундра", "Max_Power", "Shiro",
+	"Медведь", "Flint", "Дрозд", "Ozzy", "Пират", "Raptor", "Кузя", "Atlas", "Snowy", "Хаски", "Jolt", "Север"]
+var _bot_nick_order: Array = []
+
+
+func bot_name(i: int) -> String:
+	if i == 0 or _bot_nick_order.is_empty():
+		_bot_nick_order = BOT_NICKS.duplicate()
+		_bot_nick_order.shuffle()
+		var mine := my_name()
+		_bot_nick_order.erase(mine)
+	return str(_bot_nick_order[i % _bot_nick_order.size()])
+
+
+# ---------- Быстрый онлайн ----------
+## «Играть онлайн»: ищем открытую игру Rcft в Steam; нет — создаём свою и сразу играем
+## «Раунды» с ботами (4 танка). Новые люди ждут конца раунда и заменяют ботов.
+const QUICK_TANKS := 4
+var quick := false
+var quick_waiting := false          # клиент: ждём своего раунда
+var quick_queue: Array = []         # хост: подключившиеся во время матча
+var quick_profiles: Dictionary = {}
+
+
+func _quick_play() -> void:
+	Net.leave()
+	quick = true
+	quick_waiting = false
+	quick_queue.clear()
+	quick_profiles.clear()
+	if not Net.steam_available():
+		quick = false
+		status_label.text = tr("Онлайн работает через Steam (%s) — пока играем с ботами.") % Net.steam_problem()
+		_start_quick_offline()
+		return
+	status_label.text = tr("Ищем открытую игру…")
+	if not Net.quick_result.is_connected(_on_quick_result):
+		Net.quick_result.connect(_on_quick_result)
+	Net.quick_search()
+
+
+func _on_quick_result(lobby: int) -> void:
+	if not quick or phase != Phase.MENU:
+		return
+	if lobby != 0:
+		status_label.text = tr("Нашли игру — подключаемся…")
+		quick_waiting = true
+		Net.join_steam_lobby(lobby)
+	else:
+		status_label.text = tr("Открытых игр нет — создаём свою, пока играем с ботами.")
+		Net.host_steam_quick()
+
+
+## Без Steam: тот же матч с ботами, только офлайн.
+func _start_quick_offline() -> void:
+	names = {1: my_name()}
+	profiles = {1: Profile.public_info()}
+	var r := _quick_roster([1])
+	_start_duel(r[0], r[1])
+
+
+func _quick_roster(humans: Array) -> Array:
+	var ids: Array = humans.duplicate()
+	var bi := 0
+	while ids.size() < QUICK_TANKS:
+		var b: int = BOT_ID + bi
+		names[b] = bot_name(bi)
+		ids.append(b)
+		bi += 1
+	var t := {}
+	for i in ids.size():
+		t[ids[i]] = i
+	return [ids, t]
+
+
+func _quick_start_host() -> void:
+	names = {1: my_name()}
+	profiles = {1: Profile.public_info()}
+	var r := _quick_roster([1])
+	if autotest:
+		print("[quick] хост: матч с ботами ", r[0])
+	_start_duel(r[0], r[1])
+
+
+func _quick_enqueue(id: int) -> void:
+	var humans := 0
+	for p in players:
+		if not ai_driven(p):
+			humans += 1
+	if humans + quick_queue.size() >= QUICK_TANKS:
+		_kick(id, tr("В этой игре нет мест."))
+		return
+	quick_queue.append(id)
+	rpc_quick_wait.rpc_id(id, names)
+	if autotest:
+		print("[quick] в очереди: ", id)
+
+
+@rpc("authority", "reliable")
+func rpc_quick_wait(p_names: Dictionary) -> void:
+	quick = true
+	quick_waiting = true
+	_show_lobby(false)
+	var who: Array = p_names.values()
+	lobby_status.text = tr("Идёт раунд — вы войдёте со следующего, вместо бота.\nСейчас играют: %s") % ", ".join(who)
+	if autotest:
+		print("[quick] жду раунда")
+
+
+## Хост, между раундами: игроки из очереди занимают места ботов (с их карточками).
+func _quick_swap_in() -> void:
+	var saved_cards: Dictionary = cards_taken.duplicate(true)
+	var saved_stats: Dictionary = stats.duplicate(true)
+	var saved_wins: Dictionary = wins.duplicate(true)
+	var saved_round := round_num
+	var p: Array = players.duplicate()
+	var t: Dictionary = teams.duplicate()
+	var joined: Array = []
+	for id in quick_queue.duplicate():
+		if not multiplayer.get_peers().has(id) or not quick_profiles.has(id):
+			continue
+		var slot := -1
+		for i in p.size():
+			if ai_driven(int(p[i])) and not joined.has(p[i]):
+				slot = i
+				break
+		if slot < 0:
+			break
+		var old: int = p[slot]
+		p[slot] = id
+		t[id] = t[old]
+		t.erase(old)
+		saved_cards[id] = saved_cards.get(old, [])
+		saved_cards.erase(old)
+		saved_stats[id] = saved_stats.get(old, Cards.base_stats())
+		saved_stats.erase(old)
+		saved_wins[t[id]] = 0
+		names.erase(old)
+		takeover.erase(old)
+		names[id] = quick_profiles[id]["name"]
+		profiles[id] = quick_profiles[id]
+		quick_queue.erase(id)
+		quick_profiles.erase(id)
+		joined.append(id)
+	if joined.is_empty():
+		return
+	rpc_lobby.rpc(names, profiles)
+	rpc_duel_init.rpc(p, names, t, false)
+	cards_taken = saved_cards
+	stats = saved_stats
+	wins = saved_wins
+	round_num = saved_round
+	rpc_sync_cards.rpc(cards_taken)
+	for id in joined:
+		rpc_flash.rpc(tr("%s присоединился") % names[id])
+	if autotest:
+		print("[quick] вошли: ", joined, " игроки: ", players)
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_sync_cards(c: Dictionary) -> void:
+	cards_taken = c
+	quick_waiting = false
+	_update_duel_hud()
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_flash(t: String) -> void:
+	flash_text(t, 2.0)
+
+
+## После конца матча хост сам начинает новый (с теми, кто остался, и очередью).
+func _quick_next_match() -> void:
+	if not quick or not multiplayer.is_server() or phase != Phase.MATCH_OVER:
+		return
+	var humans: Array = [1]
+	for id in players:
+		if id != 1 and not ai_driven(id) and multiplayer.get_peers().has(id):
+			humans.append(id)
+	for id in quick_queue:
+		if quick_profiles.has(id) and multiplayer.get_peers().has(id) and humans.size() < QUICK_TANKS:
+			humans.append(id)
+			names[id] = quick_profiles[id]["name"]
+			profiles[id] = quick_profiles[id]
+	quick_queue.clear()
+	quick_profiles.clear()
+	for id in names.keys():
+		if not humans.has(id):
+			names.erase(id)
+	var r := _quick_roster(humans)
+	if autotest:
+		print("[quick] новый матч: ", r[0], " ", r[0].map(func(i): return names.get(i, "?")))
+	rpc_lobby.rpc(names, profiles)
+	_start_duel(r[0], r[1])
+
+
+func _test_quick_host() -> void:
+	Net.leave()
+	quick = true
+	Net.host_enet()
+
+
+## Клиент быстрого онлайна, который ещё ждёт места: игровые сообщения хоста пропускаем.
+func _quick_spectator() -> bool:
+	return quick_waiting and not players.has(multiplayer.get_unique_id())

@@ -5,10 +5,14 @@ extends Node
 signal status(text: String)
 signal hosting_started
 signal lobby_ready
+signal quick_result(lobby_id: int)   # быстрый онлайн: найденное лобби (0 — не нашли)
 
 const PORT := 24567
 const STEAM_APP_ID := 480  # тестовый Spacewar. Замените на свой App ID после регистрации в Steamworks.
 const LOBBY_TYPE_FRIENDS_ONLY := 1
+const LOBBY_TYPE_PUBLIC := 2
+const QUICK_MAX := 4
+var quick_lobby := false
 const ENTER_RESPONSE_SUCCESS := 1
 
 var steam: Object = null
@@ -156,6 +160,8 @@ func _init_steam() -> void:
 	steam.connect("lobby_created", _on_lobby_created)
 	steam.connect("lobby_joined", _on_lobby_joined)
 	steam.connect("join_requested", _on_join_requested)
+	if steam.has_signal("lobby_match_list"):
+		steam.connect("lobby_match_list", _on_lobby_match_list)
 	if steam.has_signal("join_game_requested"):
 		steam.connect("join_game_requested", _on_join_game_requested)  # «Присоединиться» в списке друзей
 	# запуск игры по приглашению: +connect_lobby <id>
@@ -172,11 +178,60 @@ func steam_name() -> String:
 
 
 func host_steam() -> void:
+	quick_lobby = false
 	if not steam_available():
 		status.emit(steam_problem())
 		return
 	status.emit("Создаём Steam-лобби…")
 	steam.call("createLobby", LOBBY_TYPE_FRIENDS_ONLY, 3)
+
+
+## Быстрый онлайн: ищем открытое лобби Rcft той же версии с местами.
+var _searching := false
+
+
+func quick_search() -> void:
+	if not steam_available():
+		quick_result.emit(0)
+		return
+	_searching = true
+	# на тестовом App ID 480 лобби общие со всеми тестовыми играми — фильтруем по своим ключам
+	steam.call("addRequestLobbyListStringFilter", "game", "rcft", 0)
+	steam.call("addRequestLobbyListStringFilter", "ver", Profile.GAME_VERSION, 0)
+	steam.call("addRequestLobbyListStringFilter", "quick", "1", 0)
+	steam.call("addRequestLobbyListFilterSlotsAvailable", 1)
+	steam.call("addRequestLobbyListDistanceFilter", 3)   # по всему миру
+	steam.call("requestLobbyList")
+	get_tree().create_timer(8.0).timeout.connect(func() -> void:
+		if _searching:
+			_searching = false
+			quick_result.emit(0))
+
+
+func _on_lobby_match_list(lobbies: Array) -> void:
+	if not _searching:
+		return
+	_searching = false
+	for l in lobbies:
+		var id := int(l)
+		if id == lobby_id:
+			continue
+		if str(steam.call("getLobbyData", id, "game")) != "rcft" or str(steam.call("getLobbyData", id, "ver")) != Profile.GAME_VERSION:
+			continue
+		if int(steam.call("getNumLobbyMembers", id)) >= QUICK_MAX:
+			continue
+		quick_result.emit(id)
+		return
+	quick_result.emit(0)
+
+
+func host_steam_quick() -> void:
+	if not steam_available():
+		status.emit(steam_problem())
+		return
+	quick_lobby = true
+	status.emit("Создаём открытую игру…")
+	steam.call("createLobby", LOBBY_TYPE_PUBLIC, QUICK_MAX)
 
 
 func invite_friend() -> void:
@@ -209,6 +264,7 @@ func _on_lobby_created(result: int, id: int) -> void:
 	steam.call("setLobbyJoinable", id, true)
 	steam.call("setLobbyData", id, "game", "rcft")
 	steam.call("setLobbyData", id, "ver", Profile.GAME_VERSION)
+	steam.call("setLobbyData", id, "quick", "1" if quick_lobby else "0")
 	var peer: MultiplayerPeer = _make_steam_peer()
 	var err = peer.call("create_host", 0)
 	if err != null and int(err) != OK:
