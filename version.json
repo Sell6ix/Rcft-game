@@ -1,7 +1,7 @@
 {
- "version": "0.12.0",
+ "version": "0.13.0",
  "url": "https://github.com/Sell6ix/Rcft-game/raw/claude/project-thread-bh5zi4/rcft_windows.zip",
- "notes": "автообновление и кнопка «Сообщить о баге»",
- "size": 44240700,
- "sha256": "2f25452c60bfa556c2eb673ab2596ec356f398f94c91bfd3e795a39c67bdad00"
+ "notes": "режим для дальтоников, размер интерфейса, исправления после проверки кода",
+ "size": 44248666,
+ "sha256": "79841bf61017ddffe4f69c9d6881ebc90950e00facdd1ddb01f9387f76f82795"
 }
