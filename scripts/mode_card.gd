@@ -8,6 +8,7 @@ var tint := Color.WHITE
 var footer := ""
 var k := 1.0
 var _hover := false
+var selected := false   # выбранный режим в лобби — золотая рамка
 
 
 func setup(p_title: String, p_desc: String, p_icon: String, p_tint: Color, p_footer: String, p_k: float = 1.0) -> void:
@@ -41,8 +42,10 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(k, k))
 	var r := Rect2(Vector2.ZERO, Vector2(200, 290))
 	var mod := Color(0.55, 0.55, 0.55) if disabled else Color.WHITE
-	if _hover and not disabled:
-		draw_rect(r.grow(6), Color(1, 0.9, 0.4), false, 5.0)
+	if selected:
+		draw_rect(r.grow(8), Color(1, 0.78, 0.25), false, 8.0)
+	elif _hover and not disabled:
+		draw_rect(r.grow(6), Color(1, 0.9, 0.4, 0.8), false, 5.0)
 	var frame := Art.tex("card_frame") if Art.enabled() else null
 	var paint := Art.tex("card_frame", "paint") if Art.enabled() else null
 	if frame:

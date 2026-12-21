@@ -10,42 +10,91 @@ var _waiting := ""         # действие, для которого ждём 
 var _hints_btn: Button
 var _info: Label
 var _gfx: Dictionary = {}   # ключ → кнопка
+var _pages: Array = []
 const UI_STEPS := [0.8, 0.9, 1.0, 1.1, 1.2, 1.3]
 const FPS_STEPS := [0, 30, 60, 120, 144, 240]
 
 
 func _ready() -> void:
 	color = Color(0.04, 0.05, 0.08, 0.97)
-	position = Vector2.ZERO
-	size = Vector2(1280, 720)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
+	# колонка по центру: заголовок, слева вкладки, справа страница, внизу «Готово»
+	var col := VBoxContainer.new()
+	col.anchor_left = 0.5
+	col.anchor_right = 0.5
+	col.anchor_bottom = 1.0
+	col.offset_left = -520
+	col.offset_right = 520
+	col.offset_top = 24
+	col.offset_bottom = -20
+	col.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	col.add_theme_constant_override("separation", 14)
+	add_child(col)
 	var title := Label.new()
 	title.text = "Настройки"
 	title.add_theme_font_size_override("font_size", 34)
-	title.position = Vector2(0, 22)
-	title.size = Vector2(1280, 44)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	add_child(title)
-	# левая колонка — звук и подсказки
-	var left := VBoxContainer.new()
-	left.position = Vector2(90, 100)
-	left.size = Vector2(440, 520)
-	left.add_theme_constant_override("separation", 8)
-	add_child(left)
-	_head(left, "Звук")
+	col.add_child(title)
+	var body := HBoxContainer.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 16)
+	col.add_child(body)
+	var tabs := VBoxContainer.new()
+	tabs.custom_minimum_size = Vector2(220, 0)
+	tabs.add_theme_constant_override("separation", 6)
+	body.add_child(tabs)
+	var page_box := PanelContainer.new()
+	page_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_child(page_box)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	page_box.add_child(scroll)
+	var pages := VBoxContainer.new()
+	pages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(pages)
+	var group := ButtonGroup.new()
+	var add_page := func(name: String) -> VBoxContainer:
+		var pg := VBoxContainer.new()
+		pg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pg.add_theme_constant_override("separation", 10)
+		pg.visible = _pages.is_empty()
+		pages.add_child(pg)
+		var tb := Button.new()
+		tb.text = name
+		tb.toggle_mode = true
+		tb.button_group = group
+		tb.button_pressed = _pages.is_empty()
+		tb.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		tb.custom_minimum_size = Vector2(220, 46)
+		tb.focus_mode = Control.FOCUS_NONE
+		tb.add_theme_font_size_override("font_size", 19)
+		tb.toggled.connect(func(on: bool) -> void:
+			if on:
+				for p2 in _pages:
+					p2.visible = p2 == pg
+				scroll.scroll_vertical = 0)
+		tabs.add_child(tb)
+		_pages.append(pg)
+		return pg
+	# --- Звук ---
+	var snd: VBoxContainer = add_page.call("Звук")
+	_head(snd, "Громкость")
 	for spec in [["vol_master", "Общая громкость"], ["vol_music", "Музыка"], ["vol_sfx", "Эффекты"]]:
 		var row := HBoxContainer.new()
 		var l := Label.new()
 		l.text = spec[1]
-		l.custom_minimum_size = Vector2(170, 0)
-		l.add_theme_font_size_override("font_size", 17)
+		l.custom_minimum_size = Vector2(220, 0)
+		l.add_theme_font_size_override("font_size", 18)
 		row.add_child(l)
 		var sl := HSlider.new()
 		sl.min_value = 0.0
 		sl.max_value = 1.0
 		sl.step = 0.05
-		sl.custom_minimum_size = Vector2(240, 30)
+		sl.custom_minimum_size = Vector2(320, 34)
+		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		sl.focus_mode = Control.FOCUS_NONE
 		var key: String = spec[0]
 		sl.value_changed.connect(func(v: float) -> void:
@@ -53,103 +102,121 @@ func _ready() -> void:
 			Sfx.apply_volumes()
 			Profile.save())
 		row.add_child(sl)
-		left.add_child(row)
+		snd.add_child(row)
 		_sliders[key] = sl
-	_head(left, "Подсказки")
-	_hints_btn = _btn(left, "", func() -> void:
-		Profile.hints_on = not Profile.hints_on
-		Profile.save()
-		_refresh())
-	_btn(left, "Показать подсказки заново", func() -> void:
-		Profile.hints_seen = []
-		Profile.hints_on = true
-		Profile.save()
-		_info.text = "Подсказки к режимам покажутся снова при следующем запуске."
-		_refresh())
-	_head(left, "Экран, графика и язык")
+	# --- Экран и графика ---
+	var gfx: VBoxContainer = add_page.call("Экран и графика")
 	var grid := GridContainer.new()
 	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 6)
-	left.add_child(grid)
-	var gb := func(key: String, cb: Callable) -> void:
-		var b := _btn(grid, "", func() -> void:
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 8)
+	var gb := func(parent: Control, key: String, cb: Callable) -> void:
+		var b := _btn(parent, "", func() -> void:
 			cb.call()
 			Profile.save()
 			game.apply_graphics()
 			_refresh())
-		b.custom_minimum_size = Vector2(218, 36)
-		b.add_theme_font_size_override("font_size", 15)
+		b.custom_minimum_size = Vector2(340, 42)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 16)
 		_gfx[key] = b
-	gb.call("full", func() -> void: game._toggle_fullscreen())
-	gb.call("lang", func() -> void: game.set_language("en" if Profile.lang == "ru" else "ru"))
-	gb.call("fps", func() -> void: Profile.fps_cap = FPS_STEPS[(FPS_STEPS.find(Profile.fps_cap) + 1) % FPS_STEPS.size()])
-	gb.call("vsync", func() -> void: Profile.vsync = not Profile.vsync)
-	gb.call("fx", func() -> void: Profile.fx_low = not Profile.fx_low)
-	gb.call("shake", func() -> void: Profile.shake_on = not Profile.shake_on)
-	gb.call("showfps", func() -> void: Profile.show_fps = not Profile.show_fps)
-	gb.call("killcam", func() -> void: Profile.killcam_on = not Profile.killcam_on)
-	gb.call("cb", func() -> void: Profile.colorblind = not Profile.colorblind)
-	gb.call("uiscale", func() -> void:
+	_head(gfx, "Экран")
+	gfx.add_child(grid)
+	gb.call(grid, "full", func() -> void: game._toggle_fullscreen())
+	gb.call(grid, "uiscale", func() -> void:
 		var i := UI_STEPS.find(snappedf(Profile.ui_scale, 0.1))
 		Profile.ui_scale = UI_STEPS[(i + 1) % UI_STEPS.size()])
-	# правая колонка — управление
-	var right := VBoxContainer.new()
-	right.position = Vector2(640, 100)
-	right.size = Vector2(560, 520)
-	right.add_theme_constant_override("separation", 6)
-	add_child(right)
-	_head(right, "Управление (нажмите на кнопку и затем новую клавишу)")
+	gb.call(grid, "fps", func() -> void: Profile.fps_cap = FPS_STEPS[(FPS_STEPS.find(Profile.fps_cap) + 1) % FPS_STEPS.size()])
+	gb.call(grid, "vsync", func() -> void: Profile.vsync = not Profile.vsync)
+	gb.call(grid, "showfps", func() -> void: Profile.show_fps = not Profile.show_fps)
+	_head(gfx, "Картинка")
+	var grid2 := GridContainer.new()
+	grid2.columns = 2
+	grid2.add_theme_constant_override("h_separation", 10)
+	grid2.add_theme_constant_override("v_separation", 8)
+	gfx.add_child(grid2)
+	gb.call(grid2, "fx", func() -> void: Profile.fx_low = not Profile.fx_low)
+	gb.call(grid2, "shake", func() -> void: Profile.shake_on = not Profile.shake_on)
+	gb.call(grid2, "killcam", func() -> void: Profile.killcam_on = not Profile.killcam_on)
+	gb.call(grid2, "cb", func() -> void: Profile.colorblind = not Profile.colorblind)
+	# --- Управление ---
+	var ctl: VBoxContainer = add_page.call("Управление")
+	_head(ctl, "Клавиши — нажмите на кнопку, затем новую клавишу")
+	var kgrid := GridContainer.new()
+	kgrid.columns = 4
+	kgrid.add_theme_constant_override("h_separation", 12)
+	kgrid.add_theme_constant_override("v_separation", 6)
+	ctl.add_child(kgrid)
 	for action in C.ACTIONS:
-		var row2 := HBoxContainer.new()
 		var l2 := Label.new()
 		l2.text = C.ACTIONS[action][0]
-		l2.custom_minimum_size = Vector2(250, 0)
-		l2.add_theme_font_size_override("font_size", 17)
-		row2.add_child(l2)
+		l2.custom_minimum_size = Vector2(190, 0)
+		l2.add_theme_font_size_override("font_size", 16)
+		kgrid.add_child(l2)
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(200, 34)
+		b.custom_minimum_size = Vector2(150, 36)
 		b.focus_mode = Control.FOCUS_NONE
 		var act: String = action
 		b.pressed.connect(func() -> void:
 			_waiting = act
 			_refresh())
-		row2.add_child(b)
-		right.add_child(row2)
+		kgrid.add_child(b)
 		_bind_btns[action] = b
-	_btn(right, "Сбросить клавиши", func() -> void:
+	var rb := _btn(ctl, "Сбросить клавиши", func() -> void:
 		C.reset()
 		_refresh())
+	rb.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_head(ctl, "Геймпад")
 	var pad := Label.new()
 	pad.text = C.PAD_HINT
 	pad.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	pad.custom_minimum_size = Vector2(540, 0)
-	pad.add_theme_font_size_override("font_size", 14)
-	pad.modulate = Color(1, 1, 1, 0.7)
-	right.add_child(pad)
+	pad.custom_minimum_size = Vector2(600, 0)
+	pad.add_theme_font_size_override("font_size", 15)
+	pad.modulate = Color(1, 1, 1, 0.75)
+	ctl.add_child(pad)
+	# --- Язык и подсказки ---
+	var misc: VBoxContainer = add_page.call("Язык и подсказки")
+	_head(misc, "Язык")
+	gb.call(misc, "lang", func() -> void: game.set_language("en" if Profile.lang == "ru" else "ru"))
+	_head(misc, "Подсказки")
+	_hints_btn = _btn(misc, "", func() -> void:
+		Profile.hints_on = not Profile.hints_on
+		Profile.save()
+		_refresh())
+	_btn(misc, "Показать подсказки заново", func() -> void:
+		Profile.hints_seen = []
+		Profile.hints_on = true
+		Profile.save()
+		_info.text = "Подсказки к режимам покажутся снова при следующем запуске."
+		_refresh())
+	for b2 in [_gfx["lang"], _hints_btn, misc.get_child(misc.get_child_count() - 1)]:
+		(b2 as Button).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		(b2 as Button).custom_minimum_size = Vector2(360, 42)
+	# --- низ: сообщение и «Готово» ---
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 16)
+	col.add_child(foot)
 	_info = Label.new()
-	_info.position = Vector2(0, 600)
-	_info.size = Vector2(1280, 26)
-	_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_info.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_info.modulate = Color(1, 0.9, 0.5)
-	add_child(_info)
+	foot.add_child(_info)
 	var close := Button.new()
 	close.text = "Готово"
-	close.position = Vector2(540, 640)
-	close.size = Vector2(200, 50)
+	close.custom_minimum_size = Vector2(200, 50)
 	close.add_theme_font_size_override("font_size", 20)
 	close.focus_mode = Control.FOCUS_NONE
 	close.pressed.connect(func() -> void:
 		_waiting = ""
 		visible = false)
-	add_child(close)
+	foot.add_child(close)
 
 
 func _head(box: Control, t: String) -> void:
 	var l := Label.new()
 	l.text = t
 	l.add_theme_font_size_override("font_size", 20)
-	l.modulate = Color(1, 0.85, 0.5)
+	l.add_theme_color_override("font_color", Color(1, 0.8, 0.35))
 	box.add_child(l)
 
 
@@ -190,7 +257,7 @@ func _refresh() -> void:
 	_gfx["cb"].text = tr("Для дальтоников: %s") % on.call(Profile.colorblind)
 	_gfx["cb"].tooltip_text = tr("Цвета, различимые при любом типе дальтонизма, значки-фигуры над танками\nи обводка у вражеских снарядов")
 	_gfx["uiscale"].text = tr("Размер интерфейса: %d%%") % int(round(Profile.ui_scale * 100.0))
-	_gfx["uiscale"].tooltip_text = tr("Размер игрового интерфейса: счёт, способность, мини-карта, ники над танками")
+	_gfx["uiscale"].tooltip_text = tr("Размер интерфейса: меню, окна, счёт, способность, мини-карта, ники над танками")
 	for action in _bind_btns:
 		var b: Button = _bind_btns[action]
 		b.text = "… нажмите клавишу" if _waiting == action else C.key_name(C.primary(action))

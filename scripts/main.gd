@@ -34,6 +34,8 @@ const MENU_MODES := [
 	["Гонки", "трасса и круги,\nпредметы из капсул,\nкарточки после заезда", "turbo", Color("ffb000"), "_start_bot_race", "_lobby_start_race"],
 ]
 const RaceScript := preload("res://scripts/race.gd")
+const UiFit := preload("res://scripts/ui_fit.gd")
+const UiTheme := preload("res://scripts/ui_theme.gd")
 const UpdaterScript = preload("res://scripts/updater.gd")
 const BugScript = preload("res://scripts/bugreport.gd")
 const KillcamScript = preload("res://scripts/killcam.gd")
@@ -122,7 +124,8 @@ var shake_amount := 0.0
 var hurt_overlay: ColorRect
 
 # интерфейс
-var ui: CanvasLayer
+var ui: Control           # корень интерфейса (масштабируется настройкой «Размер интерфейса»)
+var ui_layer: CanvasLayer
 var menu_panel: Control
 var status_label: Label
 var ip_edit: LineEdit
@@ -137,8 +140,6 @@ var arena_btn: Button
 var teams_btn: Button
 var coop_btn: Button
 var poly_btn: Button
-var poly_teams_btn: Button
-var siege_solo_btn: Button
 var siege_btn: Control
 var poly_panel: VBoxContainer
 var siege_panel: Control
@@ -191,10 +192,17 @@ var bot_setting := -1            # -1 — авто (добить до полно
 var bot_skill := 1               # 0 лёгкие, 1 обычные, 2 сложные (ИИ считается у хоста)
 var arena_format := 3            # 0 один матч, 1 раунды на время, 2/3/4 раунды на 1/3/5 жизней
 const ARENA_LIVES := [0, 0, 1, 3, 5]
-var settings_row: HBoxContainer
-var bots_btn: Button
-var skill_btn: Button
-var format_btn: Button
+var lobby_cards: HBoxContainer
+var lobby_mode := 0            # режим, выбранный хостом в лобби (индекс MENU_MODES)
+var lobby_opts: Dictionary = {}
+var lobby_start_btn: Button
+var setup_panel: Control       # окно «Режим» в меню
+var setup_mode := 0
+var setup_title: Label
+var setup_desc: Label
+var setup_opts: Dictionary = {}
+var setup_play_btn: Button
+var menu_cards: HBoxContainer
 const SKILL_NAMES := ["лёгкие", "обычные", "сложные"]
 var garage_info: Label
 var garage_skins: HBoxContainer
@@ -534,11 +542,37 @@ func _handle_cmdline() -> void:
 			get_tree().create_timer(0.6).timeout.connect(_offer_tutorial)
 		elif a == "--open-garage":
 			call_deferred("_show_garage")
+		elif a == "--setup-click-test":
+			# отладка: меню → карточка «Арена» → «Боты» дважды → «Играть с ботами» (настоящими кликами)
+			Profile.persist = false
+			get_tree().create_timer(1.0).timeout.connect(func() -> void:
+				var cards: Node = menu_cards
+				await _click_at(_vp_pos(cards.get_child(1)))
+				await get_tree().create_timer(0.3).timeout
+				print("[setup] open=%s mode=%d" % [setup_panel.visible, setup_mode])
+				await _click_at(_vp_pos(setup_opts["btns"]["bots"]))
+				await _click_at(_vp_pos(setup_opts["btns"]["bots"]))
+				print("[setup] bots=%d text=%s" % [bot_setting, setup_opts["btns"]["bots"].text])
+				await _click_at(_vp_pos(setup_play_btn))
+				await get_tree().create_timer(2.0).timeout
+				print("[setup] mode=%s arena.mode=%s tanks=%d menu=%s" % [mode, arena.kind if "kind" in arena else "?", tanks.size(), menu_panel.visible])
+				get_tree().quit())
+		elif a.begins_with("--open-setup="):
+			call_deferred("_open_mode_setup", int(a.substr(13)))
+		elif a.begins_with("--lobby-mode="):
+			lobby_mode = int(a.substr(13))
+			call_deferred("_refresh_settings")
+		elif a.begins_with("--win="):
+			# отладка: размер окна для скриншотов на разных разрешениях
+			var wh := a.substr(6).split("x")
+			get_window().call_deferred("set_size", Vector2i(int(wh[0]), int(wh[1])))
 		elif a.begins_with("--shot="):
 			var parts := a.substr(7).split(":")
 			var delay := float(parts[1]) if parts.size() > 1 else 3.0
 			get_tree().create_timer(delay, true, false, true).timeout.connect(func() -> void:
-				get_viewport().get_texture().get_image().save_png(parts[0]))
+				get_viewport().get_texture().get_image().save_png(parts[0])
+				if OS.get_cmdline_user_args().has("--shot-quit"):
+					get_tree().quit())
 
 
 func _setup_input() -> void:
@@ -1091,6 +1125,9 @@ func card_screen_open() -> bool:
 
 
 func open_card_screen(options: Array, title: String, src: String, cb: Callable) -> void:
+	if hint_panel != null and is_instance_valid(hint_panel):
+		hint_panel.queue_free()  # подсказка режима не должна закрывать заголовок выбора карточки
+		hint_panel = null
 	_cs_opts = options
 	_cs_cb = cb
 	_cs_src = src
@@ -2874,23 +2911,160 @@ func _lobby_humans() -> Array:
 	return ids
 
 
+## Какие настройки есть у режима (индекс в MENU_MODES).
+const MODE_OPTS := [
+	["bots", "skill", "map"],          # Раунды
+	["bots", "skill", "format"],       # Арена
+	["allies", "skill"],               # Оборона
+	["skill", "map"],                  # Дуэль (в лобби — без ботов)
+	["bots", "skill", "map"],          # 2 на 2
+	["poly_teams", "bots", "skill"],   # Полигон
+	["siege_solo", "bots", "skill"],   # Штурм
+	["bots", "skill"],                 # Гонки
+]
+const OPT_CAPTIONS := {"bots": "Боты", "allies": "Боты-союзники", "skill": "Сложность ботов", "map": "Карта",
+	"format": "Формат", "poly_teams": "Команды", "siege_solo": "Базы"}
+const MODE_NOTES := [
+	"2–3 игрока, боты добирают до 3. Последний выживший берёт раунд, остальные — карточку.",
+	"До 8 танков на большой карте. Энергия → уровни → карточки, на 5-м уровне класс.",
+	"Все вместе против волн. Каждая 5-я волна — босс.",
+	"Ровно 2 игрока, до 5 побед. Проигравший раунд берёт карточку.",
+	"Две команды по двое; если людей меньше — боты в пару.",
+	"Фигуры дают опыт, 8 характеристик и дерево классов до 45 уровня.",
+	"Стройка базы между раундами, в бою — украсть флаг врага.",
+	"2 круга по чекпоинтам, без стрельбы — только предметы из капсул.",
+]
+
+
+## Панель настроек режима: заголовок и «плитки» (подпись + кнопка-значение).
+## Показываются только плитки выбранного режима.
+func _build_mode_opts(parent: Control, solo: bool) -> Dictionary:
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	panel.custom_minimum_size = Vector2(760, 0)
+	parent.add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	panel.add_child(box)
+	var head := UiTheme.section("", 19)
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(head)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	box.add_child(row)
+	var note := _make_label(15)
+	note.modulate = Color(1, 1, 1, 0.6)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.custom_minimum_size = Vector2(700, 0)
+	box.add_child(note)
+	var tiles := {}
+	var btns := {}
+	for key in ["poly_teams", "siege_solo", "format", "bots", "allies", "skill", "map"]:
+		var t := VBoxContainer.new()
+		t.add_theme_constant_override("separation", 4)
+		var cap := _make_label(14)
+		cap.text = OPT_CAPTIONS[key]
+		cap.modulate = Color(1, 1, 1, 0.6)
+		t.add_child(cap)
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(210, 42)
+		b.clip_text = true
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_size_override("font_size", 17)
+		b.pressed.connect(_cycle_opt.bind(key, solo))
+		t.add_child(b)
+		row.add_child(t)
+		tiles[key] = t
+		btns[key] = b
+		if key == "map":
+			b.set_meta("short", true)
+			map_btns.append(b)
+	return {"panel": panel, "head": head, "note": note, "tiles": tiles, "btns": btns, "solo": solo}
+
+
+func _cycle_opt(key: String, solo: bool) -> void:
+	match key:
+		"bots":
+			if solo:  # одному без ботов не с кем играть: авто → 1…5 → авто
+				bot_setting = 1 if bot_setting < 1 else (bot_setting + 1 if bot_setting < 5 else -1)
+			else:
+				bot_setting = bot_setting + 1 if bot_setting < 5 else -1
+		"allies":
+			bot_setting = clampi(bot_setting, 0, 3)
+			bot_setting = (bot_setting + 1) % 4
+		"skill":
+			bot_skill = (bot_skill + 1) % 3
+		"format":
+			arena_format = (arena_format + 1) % 5
+		"poly_teams":
+			arena.poly_teams = not arena.poly_teams
+		"siege_solo":
+			arena.siege_solo = not arena.siege_solo
+		"map":
+			_cycle_map()
+	_refresh_settings()
+
+
+func _opts_for(mi: int, solo: bool) -> Array:
+	var keys: Array = MODE_OPTS[mi].duplicate()
+	if not solo and mi == 3:
+		keys.erase("skill")  # дуэль в лобби — только люди
+	return keys
+
+
 func _refresh_settings() -> void:
-	if bots_btn == null:
+	for set in [lobby_opts, setup_opts]:
+		if set.is_empty():
+			continue
+		var solo: bool = set["solo"]
+		var mi: int = setup_mode if solo else lobby_mode
+		var keys := _opts_for(mi, solo)
+		set["head"].text = tr("Настройки режима «%s»") % tr(MENU_MODES[mi][0])
+		set["note"].text = MODE_NOTES[mi]
+		for key in set["tiles"]:
+			set["tiles"][key].visible = keys.has(key)
+		var bt: Dictionary = set["btns"]
+		var bots := bot_setting
+		if solo and bots == 0 and mi != 2:
+			bots = -1
+		bt["bots"].text = tr("авто") if bots < 0 else (tr("нет") if bots == 0 else str(bots))
+		bt["allies"].text = tr("нет") if bot_setting <= 0 else str(mini(bot_setting, 3))
+		bt["skill"].text = tr(SKILL_NAMES[bot_skill])
+		bt["format"].text = [tr("один матч 5 мин"), tr("раунды по 2 мин"), tr("раунды, 1 жизнь"), tr("раунды, 3 жизни"), tr("раунды, 5 жизней")][arena_format]
+		bt["poly_teams"].text = tr("2 команды") if arena.poly_teams else tr("каждый сам")
+		bt["siege_solo"].text = tr("своя база у каждого") if arena.siege_solo else tr("2 команды")
+	for i in lobby_cards.get_child_count() if lobby_cards else 0:
+		var c: Button = lobby_cards.get_child(i)
+		c.selected = i == lobby_mode
+		c.footer = "выбран" if i == lobby_mode else ""
+		c.queue_redraw()
+	if lobby_start_btn:
+		lobby_start_btn.text = tr("Начать: %s") % tr(MENU_MODES[lobby_mode][0])
+	_refresh_map_btns()
+
+
+func _open_mode_setup(mi: int) -> void:
+	setup_mode = mi
+	setup_title.text = MENU_MODES[mi][0]
+	setup_desc.text = tr(MENU_MODES[mi][1]).replace("\n", " ")
+	_refresh_settings()
+	setup_panel.visible = true
+
+
+## «Играть с ботами» из окна режима: одиночная игра с выбранными настройками.
+func _play_mode_setup() -> void:
+	setup_panel.visible = false
+	var mi := setup_mode
+	if mi == 3:
+		_start_bot_match()
 		return
-	bots_btn.text = tr("Боты: %s") % (tr("авто") if bot_setting < 0 else (tr("нет") if bot_setting == 0 else str(bot_setting)))
-	skill_btn.text = tr("Сложность: %s") % SKILL_NAMES[bot_skill]
-	format_btn.text = tr("Арена: %s") % [tr("один матч 5 мин"), tr("раунды по 2 мин"), tr("раунды, 1 жизнь"), tr("раунды, 3 жизни"), tr("раунды, 5 жизней")][arena_format]
-	teams_btn.footer = "боты в пару" if bot_setting != 0 else "только люди"
-	teams_btn.queue_redraw()
-	coop_btn.footer = "запустить для всех" if bot_setting <= 0 else tr("+%d бота-союзника") % mini(bot_setting, 3)
-	coop_btn.queue_redraw()
-	poly_teams_btn.text = tr("Полигон: %s") % (tr("2 команды") if arena.poly_teams else tr("каждый сам"))
-	poly_btn.footer = "2 команды" if arena.poly_teams else "каждый сам за себя"
-	poly_btn.queue_redraw()
-	siege_solo_btn.text = tr("Штурм: %s") % (tr("своя база у каждого") if arena.siege_solo else tr("2 команды"))
-	if siege_btn:
-		siege_btn.footer = "своя база у каждого" if arena.siege_solo else "2 команды"
-		siege_btn.queue_redraw()
+	if bot_setting == 0 and mi != 2:
+		bot_setting = -1
+	Net.leave()
+	names = {1: my_name()}
+	profiles = {1: Profile.public_info()}
+	call(MENU_MODES[mi][5])
 
 
 ## Сколько ботов добавить, если до полного состава не хватает `missing`.
@@ -2998,7 +3172,7 @@ func _click_at(p: Vector2) -> void:
 
 func _vp_pos(c: Control) -> Vector2:
 	# координаты кнопки в окне (с учётом растяжения окна)
-	return get_viewport().get_screen_transform() * c.get_global_rect().get_center()
+	return get_viewport().get_screen_transform() * (c.get_global_transform_with_canvas() * (c.size * 0.5))
 
 
 func siege_click_step() -> void:
@@ -3024,14 +3198,14 @@ func siege_click_step() -> void:
 	var n0: int = sg.structs.size()
 	# куда на экране попадает точка базы: двигаем мышь в центр и смотрим мировые координаты
 	var mm := InputEventMouseMotion.new()
-	mm.position = Vector2(640, 360)
+	mm.position = get_viewport().get_visible_rect().size * 0.5
 	mm.global_position = mm.position
 	Input.parse_input_event(mm)
 	await get_tree().process_frame
 	var w0: Vector2 = sg.layer.get_global_mouse_position()
 	var z: float = camera.zoom.x
 	var want: Vector2 = base + Vector2(130 if sg.team_of(me) == 0 else -130, 60)
-	var scr: Vector2 = Vector2(640, 360) + (want - w0) * z
+	var scr: Vector2 = get_viewport().get_visible_rect().size * 0.5 + (want - w0) * z
 	await _click_at(get_viewport().get_screen_transform() * scr)
 	print("[click] clicked world %s (want %s)" % [sg.layer.get_global_mouse_position(), want])
 	await get_tree().create_timer(0.8).timeout
@@ -3313,22 +3487,29 @@ func apply_graphics() -> void:
 			tanks[id].queue_redraw()
 
 
-## Размер HUD: каждый элемент растёт от своего угла/края экрана, чтобы не уезжать за край.
+## Размер интерфейса: масштабируется весь корень UI (меню, окна и HUD);
+## элементы привязаны якорями к краям, поэтому не уезжают за экран.
 func apply_ui_scale() -> void:
-	if hud == null:
+	_fit_ui_root()
+
+
+func _fit_ui_root() -> void:
+	if ui == null:
 		return
+	var vs := get_viewport().get_visible_rect().size
 	var s := Profile.ui_scale
-	var vs := Vector2(1280, 720)
-	for c in hud.get_children():
-		if not c is Control:
-			continue
-		var ctl: Control = c
-		var r := Rect2(ctl.position, ctl.size)
-		var cen := r.get_center()
-		var px := 0.0 if cen.x < vs.x / 3.0 else (r.size.x * 0.5 if cen.x < vs.x * 2.0 / 3.0 else r.size.x)
-		var py := 0.0 if cen.y < vs.y / 3.0 else (r.size.y * 0.5 if cen.y < vs.y * 2.0 / 3.0 else r.size.y)
-		ctl.pivot_offset = Vector2(px, py)
-		ctl.scale = Vector2(s, s)
+	# меню и окна собраны под 1280×720: крупнее экрана их не делаем, а мельче — можно;
+	# HUD масштабируется на полную величину настройки
+	var sm := minf(s, minf(vs.x / 1280.0, vs.y / 720.0))
+	ui.scale = Vector2(sm, sm)
+	ui.position = Vector2.ZERO
+	ui.size = vs / sm
+	if hud != null:
+		var k := s / sm
+		hud.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		hud.position = Vector2.ZERO
+		hud.scale = Vector2(k, k)
+		hud.size = ui.size / k
 
 
 var fps_label: Label
@@ -3400,14 +3581,10 @@ func _show_lobby(is_host: bool) -> void:
 	over_panel.visible = false
 	hud.visible = false
 	lobby_panel.visible = true
-	duel_btn.visible = is_host
-	ffa_btn.visible = is_host
-	arena_btn.visible = is_host
-	teams_btn.visible = is_host
-	coop_btn.visible = is_host
-	poly_btn.visible = is_host
+	lobby_cards.visible = is_host
+	lobby_opts["panel"].visible = is_host
+	lobby_start_btn.visible = is_host
 	lobby_wait_label.visible = not is_host
-	settings_row.visible = is_host
 	_refresh_settings()
 	invite_btn.visible = is_host and Net.mode == "steam"
 	_refresh_map_btns()
@@ -3697,9 +3874,32 @@ func _center_box(parent: Control, sep: int) -> VBoxContainer:
 	return box
 
 
+## Окно-карточка по центру экрана: панель со скруглением, внутри — колонка.
+func _card_box(parent: Control, sep: int, min_w := 420) -> VBoxContainer:
+	var p := PanelContainer.new()
+	p.set_anchors_preset(Control.PRESET_CENTER)
+	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	p.grow_vertical = Control.GROW_DIRECTION_BOTH
+	p.custom_minimum_size = Vector2(min_w, 0)
+	p.add_theme_stylebox_override("panel", UiTheme.box(Color(0.07, 0.09, 0.13, 0.96), Color(1, 1, 1, 0.14), 14, 1, 28, 22))
+	parent.add_child(p)
+	var box := VBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", sep)
+	p.add_child(box)
+	return box
+
+
 func _build_ui() -> void:
-	ui = CanvasLayer.new()
-	add_child(ui)
+	ui_layer = CanvasLayer.new()
+	add_child(ui_layer)
+	ui = Control.new()
+	ui.name = "UiRoot"
+	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.theme = UiTheme.build()
+	ui_layer.add_child(ui)
+	get_viewport().size_changed.connect(_fit_ui_root)
+	_fit_ui_root()
 
 	# --- меню ---
 	# --- главное меню: режимы карточками (вариант «Карточки режимов», выбран Иваном) ---
@@ -3721,15 +3921,17 @@ func _build_ui() -> void:
 	sub.size = Vector2(1280, 26)
 	menu_panel.add_child(sub)
 	var cards_row := HBoxContainer.new()
+	menu_cards = cards_row
 	cards_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	cards_row.add_theme_constant_override("separation", 16)
 	cards_row.position = Vector2(0, 150)
 	cards_row.size = Vector2(1280, 300)
 	menu_panel.add_child(cards_row)
-	for m in MENU_MODES:
+	for mi in MENU_MODES.size():
+		var m: Array = MENU_MODES[mi]
 		var c: Button = ModeCardScript.new()
 		c.setup(m[0], m[1], m[2], m[3], "играть с ботами", 0.8 if MENU_MODES.size() <= 7 else 0.7)
-		c.pressed.connect(Callable(self, m[4]))
+		c.pressed.connect(_open_mode_setup.bind(mi))
 		cards_row.add_child(c)
 	profile_label = _make_label(16)
 	profile_label.modulate = Color(1, 1, 1, 0.6)
@@ -3742,12 +3944,6 @@ func _build_ui() -> void:
 	mid.position = Vector2(0, 492)
 	mid.size = Vector2(1280, 40)
 	menu_panel.add_child(mid)
-	var mb := _bar_button("", 250, Color(0.2, 0.24, 0.3), _cycle_map)
-	mb.custom_minimum_size = Vector2(250, 38)
-	mb.clip_text = true
-	mb.add_theme_font_size_override("font_size", 16)
-	map_btns.append(mb)
-	mid.add_child(mb)
 	progress_btn = _bar_button("", 280, Color(0.36, 0.28, 0.12), func() -> void: progress.open())
 	progress_btn.custom_minimum_size = Vector2(280, 38)
 	progress_btn.add_theme_font_size_override("font_size", 16)
@@ -3816,7 +4012,7 @@ func _build_ui() -> void:
 	ip_panel.visible = false
 	ui.remove_child(ip_panel)
 	menu_panel.add_child(ip_panel)
-	var ibox := _center_box(ip_panel, 12)
+	var ibox := _card_box(ip_panel, 12, 460)
 	var it := _make_label(30)
 	it.text = "Игра по IP"
 	ibox.add_child(it)
@@ -3853,6 +4049,7 @@ func _build_ui() -> void:
 	market.game = self
 	market.visible = false
 	ui.add_child(market)
+	UiFit.frame(market)
 	market.visibility_changed.connect(func() -> void:
 		if not market.visible:
 			_refresh_map_btns())
@@ -3905,28 +4102,40 @@ func _build_ui() -> void:
 	garage_settings = HBoxContainer.new()
 	garage_panel.visible = false
 
-	# --- лобби ---
-	lobby_panel = _overlay(0.85)
-	var lbox := _center_box(lobby_panel, 12)
-	var lt := _make_label(36)
+	# --- лобби: хост выбирает режим карточкой, ниже — настройки только этого режима ---
+	lobby_panel = _overlay(0.88)
+	var lbox := VBoxContainer.new()
+	lbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	lbox.offset_left = 30
+	lbox.offset_right = -30
+	lbox.offset_top = 18
+	lbox.offset_bottom = -14
+	lbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	lbox.add_theme_constant_override("separation", 10)
+	lobby_panel.add_child(lbox)
+	var lt := _make_label(34)
 	lt.text = "Лобби"
 	lbox.add_child(lt)
-	lobby_label = _make_label(20)
+	lobby_label = _make_label(18)
 	lbox.add_child(lobby_label)
 	lobby_wait_label = _make_label(18)
 	lobby_wait_label.text = "Хост выбирает режим…"
 	lobby_wait_label.modulate = Color(1, 1, 1, 0.7)
 	lbox.add_child(lobby_wait_label)
-	var lcards := HBoxContainer.new()
-	lcards.alignment = BoxContainer.ALIGNMENT_CENTER
-	lcards.add_theme_constant_override("separation", 18)
-	lbox.add_child(lcards)
+	lobby_cards = HBoxContainer.new()
+	lobby_cards.alignment = BoxContainer.ALIGNMENT_CENTER
+	lobby_cards.add_theme_constant_override("separation", 12)
+	lbox.add_child(lobby_cards)
 	var lbtns: Array = []
-	for m in MENU_MODES:
+	for mi in MENU_MODES.size():
+		var m: Array = MENU_MODES[mi]
 		var c: Button = ModeCardScript.new()
-		c.setup(m[0], m[1], m[2], m[3], "запустить для всех", 0.74 if MENU_MODES.size() <= 7 else 0.66)
-		c.pressed.connect(Callable(self, m[5]))
-		lcards.add_child(c)
+		c.setup(m[0], m[1], m[2], m[3], "", 0.62)
+		c.pressed.connect(func() -> void:
+			lobby_mode = mi
+			lobby_status.text = ""
+			_refresh_settings())
+		lobby_cards.add_child(c)
 		lbtns.append(c)
 	ffa_btn = lbtns[0]
 	arena_btn = lbtns[1]
@@ -3936,48 +4145,51 @@ func _build_ui() -> void:
 	poly_btn = lbtns[5]
 	if lbtns.size() > 6:
 		siege_btn = lbtns[6]
-	settings_row = HBoxContainer.new()
-	settings_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	settings_row.add_theme_constant_override("separation", 8)
-	lbox.add_child(settings_row)
-	bots_btn = _make_button("", func() -> void:
-		bot_setting = bot_setting + 1 if bot_setting < 5 else -1
-		_refresh_settings())
-	skill_btn = _make_button("", func() -> void:
-		bot_skill = (bot_skill + 1) % 3
-		_refresh_settings())
-	format_btn = _make_button("", func() -> void:
-		arena_format = (arena_format + 1) % 5
-		_refresh_settings())
-	poly_teams_btn = _make_button("", func() -> void:
-		arena.poly_teams = not arena.poly_teams
-		_refresh_settings())
-	siege_solo_btn = _make_button("", func() -> void:
-		arena.siege_solo = not arena.siege_solo
-		_refresh_settings())
-	for b in [bots_btn, skill_btn, format_btn, poly_teams_btn, siege_solo_btn]:
-		b.custom_minimum_size = Vector2(0, 40)
-		b.add_theme_font_size_override("font_size", 15)
-		_style_bar(b, Color(0.2, 0.24, 0.3))
-		settings_row.add_child(b)
-	_refresh_settings()
-	var lmb := _make_button("", _cycle_map)
-	_style_bar(lmb, Color(0.2, 0.24, 0.3))
-	lmb.custom_minimum_size = Vector2(360, 40)
-	lmb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	map_btns.append(lmb)
-	lbox.add_child(lmb)
+	lobby_opts = _build_mode_opts(lbox, false)
 	var lrow := HBoxContainer.new()
 	lrow.alignment = BoxContainer.ALIGNMENT_CENTER
 	lrow.add_theme_constant_override("separation", 14)
 	lbox.add_child(lrow)
-	invite_btn = _bar_button("Пригласить друга в Steam", 320, Color("ff8a3d"), Net.invite_friend)
+	lobby_start_btn = _bar_button("", 340, Color("3fae5a"), func() -> void: call(MENU_MODES[lobby_mode][5]))
+	lrow.add_child(lobby_start_btn)
+	invite_btn = _bar_button("Пригласить друга в Steam", 300, Color("ff8a3d"), Net.invite_friend)
 	lrow.add_child(invite_btn)
-	lrow.add_child(_bar_button("Выйти из лобби", 220, Color(0.38, 0.14, 0.12), func() -> void: _back_to_menu("")))
+	lrow.add_child(_bar_button("Выйти из лобби", 200, Color(0.38, 0.14, 0.12), func() -> void: _back_to_menu("")))
 	lobby_status = _make_label(16)
-	lobby_status.custom_minimum_size = Vector2(520, 40)
+	lobby_status.custom_minimum_size = Vector2(520, 24)
 	lobby_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lobby_status.add_theme_color_override("font_color", Color(1, 0.85, 0.55))
 	lbox.add_child(lobby_status)
+
+	# --- окно «Режим»: выбрали карточку в меню — настройки этого режима и «Играть» ---
+	setup_panel = _overlay(0.82)
+	setup_panel.visible = false
+	var sp := PanelContainer.new()
+	sp.custom_minimum_size = Vector2(860, 0)
+	sp.set_anchors_preset(Control.PRESET_CENTER)
+	sp.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	sp.grow_vertical = Control.GROW_DIRECTION_BOTH
+	setup_panel.add_child(sp)
+	var sbox := VBoxContainer.new()
+	sbox.add_theme_constant_override("separation", 14)
+	sp.add_child(sbox)
+	setup_title = _make_label(34)
+	sbox.add_child(setup_title)
+	setup_desc = _make_label(17)
+	setup_desc.modulate = Color(1, 1, 1, 0.7)
+	sbox.add_child(setup_desc)
+	setup_opts = _build_mode_opts(sbox, true)
+	var srow2 := HBoxContainer.new()
+	srow2.alignment = BoxContainer.ALIGNMENT_CENTER
+	srow2.add_theme_constant_override("separation", 14)
+	sbox.add_child(srow2)
+	var play := _bar_button("Играть с ботами", 300, Color("3fae5a"), _play_mode_setup)
+	setup_play_btn = play
+	srow2.add_child(play)
+	srow2.add_child(_bar_button("Назад", 160, Color(0.2, 0.24, 0.3), func() -> void: setup_panel.visible = false))
+	ui.remove_child(setup_panel)
+	menu_panel.add_child(setup_panel)
+	_refresh_settings()
 
 	# --- HUD ---
 	hurt_overlay = ColorRect.new()
@@ -4134,7 +4346,7 @@ func _build_ui() -> void:
 
 	# --- конец матча ---
 	over_panel = _overlay(0.7)
-	var obox := _center_box(over_panel, 14)
+	var obox := _card_box(over_panel, 10, 460)
 	over_label = _make_label(30)
 	obox.add_child(over_label)
 	rematch_btn = _make_button("Реванш", _rematch)
@@ -4154,20 +4366,35 @@ func _build_ui() -> void:
 	recap_box.add_theme_constant_override("separation", 10)
 	recap_panel.add_child(recap_box)
 	tutorial.build_ui(ui)
+	# растягиваемый интерфейс: меню — колонкой по центру, HUD — по краям экрана
+	for pnl in [menu_panel, garage_panel, recap_panel]:
+		UiFit.frame(pnl)
+	UiFit.pin_children(hud)
+	UiFit.pin_children(siege_panel)
+	editor.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	editor.offset_left = -640
+	editor.offset_top = -360
+	editor.offset_right = 640
+	editor.offset_bottom = 360
 	killcam = KillcamScript.new()
 	killcam.game = self
 	ui.add_child(killcam)
 	killcam.setup()
+	UiFit.frame(killcam, true)
 	bugreport = BugScript.new()
 	bugreport.game = self
 	ui.add_child(bugreport)
 	bugreport.setup()
+	UiFit.frame(bugreport, true)
 	updater = UpdaterScript.new()
 	updater.game = self
 	ui.add_child(updater)
 	updater.setup()
+	UiFit.frame(updater, true)
 	fps_label = Label.new()
 	fps_label.position = Vector2(8, 698)
+	fps_label.size = Vector2(200, 20)
+	UiFit.pin(fps_label)
 	fps_label.add_theme_font_size_override("font_size", 13)
 	fps_label.modulate = Color(0.7, 1.0, 0.7, 0.8)
 	fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -4202,12 +4429,19 @@ func _build_ui() -> void:
 	rrow.add_child(_make_button("Выйти в меню", func() -> void: _back_to_menu("")))
 
 	# --- пауза (Esc) — игра по сети не останавливается ---
-	pause_panel = _overlay(0.55)
+	pause_panel = _overlay(0.6)
 	pause_panel.visible = false
-	var pzbox := _center_box(pause_panel, 12)
-	var pt := _make_label(30)
-	pt.text = "Пауза\n(матч идёт дальше, ваш танк стоит)\n" + "Rcft " + Profile.version_text()
+	var pzbox := _card_box(pause_panel, 8, 440)
+	var pt := _make_label(34)
+	pt.text = "Пауза"
 	pzbox.add_child(pt)
+	var pt2 := _make_label(15)
+	pt2.text = tr("матч идёт дальше, ваш танк стоит") + " · Rcft " + Profile.version_text()
+	pt2.modulate = Color(1, 1, 1, 0.55)
+	pzbox.add_child(pt2)
+	var pgap := Control.new()
+	pgap.custom_minimum_size = Vector2(0, 6)
+	pzbox.add_child(pgap)
 	pzbox.add_child(_make_button("Продолжить (Esc)", func() -> void: _set_pause(false)))
 	pzbox.add_child(_make_button("Полный экран (F11)", _toggle_fullscreen))
 	pzbox.add_child(_make_button("Настройки", open_settings))
@@ -4256,8 +4490,11 @@ func maybe_show_hint(key: String) -> void:
 	sb.set_corner_radius_all(10)
 	sb.set_content_margin_all(14)
 	p.add_theme_stylebox_override("panel", sb)
-	p.position = Vector2(190, 74)
 	p.custom_minimum_size = Vector2(900, 0)
+	p.anchor_left = 0.5
+	p.anchor_right = 0.5
+	p.offset_top = 74
+	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	p.add_child(box)
@@ -4298,7 +4535,8 @@ func open_settings() -> void:
 func _refresh_map_btns() -> void:
 	var n: String = custom_map.get("name", "")
 	for b in map_btns:
-		b.text = tr("Карта раундов: %s") % (n if n != "" else tr("случайная"))
+		var nm: String = n if n != "" else tr("случайная")
+		b.text = nm if b.has_meta("short") else tr("Карта раундов: %s") % nm
 		b.disabled = phase == Phase.WAITING and not multiplayer.is_server()
 
 
@@ -4647,6 +4885,7 @@ func _offer_tutorial() -> void:
 	box.add_theme_constant_override("separation", 16)
 	box.position = Vector2(340, 230)
 	box.size = Vector2(600, 260)
+	UiFit.center(box)
 	ov.add_child(box)
 	var t := _make_label(30)
 	t.text = "Впервые в Rcft?"

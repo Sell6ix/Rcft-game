@@ -80,6 +80,10 @@ func _ready() -> void:
 	_load_btn.focus_mode = Control.FOCUS_NONE
 	_load_btn.item_selected.connect(_on_load_selected)
 	bar.add_child(_load_btn)
+	for c in bar.get_children():
+		if c is Button:
+			preload("res://scripts/ui_theme.gd").compact(c)
+	_name_edit.add_theme_font_size_override("font_size", 15)
 	_status = Label.new()
 	_status.position = Vector2(12, 694)
 	_status.modulate = Color(1, 1, 1, 0.7)
