@@ -67,6 +67,18 @@ func build_ui(parent: Node) -> void:
 	skip_btn.pressed.connect(skip)
 	skip_btn.visible = false
 	parent.add_child(skip_btn)
+	panel.anchor_left = 0.5
+	panel.anchor_right = 0.5
+	panel.offset_left = 0
+	panel.offset_right = 0
+	panel.offset_top = 70
+	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	skip_btn.anchor_left = 1.0
+	skip_btn.anchor_right = 1.0
+	skip_btn.offset_left = -240
+	skip_btn.offset_right = -20
+	skip_btn.offset_top = 70
+	skip_btn.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 
 
 func start() -> void:

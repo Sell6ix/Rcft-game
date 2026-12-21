@@ -1,4 +1,5 @@
 extends Node
+const UiFit := preload("res://scripts/ui_fit.gd")
 ## Задания дня, достижения и статистика игрока (хранятся локально в профиле).
 ## Другие скрипты сообщают события: game.progress.event("kill"), record("best_wave", 7), match_end(won).
 
@@ -272,6 +273,7 @@ func _build() -> void:
 	fr.add_theme_font_size_override("font_size", 20)
 	fr.pressed.connect(open_friends)
 	panel.add_child(fr)
+	UiFit.frame(panel)
 
 
 var _fpanel: ColorRect
@@ -318,6 +320,7 @@ func open_friends() -> void:
 		back.add_theme_font_size_override("font_size", 20)
 		back.pressed.connect(func() -> void: _fpanel.visible = false)
 		_fpanel.add_child(back)
+		UiFit.frame(_fpanel)
 	for c in _fgrid.get_children():
 		c.queue_free()
 	var heads := ["#", "Игрок", "Рейтинг", "Уровень", "Матчей", "Побед", "Уничтожил", "Сыграли вместе", "Ваш счёт с ним"]
@@ -428,8 +431,12 @@ func _refresh() -> void:
 		"Сыграно по режимам:",
 	]
 	var bm: Dictionary = s.get("by_mode", {})
-	for k in MODE_NAMES:
-		lines.append("  %s — %d" % [MODE_NAMES[k], int(bm.get(k, 0))])
-	lines.append("")
-	lines.append(tr("Достижений: %d из %d") % [Profile.achievements.size(), ACHIEVEMENTS.size()])
+	# режимы — по два в строке, чтобы колонка влезала в 720 px по высоте
+	var ks: Array = MODE_NAMES.keys()
+	for i in range(0, ks.size(), 2):
+		var part: Array = []
+		for k in ks.slice(i, i + 2):
+			part.append("%s — %d" % [tr(MODE_NAMES[k]), int(bm.get(k, 0))])
+		lines.append("  " + "   ·   ".join(part))
+	lines.insert(0, tr("Достижений: %d из %d") % [Profile.achievements.size(), ACHIEVEMENTS.size()])
 	_stats_label.text = "\n".join(lines)
