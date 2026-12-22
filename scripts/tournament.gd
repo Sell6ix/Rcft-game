@@ -7,11 +7,16 @@ extends Node
 ## Очки: 2 за каждого обойдённого соперника и 1 за каждого, с кем поделил место (напарник тоже
 ## «поделил»). Поэтому любой режим раздаёт одинаковую сумму, и командный матч не весит больше личного.
 ##
+## «Рулетка» (roul) — тот же турнир, но режим каждого матча выпадает прямо перед ним: перерыв с таблицей
+## сменяется состоянием "spin", где у всех крутится лента (roulette.gd). Режим выбирает хост, в plan он попадает
+## в момент вращения. Матчей — сколько задано или без конца (count = 0).
+##
 ## Всё состояние — один словарь pack(); хост рассылает его целиком, вернувшийся в матч получает его же.
 
 const UiTheme := preload("res://scripts/ui_theme.gd")
 const UiFit := preload("res://scripts/ui_fit.gd")
 const ModeCardScript := preload("res://scripts/mode_card.gd")
+const RouletteScript := preload("res://scripts/roulette.gd")
 
 ## Номера режимов в main.MENU_MODES. «Оборона» (3-я) общая на всех, «Дуэль» вдвоём — то же, что «Раунды».
 const FFA := 0
@@ -37,22 +42,27 @@ const LIMITS := {
 	CANNON: [{"wins": 1}, {"wins": 2}],
 }
 const COUNTS := [3, 5, 7, 10]
+const ROUL_COUNTS := [0, 3, 5, 7, 10]   # 0 — без конца
 const FILLS := [4, 3, 0]          # до скольких участников добирают боты; 0 — без ботов
 const MIN_MODES := 2
 const MIN_COUNT := 3              # с такого числа матчей турнир засчитывается в задания
 const MAX_IDS := 4
 const HELPER_ID := 10             # боты-помощники: BOT_ID + 10, + 11
 const PAUSE := 20.0               # перерыв между матчами, с
+const ROUL_PAUSE := 10.0          # в рулетке таблица короче: дальше ещё вращение
 const INTRO := 10.0
 const EXTRA := 3                  # сколько матчей добавляет «Ещё 3 матча»
 const MAX_COLUMNS := 10
 
 var game: Node
 var on := false
-var state := ""                   # "play" — идёт матч, "between" — перерыв, "final" — итог
+var state := ""                   # "play" — идёт матч, "between" — перерыв, "spin" — крутится рулетка, "final" — итог
+var roul := false                 # режимы выпадают рулеткой
+var count := 0                    # сколько всего матчей; 0 — без конца
+var modes: Array = []             # из каких режимов выбираем
 var ids: Array = []               # участники, порядок не меняется
 var names: Dictionary = {}
-var plan: Array = []              # режимы всех матчей по порядку
+var plan: Array = []              # режимы всех матчей по порядку; в рулетке — только уже выпавшие
 var tid := 0                      # метка турнира: в задания он идёт один раз, даже после «Ещё 3 матча»
 var idx := 0                      # сколько матчей сыграно (= номер следующего в plan)
 var hist: Array = []              # по матчу: {id: очки}
@@ -63,6 +73,8 @@ var shuffled := true
 var left := 0.0                   # до автоматического старта следующего матча, с
 var paused := false
 var debug_pause := 1.0            # перерыв в автотестах (--tour-pause=)
+var debug_spin := 1.0             # вращение в автотестах (--tour-spin=)
+var total := 0.0                  # сколько длится вся рулетка: прошло total - left
 var squads: Array = []            # следующий командный матч: [[имена], [имена]]
 
 var _panel: Control
@@ -73,7 +85,16 @@ var _next: Label
 var _squads_lbl: Label
 var _timer_lbl: Label
 var _btns: Dictionary = {}
+var _spin: Control                # экран рулетки и лента на нём
+var _reel: Control
+var _spin_row: Control
+var _spin_timer: Label
 var _setup: Control
+var _setup_title: Label
+var _setup_desc: Label
+var _setup_go: Button
+var _setup_favs: Button
+var _setup_roul := false          # окно настройки открыто для рулетки
 var _solo := true
 var _cards: Dictionary = {}       # режим -> карточка в окне настройки
 var _tiles: Dictionary = {}
@@ -82,15 +103,15 @@ var _note: Label
 
 # ---------- Настройки (запоминаются в профиле) ----------
 
-static func clean_cfg(raw: Variant) -> Dictionary:
-	var out := {"modes": LIMITS.keys(), "count": 5, "short": true, "shuffle": true, "fill": 4}
+static func clean_cfg(raw: Variant, p_roul := false) -> Dictionary:
+	var out := {"modes": LIMITS.keys(), "count": 0 if p_roul else 5, "short": true, "shuffle": true, "fill": 4}
 	if typeof(raw) != TYPE_DICTIONARY:
 		return out
 	if typeof(raw.get("modes")) == TYPE_ARRAY:
 		var m: Array = LIMITS.keys().filter(func(k): return raw["modes"].has(k))
 		if m.size() >= MIN_MODES:
 			out["modes"] = m
-	if COUNTS.has(raw.get("count")):
+	if (ROUL_COUNTS if p_roul else COUNTS).has(raw.get("count")):
 		out["count"] = raw["count"]
 	if FILLS.has(raw.get("fill")):
 		out["fill"] = raw["fill"]
@@ -100,17 +121,21 @@ static func clean_cfg(raw: Variant) -> Dictionary:
 	return out
 
 
-func cfg() -> Dictionary:
+func cfg(p_roul := false) -> Dictionary:
+	if p_roul:
+		if Profile.roulette.is_empty():
+			Profile.roulette = clean_cfg({}, true)
+		return Profile.roulette
 	if Profile.tour.is_empty():
 		Profile.tour = clean_cfg({})
 	return Profile.tour
 
 
-## Отладка: --tour=8,9:3:4 — режимы, число матчей, участников.
-func debug_cfg(spec: String) -> void:
+## Отладка: --tour=8,9:3:4 — режимы, число матчей, участников; --roulette=… — то же для рулетки.
+func debug_cfg(spec: String, p_roul := false) -> void:
 	Profile.persist = false
 	var p := spec.split(":")
-	var c := cfg()
+	var c := cfg(p_roul)
 	c["modes"] = Array(p[0].split(",")).map(func(x): return int(x))
 	c["shuffle"] = false
 	if p.size() > 1:
@@ -148,6 +173,15 @@ static func more_plan(done: Array, modes: Array, n: int, shuffle: bool) -> Array
 				bag.append(bag.pop_front())
 		out.append(bag.pop_front())
 	return out
+
+
+## Что выпадет в рулетке: режим из тех, что были реже других, и не тот же, что только что.
+static func roll(done: Array, from: Array) -> int:
+	var fresh: Array = from.filter(func(m): return done.is_empty() or m != done[-1])
+	if fresh.is_empty():
+		fresh = from
+	var least: int = fresh.map(func(m): return done.count(m)).min()
+	return fresh.filter(func(m): return done.count(m) == least).pick_random()
 
 
 ## Составы k-го командного матча: [A, B, A, B]. Вчетвером и втроём пары каждый раз новые
@@ -195,15 +229,16 @@ static func limit_text(mi: int, p_short: bool) -> String:
 
 # ---------- Ход турнира (хост) ----------
 
-func start_solo() -> void:
+func start_solo(p_roul := false) -> void:
 	Net.leave()
 	game.names = {1: game.my_name()}
 	game.profiles = {1: Profile.public_info()}
-	host_start([1])
+	host_start([1], p_roul)
 
 
-func host_start(humans: Array) -> void:
-	var c := cfg()
+func host_start(humans: Array, p_roul := false) -> void:
+	roul = p_roul
+	var c := cfg(roul)
 	ids = humans.slice(0, MAX_IDS)
 	var target := maxi(2, int(c["fill"]))
 	var n := 0
@@ -224,7 +259,13 @@ func host_start(humans: Array) -> void:
 		firsts[id] = 0
 	short = c["short"]
 	shuffled = c["shuffle"]
-	plan = more_plan([], c["modes"], c["count"], shuffled)
+	modes = c["modes"].duplicate()
+	count = c["count"]
+	if roul:
+		plan = []
+		_host_spin()
+		return
+	plan = more_plan([], modes, count, shuffled)
 	_break(INTRO)
 
 
@@ -235,21 +276,47 @@ func _break(sec: float) -> void:
 	broadcast()
 
 
+## Хост: выбрать режим следующего матча и показать всем, как он выпадает.
+func _host_spin() -> void:
+	plan = plan.slice(0, idx) + [roll(plan.slice(0, idx), modes)]
+	state = "spin"
+	paused = false
+	total = debug_spin if game.autotest else RouletteScript.TOTAL
+	left = total
+	if game.autotest:
+		print("[tour] рулетка %d: %s" % [idx + 1, game.MENU_MODES[plan[idx]][0]])
+	broadcast()
+
+
+## «матч 2 из 5», а в рулетке без конца — «матч 2».
+func match_text(n: int) -> String:
+	return tr("матч %d из %d") % [n, count] if count > 0 else tr("матч %d") % n
+
+
+func title() -> String:
+	return tr("Рулетка") if roul else tr("Турнир")
+
+
 func _is_host() -> bool:
 	return on and multiplayer.has_multiplayer_peer() and multiplayer.is_server()
 
 
 func _process(delta: float) -> void:
-	if not on or state != "between" or paused:
+	if not on or not state in ["between", "spin"] or paused:
 		return
 	left = maxf(0.0, left - delta)
 	_refresh_timer()
+	if state == "spin":
+		_refresh_spin()
 	if left <= 0.0 and _is_host():
 		host_next()
 
 
 func host_next() -> void:
-	if not _is_host() or state != "between":
+	if not _is_host() or not state in ["between", "spin"]:
+		return
+	if roul and state == "between":
+		_host_spin()
 		return
 	# кто вышел в перерыве — его танк ведёт бот, место в турнире остаётся за ним
 	for id in ids:
@@ -264,7 +331,7 @@ func _launch(mi: int) -> void:
 	game.rules.forced_limits = LIMITS[mi][0 if short else 1]
 	game.rules.locked = true
 	if game.autotest:
-		print("[tour] матч %d/%d: %s" % [idx + 1, plan.size(), game.MENU_MODES[mi][0]])
+		print("[tour] матч %d/%d: %s" % [idx + 1, count, game.MENU_MODES[mi][0]])
 	var who: Array = _squad_ids() if TEAM_MODES.has(mi) else ids.duplicate()
 	var arena: Node = game.arena
 	if mi in [ARENA, POLY, SIEGE]:
@@ -308,8 +375,8 @@ func match_done() -> void:
 	if game.autotest:
 		print("[tour] результат %s → очки %s, всего %s" % [res, gain, points])
 	idx += 1
-	if idx < plan.size():
-		_break(PAUSE)
+	if count == 0 or idx < count:
+		_break(ROUL_PAUSE if roul else PAUSE)
 	else:
 		_finish()
 
@@ -324,6 +391,7 @@ func _result(id: int) -> int:
 
 func _finish() -> void:
 	plan = plan.slice(0, idx)
+	count = idx
 	state = "final"
 	broadcast()
 	if game.autotest:
@@ -333,7 +401,7 @@ func _finish() -> void:
 
 ## Хост: закончить раньше. До первого матча — просто отмена.
 func host_finish() -> void:
-	if not _is_host() or state != "between":
+	if not _is_host() or not state in ["between", "spin"]:
 		return
 	if idx == 0:
 		game.host_back_to_lobby()
@@ -341,11 +409,13 @@ func host_finish() -> void:
 		_finish()
 
 
-## Хост, после финала: ещё несколько матчей с тем же счётом.
+## Хост, после финала: ещё несколько матчей с тем же счётом. Рулетка без конца так и остаётся без конца.
 func host_more() -> void:
 	if not _is_host() or state != "final":
 		return
-	plan = more_plan(plan, cfg()["modes"], EXTRA, shuffled)
+	count = 0 if roul and cfg(true)["count"] == 0 else count + EXTRA
+	if not roul:
+		plan = more_plan(plan, modes, EXTRA, shuffled)
 	state = "between"
 	host_next()
 
@@ -354,7 +424,7 @@ func host_more() -> void:
 func host_again() -> void:
 	if not _is_host() or state != "final":
 		return
-	host_start(ids.filter(func(id): return id == 1 or (id > 0 and multiplayer.get_peers().has(id))))
+	host_start(ids.filter(func(id): return id == 1 or (id > 0 and multiplayer.get_peers().has(id))), roul)
 
 
 func _toggle_pause() -> void:
@@ -379,11 +449,11 @@ func pack() -> Dictionary:
 	for id in ids:
 		nm[id] = str(game.names.get(id, "?"))
 	var sq: Array = []
-	if state == "between" and TEAM_MODES.has(plan[idx]):
+	if state in ["between", "spin"] and idx < plan.size() and TEAM_MODES.has(plan[idx]):
 		var w := _squad_ids()
 		sq = [[w[0], w[2]], [w[1], w[3]]].map(func(t): return t.map(func(id): return "" if not ids.has(id) else nm[id]))
 	return {"tid": tid, "state": state, "ids": ids, "names": nm, "plan": plan, "idx": idx, "hist": hist, "points": points, "firsts": firsts,
-		"short": short, "left": left, "paused": paused, "squads": sq}
+		"short": short, "roul": roul, "count": count, "modes": modes, "total": total, "left": left, "paused": paused, "squads": sq}
 
 
 func broadcast() -> void:
@@ -397,6 +467,8 @@ func rpc_state(d: Dictionary) -> void:
 	on = true
 	for k in d:
 		set(k, d[k])
+	if game.autotest and not multiplayer.is_server():
+		print("[tour] у игрока %d: %s, матч %d, режимы %s, осталось %.1f, очки %s" % [multiplayer.get_unique_id(), state, idx, plan, left, points])
 	if state == "play":
 		hide_panel()
 		return
@@ -405,6 +477,10 @@ func rpc_state(d: Dictionary) -> void:
 		game.phase = game.Phase.MATCH_OVER
 		game.menu_panel.visible = false
 		game.lobby_panel.visible = false
+	if state == "spin":
+		_show_spin()
+		return
+	_spin.visible = false
 	_refresh()
 	if not _panel.visible or was != state:
 		_panel.visible = true
@@ -414,8 +490,6 @@ func rpc_state(d: Dictionary) -> void:
 	if state == "final" and was != "final":
 		game.rejoin.forget()
 		Sfx.play("victory" if winners().has(multiplayer.get_unique_id()) else "defeat")
-	if game.autotest and not multiplayer.is_server():
-		print("[tour] у игрока %d: %s, матч %d, очки %s" % [multiplayer.get_unique_id(), state, idx, points])
 
 
 ## Задания и достижения. Турнир, который оборвали раньше MIN_COUNT матчей, не в счёт.
@@ -437,6 +511,7 @@ func _count_final() -> void:
 
 func build_ui() -> void:
 	_build_setup()
+	_build_spin()
 	_panel = game._overlay(0.9)
 	_panel.visible = false
 	var box: VBoxContainer = game._card_box(_panel, 12, 860)
@@ -491,12 +566,75 @@ func _btn(row: Control, key: String, text: String, w: int, col: Color, cb: Calla
 
 ## Открыта ли таблица турнира (таблица матча на Tab её не закрывает).
 func showing() -> bool:
-	return _panel != null and _panel.visible
+	return _panel != null and (_panel.visible or _spin.visible)
 
 
 func hide_panel() -> void:
 	if _panel != null:
 		_panel.visible = false
+		_spin.visible = false
+
+
+# ---------- Экран рулетки ----------
+
+func _build_spin() -> void:
+	_spin = game._overlay(0.95)
+	_spin.visible = false
+	var mid := Control.new()   # на высоком экране всё остаётся посередине
+	mid.set_anchors_and_offsets_preset(Control.PRESET_HCENTER_WIDE)
+	mid.offset_top = -360
+	mid.offset_bottom = 360
+	mid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_spin.add_child(mid)
+	_reel = RouletteScript.new()
+	mid.add_child(_reel)
+	_reel.setup(game)
+	_spin_row = _row(mid)
+	_spin_row.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_spin_row.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_spin_row.offset_top = 604
+	var grey := Color(0.2, 0.24, 0.3)
+	_btn(_spin_row, "spin_next", "Играть", 220, Color("3fae5a"), host_next).set_meta("pad_first", true)
+	_btn(_spin_row, "spin_pause", "", 220, grey, _toggle_pause)
+	_btn(_spin_row, "spin_menu", "Выйти в меню", 200, Color(0.38, 0.14, 0.12), func() -> void: game._back_to_menu(""))
+	_spin_timer = game._make_label(16)
+	_spin_timer.modulate = Color(1, 1, 1, 0.65)
+	_spin_timer.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_spin_timer.offset_top = 660
+	mid.add_child(_spin_timer)
+
+
+func _show_spin() -> void:
+	_panel.visible = false
+	game.recap_panel.visible = false
+	var key := [tid, idx]
+	if _reel.key != key or not _spin.visible:
+		var score := ""
+		if idx > 0:
+			score = " · ".join(order().map(func(id): return "%s %d" % [names[id], points[id]]))
+		_spin.visible = true
+		_spin.move_to_front()
+		_reel.start(key, modes, plan[idx], title() + ": " + match_text(idx + 1), score,
+			" · ".join([limit_text(plan[idx], short)] + ([_squads_text()] if not squads.is_empty() else [])))
+	_btns["spin_pause"].text = "Пустить отсчёт" if paused else "Подождать"
+	_refresh_timer()
+	_refresh_spin()
+
+
+## Кнопки появляются, когда лента встала: до этого решать нечего.
+func _refresh_spin() -> void:
+	if not _spin.visible:
+		return
+	_reel.set_time(total - left)
+	var ready: bool = _reel.landed()
+	_btns["spin_next"].visible = ready and _is_host()
+	_btns["spin_pause"].visible = ready and _is_host()
+	_btns["spin_menu"].visible = ready
+	_spin_timer.visible = ready
+
+
+func _squads_text() -> String:
+	return tr("%s  против  %s") % squads.map(func(t): return tr(" и ").join(t.map(func(n): return tr("бот-помощник") if n == "" else n)))
 
 
 func _refresh() -> void:
@@ -506,7 +644,10 @@ func _refresh() -> void:
 	if final:
 		var w := winners()
 		if w.size() == 1:
-			_title.text = tr("Вы победили в турнире!") if w[0] == me else tr("Победитель турнира: %s") % names[w[0]]
+			if roul:
+				_title.text = tr("Вы победили!") if w[0] == me else tr("Победитель: %s") % names[w[0]]
+			else:
+				_title.text = tr("Вы победили в турнире!") if w[0] == me else tr("Победитель турнира: %s") % names[w[0]]
 		else:
 			_title.text = tr("Победу делят: %s") % ", ".join(w.map(func(id): return names[id]))
 		_sub.text = tr("Сыграно матчей: %d. При равных очках выше тот, кто чаще был первым.") % idx
@@ -514,24 +655,28 @@ func _refresh() -> void:
 		_title.text = "Турнир начинается"
 		_sub.text = _points_text(ids.size())
 	else:
-		_title.text = tr("Турнир: сыграно %d из %d") % [idx, plan.size()]
+		_title.text = title() + ": " + (tr("сыграно %d из %d") % [idx, count] if count > 0 else tr("сыграно матчей: %d") % idx)
 		_sub.text = game.last_xp
 	_fill_table(final)
 	_next.visible = not final
 	_squads_lbl.visible = not final and not squads.is_empty()
 	_timer_lbl.visible = not final
-	if not final:
+	if not final and roul:
+		_next.text = "Следующий режим выберет рулетка"
+	elif not final:
 		var mi: int = plan[idx]
 		_next.text = tr("Матч %d: %s, %s") % [idx + 1, tr(game.MENU_MODES[mi][0]), limit_text(mi, short)]
 		if not squads.is_empty():
-			var sides: Array = squads.map(func(t): return tr(" и ").join(t.map(func(n): return tr("бот-помощник") if n == "" else n)))
-			_squads_lbl.text = tr("%s  против  %s") % sides
+			_squads_lbl.text = _squads_text()
 	_btns["next"].visible = host and not final
+	_btns["next"].text = "Крутить рулетку" if roul else "Начать сейчас"
 	_btns["pause"].visible = host and not final
 	_btns["pause"].text = "Пустить отсчёт" if paused else "Подождать"
 	_btns["finish"].visible = host and not final
-	_btns["finish"].text = "Отменить турнир" if idx == 0 else "Закончить турнир"
+	_btns["finish"].text = "Отменить турнир" if idx == 0 else ("Закончить игру" if roul else "Закончить турнир")
 	_btns["more"].visible = host and final
+	_btns["more"].text = "Крутить дальше" if roul and cfg(true)["count"] == 0 else "Ещё 3 матча"
+	_btns["again"].text = "Начать заново" if roul else "Новый турнир"
 	_btns["again"].visible = host and final
 	_btns["lobby"].visible = game.is_net_host() and final
 	_btns["recap"].visible = idx > 0 and not game.recap.data.is_empty()
@@ -542,6 +687,9 @@ func _refresh_timer() -> void:
 	if _timer_lbl == null:
 		return
 	_timer_lbl.text = tr("Хост ждёт, отсчёт остановлен") if paused else tr("Начнётся сам через %d с") % ceili(left)
+	_spin_timer.text = _timer_lbl.text
+	if roul and state == "between" and not paused:
+		_timer_lbl.text = tr("Рулетка закрутится через %d с") % ceili(left)
 
 
 static func _points_text(n: int) -> String:
@@ -573,13 +721,16 @@ func _fill_table(final: bool) -> void:
 	for c in _grid.get_children():
 		_grid.remove_child(c)
 		c.queue_free()
-	var from := clampi(idx - MAX_COLUMNS + 3, 0, maxi(0, plan.size() - MAX_COLUMNS))
-	var to := mini(plan.size(), from + MAX_COLUMNS)
+	var all: Array = plan.duplicate()
+	while not final and roul and all.size() < maxi(count, idx + 1):
+		all.append(-1)   # ещё не выпал
+	var from := clampi(idx - MAX_COLUMNS + 3, 0, maxi(0, all.size() - MAX_COLUMNS))
+	var to := mini(all.size(), from + MAX_COLUMNS)
 	_grid.columns = 3 + to - from
 	_cell("", 36)
 	_cell("", 230)
 	for i in range(from, to):
-		var m: Array = game.MENU_MODES[plan[i]]
+		var m: Array = game.MENU_MODES[all[i]] if all[i] >= 0 else ["Рулетка", "", "mode_random"]
 		var ic: Texture2D = Art.icon(m[2])
 		var hold := CenterContainer.new()
 		hold.custom_minimum_size = Vector2(54, 44)
@@ -619,13 +770,11 @@ func _build_setup() -> void:
 	_setup = game._overlay(0.86)
 	_setup.visible = false
 	var box: VBoxContainer = game._card_box(_setup, 12, 1040)
-	var t: Label = game._make_label(34)
-	t.text = "Турнир"
-	box.add_child(t)
-	var d: Label = game._make_label(17)
-	d.text = "Разные режимы подряд с общим счётом. Очки — за место в каждом матче, карточки действуют один матч."
-	d.modulate = Color(1, 1, 1, 0.7)
-	box.add_child(d)
+	_setup_title = game._make_label(34)
+	box.add_child(_setup_title)
+	_setup_desc = game._make_label(17)
+	_setup_desc.modulate = Color(1, 1, 1, 0.7)
+	box.add_child(_setup_desc)
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -665,14 +814,17 @@ func _build_setup() -> void:
 	_note.custom_minimum_size = Vector2(980, 0)
 	box.add_child(_note)
 	var row2 := _row(box)
-	var go: Button = game._bar_button("Начать турнир", 300, Color("3fae5a"), _start_pressed)
-	go.set_meta("pad_first", true)
-	row2.add_child(go)
+	_setup_go = game._bar_button("", 300, Color("3fae5a"), _start_pressed)
+	_setup_go.set_meta("pad_first", true)
+	row2.add_child(_setup_go)
+	_setup_favs = game._bar_button("", 220, Color(0.36, 0.28, 0.12), _pick_favs)
+	row2.add_child(_setup_favs)
 	row2.add_child(game._bar_button("Назад", 160, Color(0.2, 0.24, 0.3), func() -> void: _setup.visible = false))
 
 
-func open_setup(solo: bool) -> void:
+func open_setup(solo: bool, p_roul := false) -> void:
 	_solo = solo
+	_setup_roul = p_roul
 	_refresh_setup()
 	_setup.visible = true
 	_setup.move_to_front()
@@ -681,13 +833,24 @@ func open_setup(solo: bool) -> void:
 func _start_pressed() -> void:
 	_setup.visible = false
 	if _solo:
-		start_solo()
+		start_solo(_setup_roul)
 	elif game.phase == game.Phase.WAITING:
-		host_start(game._lobby_humans())
+		host_start(game._lobby_humans(), _setup_roul)
+
+
+## Любимые режимы, которые годятся для турнира.
+func _favs() -> Array:
+	return LIMITS.keys().filter(func(k): return Profile.fav_modes.has(k))
+
+
+func _pick_favs() -> void:
+	var c := cfg(_setup_roul)
+	c["modes"] = LIMITS.keys() if c["modes"] == _favs() else _favs()
+	_changed()
 
 
 func _toggle_mode(mi: int) -> void:
-	var c := cfg()
+	var c := cfg(_setup_roul)
 	var m: Array = c["modes"]
 	if m.has(mi):
 		if m.size() <= MIN_MODES:
@@ -701,10 +864,11 @@ func _toggle_mode(mi: int) -> void:
 
 
 func _cycle(key: String) -> void:
-	var c := cfg()
+	var c := cfg(_setup_roul)
 	match key:
 		"count":
-			c["count"] = COUNTS[(COUNTS.find(c["count"]) + 1) % COUNTS.size()]
+			var list: Array = ROUL_COUNTS if _setup_roul else COUNTS
+			c["count"] = list[(list.find(c["count"]) + 1) % list.size()]
 		"fill":
 			c["fill"] = FILLS[(FILLS.find(c["fill"]) + 1) % FILLS.size()]
 		"skill":
@@ -720,18 +884,28 @@ func _changed() -> void:
 
 
 func _refresh_setup() -> void:
-	var c := cfg()
+	var c := cfg(_setup_roul)
+	_setup_title.text = "Рулетка режимов" if _setup_roul else "Турнир"
+	_setup_desc.text = "Перед каждым матчем рулетка выбирает режим. Счёт общий, карточки действуют один матч." if _setup_roul \
+		else "Разные режимы подряд с общим счётом. Очки — за место в каждом матче, карточки действуют один матч."
+	_setup_go.text = "Крутить рулетку" if _setup_roul else "Начать турнир"
+	_setup_favs.visible = _favs().size() >= MIN_MODES
+	_setup_favs.text = "Все режимы" if c["modes"] == _favs() else "Только любимые"
+	_tiles["shuffle"].get_parent().visible = not _setup_roul
 	for mi in _cards:
 		_cards[mi].selected = c["modes"].has(mi)
 		_cards[mi].modulate = Color.WHITE if _cards[mi].selected else Color(1, 1, 1, 0.45)
 		_cards[mi].footer = limit_text(mi, c["short"]) if _cards[mi].selected else tr("не играем")
 		_cards[mi].queue_redraw()
-	_tiles["count"].text = str(c["count"])
+	_tiles["count"].text = str(c["count"]) if c["count"] > 0 else "без конца"
 	_tiles["short"].text = "короткие" if c["short"] else "обычные"
 	_tiles["shuffle"].text = "случайный" if c["shuffle"] else "по списку"
 	_tiles["fill"].text = tr("без ботов") if c["fill"] == 0 else tr("до %d, с ботами") % c["fill"]
 	_tiles["skill"].text = game.SKILL_NAMES[game.bot_skill]
-	_note.text = "В командных режимах всегда 2 на 2: пустые места занимают боты-помощники, пары меняются. «Обороны» здесь нет: в ней все заодно. Между матчами турнир можно закончить раньше, а после финала — добавить ещё матчи."
+	if _setup_roul:
+		_note.text = "Нажмите на карточку, чтобы убрать режим из рулетки. Пока не выпали все, ни один не повторится. Закончить можно после любого матча. В командных режимах пустые места занимают боты-помощники."
+	else:
+		_note.text = "В командных режимах всегда 2 на 2: пустые места занимают боты-помощники, пары меняются. «Обороны» здесь нет: в ней все заодно. Между матчами турнир можно закончить раньше, а после финала — добавить ещё матчи."
 
 
 # ---------- Отладка ----------
@@ -742,6 +916,8 @@ func demo(final: bool) -> void:
 	plan = [FFA, FOOTBALL, RACE, ARENA, SIEGE]
 	on = true
 	short = true
+	count = plan.size()
+	tid = 1
 	hist = [{1: 6, -1000: 2, -999: 2, -998: 2}, {1: 5, -1000: 1, -999: 1, -998: 5}, {1: 3, -1000: 6, -999: 0, -998: 3}]
 	if final:
 		hist.append_array([{1: 4, -1000: 6, -999: 2, -998: 0}, {1: 1, -1000: 5, -999: 5, -998: 1}])
@@ -757,6 +933,19 @@ func demo(final: bool) -> void:
 	else:
 		plan[3] = FOOTBALL
 		_break(PAUSE)
+
+
+## Отладка: рулетка с придуманным счётом останавливается на режиме mi (--roulette-demo=8).
+func demo_spin(mi: int) -> void:
+	roul = true
+	demo(false)
+	modes = LIMITS.keys()
+	count = 0
+	plan = plan.slice(0, idx) + [mi]
+	state = "spin"
+	total = RouletteScript.TOTAL
+	left = total
+	broadcast()
 
 
 func self_test() -> void:
@@ -789,6 +978,23 @@ func self_test() -> void:
 		fair = fair and cnt.max() - cnt.min() <= 1
 	ok.call("режимы не повторяются подряд", no_repeat)
 	ok.call("режимы выпадают поровну", fair)
+	var spread := true
+	var again := false
+	var strips := true
+	for i in 300:
+		var from: Array = LIMITS.keys().slice(0, rng.randi_range(2, 9))
+		var got: Array = []
+		for k in 20:
+			got.append(roll(got, from))
+			again = again or (k > 0 and got[k] == got[k - 1])
+			var cnt: Array = from.map(func(m): return got.count(m))
+			spread = spread and cnt.max() - cnt.min() <= 1
+		var st: Array = RouletteScript.strip(from, got[-1], 39, 34, i)
+		strips = strips and st[34] == got[-1] and range(1, 39).all(func(k): return st[k] != st[k - 1]) and st.all(func(m): return from.has(m))
+	ok.call("рулетка: пока не выпали все, повторов нет", spread and not again)
+	ok.call("рулетка: лента встаёт на выбранном", strips and RouletteScript.strip([0, 8], 8, 39, 34, 5) == RouletteScript.strip([0, 8], 8, 39, 34, 5))
+	ok.call("рулетка: у каждого режима есть подсказка", LIMITS.keys().all(func(m): return RouletteScript.HOW.has(m)))
+	ok.call("рулетка: настройки", clean_cfg({}, true)["count"] == 0 and clean_cfg({"count": 0})["count"] == 5 and clean_cfg({"count": 7}, true)["count"] == 7)
 	ok.call("по списку", more_plan([], [0, 8, 9], 5, false) == [0, 8, 9, 0, 8])
 	var mates := {}
 	for k in 3:

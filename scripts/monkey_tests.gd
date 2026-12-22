@@ -175,7 +175,7 @@ func start_match() -> void:
 	if rnd.randf() < 0.12:
 		note("турнир")
 		matches["tour"] = int(matches.get("tour", 0)) + 1
-		game.tour.start_solo()
+		game.tour.start_solo(rnd.randf() < 0.5)   # турнир или рулетка
 		return
 	var i: int = modes[rnd.randi() % modes.size()]
 	matches[i] = int(matches.get(i, 0)) + 1

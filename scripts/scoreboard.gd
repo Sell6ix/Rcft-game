@@ -129,7 +129,7 @@ func columns() -> Array:
 	if not game.race.on:
 		out.append_array([["kills", "Уничтожил", 96.0], ["deaths", "Погиб", 64.0], ["dmg", "Урон", 64.0]])
 	if game.tour.on:
-		out.append(["tour", "Турнир", 72.0])
+		out.append(["tour", "Рулетка" if game.tour.roul else "Турнир", 72.0])
 	if Net.is_online():
 		out.append(["ping", "Пинг", 58.0])
 	return out
@@ -222,7 +222,7 @@ func goal_text() -> String:
 	var g := _goal()
 	if not game.tour.on:
 		return g
-	return tr("Турнир: матч %d из %d") % [game.tour.idx + 1, game.tour.plan.size()] + (" · " + g if g != "" else "")
+	return game.tour.title() + ": " + game.tour.match_text(game.tour.idx + 1) + (" · " + g if g != "" else "")
 
 
 func _goal() -> String:
