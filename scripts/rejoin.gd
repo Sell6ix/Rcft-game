@@ -432,7 +432,8 @@ func summary() -> Dictionary:
 		hp[id] = [int(t.hp), t.dead, t.wagons, snappedf(t.size_k, 0.01), t.use_ai, t.display_name, t.color.to_html(false)]
 	var out := {"mode": game.mode, "round": game.round_num, "phase": game.phase, "wins": game.wins, "teams": game.teams,
 		"cards": game.cards_taken, "players": game.players, "tanks": hp, "props": game.props.size(), "stats": game.stats.hash(),
-		"kd": [game.recap.kills, game.recap.deaths, game.recap.obj]}
+		"kd": [game.recap.kills, game.recap.deaths, game.recap.obj],
+		"panels": [game.poly_panel.visible, game.siege_panel.visible]}
 	if game.mode == "duel" and game.zone.on:
 		out["zone"] = int(game.zone.clock)
 		out["zone_c"] = game.zone.center
