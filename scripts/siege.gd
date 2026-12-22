@@ -461,7 +461,7 @@ func host_buy_upgrade(id: int) -> bool:
 	upgrades[id] = int(upgrades.get(id, 0)) + 1
 	rpc_coins.rpc(coins, upgrades)
 	var opts: Array = Cards.random_options(3, arena.rng, game.cards_taken.get(id, []), _upgrade_pool(id))
-	if game.ai_driven(id):
+	if game.ai_driven(id) or (game.autopilot and id == multiplayer.get_unique_id()):
 		arena.rpc_arena_card.rpc(id, opts[arena.rng.randi_range(0, opts.size() - 1)])
 	else:
 		arena.pending[id].append(opts)

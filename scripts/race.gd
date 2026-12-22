@@ -83,8 +83,8 @@ const TRACKS := [
 	 "mud": [Rect2(900, 1380, 1300, 175)],
 	 "ice": [Rect2(2580, 600, 400, 600)]},
 ]
-const GRID := [Vector2(430, 140), Vector2(430, 300), Vector2(300, 140), Vector2(300, 300),
-	Vector2(170, 140), Vector2(170, 300)]
+const START_X := 430.0
+const START_Y := 220.0       # середина первой прямой (у всех трасс одинаково)
 
 var track := 0
 var next_cp: Dictionary = {}    # id → номер следующего чекпоинта (в списке cp)
@@ -96,6 +96,8 @@ var drones: Dictionary = {}     # имя → {pos, owner, target, life}
 var mines: Dictionary = {}      # имя → {pos, owner}
 var _t0 := 0.0
 var _counter := 0
+var _used: Dictionary = {}      # автотест: id → предметы, применённые за заезд
+var _grid: Dictionary = {}      # автотест: id → место на старте
 
 
 func wins_needed() -> int:
@@ -135,6 +137,7 @@ func build_round(rnum: int, p_track: int) -> void:
 	ai_idx.clear()
 	drones.clear()
 	mines.clear()
+	_used.clear()
 	boxes_on.clear()
 	for b in t["boxes"]:
 		boxes_on.append(true)
@@ -145,10 +148,17 @@ func build_round(rnum: int, p_track: int) -> void:
 		lap[id] = 0
 		held[id] = []
 		ai_idx[id] = 1
-		game.spawn_tank(id, GRID[i % GRID.size()] + Vector2(-260 * (i / GRID.size()), 0), 0.0)
+		_grid[id] = i
+		game.spawn_tank(id, _start_pos(i, ids.size()), 0.0)
 	game.camera.zoom = Vector2(0.78, 0.78)
 	_t0 = 0.0
 	queue_redraw()
+
+
+## Все стартуют с одной линии: раньше танки стояли в два ряда, и задний ряд почти не выигрывал.
+func _start_pos(i: int, n: int) -> Vector2:
+	var gap := minf(90.0, 280.0 / maxf(1.0, n - 1))
+	return Vector2(START_X, START_Y + (i - (n - 1) / 2.0) * gap)
 
 
 # ---------- Хост: чекпоинты, капсулы, дроны, мины ----------
@@ -292,6 +302,8 @@ func rpc_use_item(id: int) -> void:
 		h.push_front("nitro")
 		h.push_front("nitro")
 		it = "nitro"
+	if game.autotest:
+		_used[id] = _used.get(id, []) + [it]
 	rpc_held.rpc(id, h)
 	game.rpc_float.rpc(t.position + Vector2(0, -44), ITEMS[it][0], ITEMS[it][1])
 	match it:
@@ -427,6 +439,9 @@ func _host_finish(id: int) -> void:
 		var info: Array = []
 		for i in standing():
 			info.append(tr("%d:круг%d/чп%d") % [i, lap[i], next_cp[i]])
+		var st := standing()
+		for i in st.size():
+			print("[racestat] ", JSON.stringify({"track": track, "place": i, "grid": _grid.get(st[i], -1), "cards": game.cards_taken.get(st[i], []), "used": _used.get(st[i], [])}))
 		print(tr("[race] %s финиш %d за %.1f с  %s") % [cur()["name"], id, _t0, " ".join(info)])
 	game.rpc_float.rpc(game.tanks[id].position + Vector2(0, -40), "ФИНИШ!", Color(1, 0.9, 0.3))
 	game._host_finish_round(int(game.teams[id]))

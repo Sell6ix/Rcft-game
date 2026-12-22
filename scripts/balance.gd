@@ -1,6 +1,8 @@
 extends Node
 ## Балансный стенд (только для разработки): `-- --balance[=N]`.
 ## Два бота дерутся раундами; у A — проверяемая карточка, у B — нет. Печатает % побед A.
+## Стороны меняются каждый раунд, чтобы место появления не влияло на результат.
+## `--bal-shard=I/N` — считать только I-ю из N частей списка (несколько процессов сразу).
 
 var game: Node
 var configs: Array = []      # [имя, карточки A, карточки B]
@@ -18,16 +20,27 @@ func start(n: int, only: Array = []) -> void:
 	rounds_per = n
 	configs.append(["(база)", [], []])
 	for c in Cards.CARDS:
+		if c.get("race", false) or c.get("arena", false):
+			continue  # в дуэли эти карточки ничего не меняют
 		configs.append([c["id"], [c["id"]], []])
 	for s in Cards.SYNERGIES:
 		configs.append([s["id"], s["needs"] + [s["id"]], s["needs"]])
 	for c in Cards.CLASSES:
 		configs.append([c["id"], [c["id"]], []])
-	for c in Cards.CARDS.size() if false else []:
-		pass
 	if not only.is_empty():
 		configs = configs.filter(func(c): return only.has(c[0]) or c[0] == "(база)")
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--bal-shard="):
+			var sh := arg.substr(12).split("/")
+			var part: Array = []
+			for i in configs.size():
+				if i % int(sh[1]) == int(sh[0]):
+					part.append(configs[i])
+			configs = part
 	idx = 0
+	# рисовать нечего и некому: так стенд считает заметно быстрее
+	game.world.visible = false
+	game.killcam.set_process(false)
 	_begin_config()
 
 
@@ -47,10 +60,11 @@ func _next_round() -> void:
 		Cards.apply(sa, c)
 	for c in cfg[2]:
 		Cards.apply(sb, c)
-	game.stats = {1: sa, game.BOT_ID: sb}
+	game.stats = {1: sb, game.BOT_ID: sa} if _swapped() else {1: sa, game.BOT_ID: sb}
 	game.wins = {0: 0, 1: 0}
 	round_time = 0.0
 	game._host_next_round()
+	game.countdown = 0.05  # отсчёт перед раундом стенду не нужен
 	# вагоны классов (Улей) в дуэли
 	await get_tree().process_frame
 	for id in game.tanks:
@@ -68,11 +82,16 @@ func _physics_process(delta: float) -> void:
 		on_round(-1)
 
 
+func _swapped() -> bool:
+	return played % 2 == 1
+
+
 func on_round(winner_team: int) -> void:
+	var a_team := 1 if _swapped() else 0
 	played += 1
-	if winner_team == 0:
+	if winner_team == a_team:
 		a_wins += 1
-	elif winner_team == 1:
+	elif winner_team >= 0:
 		b_wins += 1
 	else:
 		draws += 1
