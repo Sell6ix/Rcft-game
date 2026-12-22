@@ -7,7 +7,7 @@ const Sim := preload("res://scripts/cannon_sim.gd")
 
 const K := 1.2              # спрайт нарисован под танк чуть меньше
 
-var fall := {"x": 0.0, "y": 0.0, "vy": 0.0, "from": 0.0}
+var fall := {"x": 0.0, "y": 0.0, "vx": 0.0, "vy": 0.0, "from": 0.0}
 var _tilt := 0.0
 var _shown_hp := 100.0
 var _kick := 0.0            # откат ствола
@@ -50,7 +50,7 @@ func ground_y() -> float:
 
 func put(x: float, y: float) -> void:
 	position = Vector2(x, y - Sim.BODY_UP)
-	fall = {"x": x, "y": y, "vy": 0.0, "from": y}
+	fall = {"x": x, "y": y, "vx": 0.0, "vy": 0.0, "from": y}
 
 
 ## Один такт падения: та же функция, что и в расчёте залпа.
@@ -58,7 +58,7 @@ func fall_tick(h: PackedInt32Array) -> void:
 	fall["x"] = position.x
 	fall["y"] = ground_y()
 	Sim.fall_step(h, fall)
-	position.y = fall["y"] - Sim.BODY_UP
+	position = Vector2(fall["x"], fall["y"] - Sim.BODY_UP)
 
 
 func is_blazing() -> bool:
@@ -90,7 +90,22 @@ func _draw() -> void:
 		draw_set_transform(Vector2.ZERO)
 	if dead:
 		return
+	if game.cannon.stuck.has(peer_id):
+		_draw_goo(foot)
 	_draw_bars()
+
+
+## «Кисель» на гусеницах: видно, что танк прилип.
+func _draw_goo(foot: Vector2) -> void:
+	draw_set_transform(foot, _tilt)
+	for pass_i in 2:
+		for i in 7:
+			var x := -33.0 + i * 11.0
+			var r := 7.0 + 2.5 * sin(i * 2.1 + Time.get_ticks_msec() * 0.003)
+			draw_circle(Vector2(x, -3.0 - (i % 2) * 3.0), r + (2.0 if pass_i == 0 else 0.0), Color("14121c") if pass_i == 0 else Color("5fd6a0"))
+	for i in 3:
+		draw_circle(Vector2(-22.0 + i * 20.0, -8.0), 2.2, Color(1, 1, 1, 0.65))
+	draw_set_transform(Vector2.ZERO)
 
 
 ## Спрайт; если танк смотрит влево — отражённый.

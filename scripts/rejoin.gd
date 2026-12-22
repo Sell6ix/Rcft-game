@@ -28,7 +28,7 @@ const STATE := {
 	"race": ["next_cp", "lap", "held", "boxes_on", "drones", "mines"],
 	"football": ["clock", "respawn_at", "bpos", "bvel", "last_touch"],
 	"hill": ["clock", "respawn_at", "score", "holder"],
-	"cannon": ["clock", "wind", "turn_no", "active", "ready_ids", "left", "aim", "ammo", "start_x", "script_now", "play_t", "ev_i", "stage", "h"],
+	"cannon": ["clock", "wind", "turn_no", "active", "ready_ids", "left", "aim", "ammo", "start_x", "script_now", "play_t", "ev_i", "stage", "bombs", "stuck", "h"],
 	"live": ["clock"],  # живая карта: стены и порталы целиком зависят от этих часов
 }
 

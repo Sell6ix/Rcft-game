@@ -39,6 +39,8 @@ var fuel := 0.0                    # свой запас хода
 var script_now: Dictionary = EMPTY
 var play_t := 0.0                  # такт сценария
 var ev_i := 0
+var bombs: Array = []              # «Будильники» на земле: {x, o, dmg, r, left}
+var stuck: Dictionary = {}         # id → true: в «Киселе», пока не выстрелит
 var salvo := false                 # «залпом»: все целятся одновременно
 
 var view: Node2D
@@ -110,6 +112,8 @@ func reset_round() -> void:
 	_bots.clear()
 	_last_words.clear()
 	last_trace = {}
+	bombs = []
+	stuck = {}
 	_drag = false
 
 
@@ -129,6 +133,7 @@ func build_round(rnum: int, seed: int) -> void:
 	h0 = h.duplicate()
 	view.build(seed)
 	_order = []
+	var kit := Sim.kit(seed)
 	for i in n:
 		var id: int = ids[(i + rnum) % n]     # стороны и очередь меняются каждый раунд
 		game.spawn_tank(id, Vector2(spots[i], 0), 0.0)
@@ -138,16 +143,17 @@ func build_round(rnum: int, seed: int) -> void:
 		var was: Dictionary = aim.get(id, {})
 		aim[id] = {"a": -PI / 4.0 if right else -PI * 0.75, "p": float(was.get("p", 65.0)), "k": "ball"}
 		t.turret_angle = aim[id]["a"]
-		ammo[id] = full_ammo(game.stats[id])
+		ammo[id] = full_ammo(game.stats[id], kit)
 		start_x[id] = spots[i]
 		_order.append(id)
 	_next = 0
 
 
-static func full_ammo(st: Dictionary) -> Dictionary:
+## Запас на раунд: «Болванка», набор раунда и снаряды от карточек.
+static func full_ammo(st: Dictionary, kit: Array) -> Dictionary:
 	var out := {}
 	for k in Sim.KINDS:
-		var n: int = Sim.KINDS[k]["n"]
+		var n: int = Sim.KINDS[k]["n"] if k == "ball" or kit.has(k) else 0
 		if n > 0:
 			n += int(st.get("cn_ammo", 0))
 		n = -1 if n < 0 else n + int(st.get("cnk_" + k, 0))
@@ -242,6 +248,8 @@ func _host_turn() -> void:
 	for id in game.tanks:
 		xs[id] = game.tanks[id].position.x
 	var w := clampi(wind + game.rng.randi_range(-6, 6), -MAX_WIND, MAX_WIND)
+	if absi(w) < 2:
+		w = 2 if game.rng.randf() < 0.5 else -2       # полного штиля не бывает
 	_shots.clear()
 	rpc_turn.rpc(who, turn_no + 1, w, float(game.rules.lim("turn", TURN)), xs, hash(h))
 
@@ -257,7 +265,7 @@ func rpc_turn(who: Array, no: int, w: int, sec: float, xs: Dictionary, ground_ha
 	left = sec
 	stage = "aim"
 	ready_ids = []
-	fuel = FUEL * float(game.stats.get(me(), {}).get("cn_fuel", 1.0))
+	fuel = reach_of(me())
 	for id in xs:
 		if game.tanks.has(id):
 			var t: Node2D = game.tanks[id]
@@ -350,7 +358,7 @@ func _host_shot(id: int, x: float, a: float, p: float, k: String) -> void:
 	_set_aim(id, x, a, p, k)
 	var t: Node2D = game.tanks[id]
 	var d: Dictionary = aim[id]
-	_shots[id] = {"id": id, "x": t.position.x, "y": t.ground_y(), "a": d["a"], "p": d["p"], "k": d["k"], "st": t.st}
+	_shots[id] = {"id": id, "x": t.position.x, "y": t.ground_y(), "a": d["a"], "p": d["p"], "k": d["k"], "st": t.st, "mul": 0.5 if stuck.has(id) else 1.0}
 	if _shots.size() < active.size():
 		rpc_locked.rpc(id)
 
@@ -360,6 +368,11 @@ func _host_shot(id: int, x: float, a: float, p: float, k: String) -> void:
 func rpc_locked(id: int) -> void:
 	if not ready_ids.has(id):
 		ready_ids.append(id)
+
+
+## Сколько танк может проехать за ход.
+func reach_of(id: int) -> float:
+	return 0.0 if stuck.has(id) else FUEL * float(game.stats.get(id, {}).get("cn_fuel", 1.0))
 
 
 func has_ammo(id: int, k: String) -> bool:
@@ -376,7 +389,7 @@ func _set_aim(id: int, x: float, a: float, p: float, k: String) -> void:
 	d["p"] = clampf(p, 5.0, 100.0)
 	d["k"] = k if has_ammo(id, k) else "ball"
 	if active.has(id) and stage == "aim" and not t.dead:
-		var reach := FUEL * float(t.st.get("cn_fuel", 1.0)) + 6.0
+		var reach := reach_of(id) + 6.0
 		var nx := clampf(x, maxf(Sim.MIN_X, start_x[id] - reach), minf(WORLD.size.x - Sim.MIN_X, start_x[id] + reach))
 		if absf(nx - t.position.x) > 0.5:
 			t.put(nx, Sim.rest_y(h, nx))
@@ -416,7 +429,9 @@ func _host_launch() -> void:
 	for id in _shots:
 		used[id] = _shots[id]["k"]
 	var sim := Sim.new()
-	var d := sim.simulate(h, _bodies(), _shots.values(), wind, randi(), damage_mult(), _foe)
+	sim.fuse = 1 if salvo else maxi(1, alive().size() - 1)
+	var due: Array = [] if used.is_empty() else bombs.filter(func(b): return b["left"] <= 1)
+	var d := sim.simulate(h, _bodies(), _shots.values(), wind, randi(), damage_mult(), _foe, due)
 	rpc_script.rpc(d, used)
 
 
@@ -442,8 +457,12 @@ func rpc_script(d: Dictionary, used: Dictionary) -> void:
 	ev_i = 0
 	stage = "fly"
 	_drag = false
+	if not used.is_empty():
+		for b in bombs:
+			b["left"] -= 1
 	for id in used:
 		var k: String = used[id]
+		stuck.erase(id)
 		if int(ammo.get(id, {}).get(k, 0)) > 0:
 			ammo[id][k] -= 1
 			if ammo[id][k] == 0 and aim[id]["k"] == k:
@@ -490,7 +509,37 @@ func _apply(e: Array) -> void:
 		"boom":
 			Sim.carve(h, Vector2i(e[2]), e[4])
 			view.boom(e[2], e[4], str(e[6]))
+			if str(e[6]) == "clock":
+				bombs = bombs.filter(func(b): return b["left"] > 0 or absf(b["x"] - e[2].x) > 1.0)
 			_host_hurt(e[5], e[3])
+			if str(e[6]) == "leech":
+				_drain(e[5], e[3])
+		"hit":
+			view.zap(e[2])
+			_host_hurt(e[5], e[3])
+		"quake":
+			view.quake(e[2], e[4])
+			_host_hurt(e[5], e[3])
+		"glue":
+			view.splash(e[2], e[4])
+			for id in e[5]:
+				stuck[id] = true
+			_host_hurt(e[5], e[3])
+		"push":
+			view.ring(e[2], e[4], str(e[6]) == "magnet")
+			for id in e[7]:
+				if game.tanks.has(id):
+					game.tanks[id].fall.merge({"vx": e[7][id][0], "vy": e[7][id][1]}, true)
+			_host_hurt(e[5], e[3])
+		"plant":
+			bombs.append(e[2].duplicate())
+			view.thud_at(Vector2(e[2]["x"], Sim.ground(h, e[2]["x"])))
+		"jump":
+			if game.tanks.has(e[2]) and not game.tanks[e[2]].dead:
+				var t: Node2D = game.tanks[e[2]]
+				view.ring(t.position, 60.0, true)
+				t.put(e[3], Sim.rest_y(h, e[3]))
+				view.ring(t.position, 60.0, false)
 		"pile":
 			Sim.pile(h, Vector2i(e[2]), e[3])
 			view.dust(e[2], e[3])
@@ -514,6 +563,21 @@ func _host_hurt(dmg: Dictionary, by: int, dot := false) -> void:
 	for id in dmg:
 		if game.tanks.has(id) and not game.tanks[id].dead:
 			game.host_damage(id, float(dmg[id]), by, dot)
+
+
+## «Пиявка»: отнятое у врагов возвращается стрелявшему.
+func _drain(dmg: Dictionary, by: int) -> void:
+	var t: Node2D = game.tanks.get(by)
+	if t == null or t.dead:
+		return
+	var sum := 0.0
+	for id in dmg:
+		if _foe(by, id):
+			sum += float(dmg[id])
+	if sum > 0.0:
+		view.heal(t.position)
+		if is_host():
+			game.rpc_set_hp.rpc(by, minf(t.hp + sum, float(t.st["max_hp"])), t.shield_left, false)
 
 
 ## Погиб (вызывает main на хосте).
@@ -630,6 +694,8 @@ func drive(id: int, dir: float, delta: float) -> bool:
 	var x := t.position.x
 	var up := (Sim.rest_y(h, x) - Sim.rest_y(h, x + dir * 9.0)) / 9.0     # > 0 — в гору
 	if up > 1.75:
+		return false
+	if stuck.has(id):
 		return false
 	var step := DRIVE * clampf(1.0 - up * 0.45, 0.3, 1.3) * delta
 	if id == me():

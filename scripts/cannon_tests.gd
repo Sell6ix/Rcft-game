@@ -4,7 +4,7 @@ extends Node
 
 const Sim := preload("res://scripts/cannon_sim.gd")
 const Mode := preload("res://scripts/cannon.gd")
-const ALL := ["sim", "kinds", "turn", "cards", "bots"]
+const ALL := ["sim", "kinds", "odd", "turn", "cards", "bots"]
 
 var game: Node
 var fails := 0
@@ -67,20 +67,17 @@ func fire(h: PackedInt32Array, s: Dictionary, foe_x := 900.0, wind := 0.0) -> Di
 static func total(r: Dictionary, id: int) -> int:
 	var sum := 0
 	for e in r["events"]:
-		if e[1] in ["boom", "fire"]:
-			sum += int(e[5].get(id, 0))
-		elif e[1] == "fall" and e[2] == id:
-			sum += int(e[3])
+		sum += int(Sim.hurt_of(e).get(id, 0))
 	return sum
 
 
 ## Сила, при которой снаряд долетает до x.
-func power_to(h: PackedInt32Array, s: Dictionary, x: float) -> float:
+func power_to(h: PackedInt32Array, s: Dictionary, x: float, wind := 0.0) -> float:
 	var best := 50.0
 	var bd := INF
 	for i in 190:
 		var p := 5.0 + i * 0.5
-		var d := absf(Sim.trace(h, Sim.muzzle(s["x"], s["y"], s["a"]), s["a"], p, s["k"], 0.0, 1.0).x - x)
+		var d := absf(Sim.trace(h, Sim.muzzle(s["x"], s["y"], s["a"]), s["a"], p, s["k"], wind, 1.0).x - x)
 		if d < bd:
 			bd = d
 			best = p
@@ -143,7 +140,7 @@ func test_kinds() -> void:
 		var hit := total(r, 2)
 		var own := total(r, 1)
 		var t: float = r["len"] / 60.0
-		ok("%s: точный выстрел" % Sim.KINDS[k]["name"], (hit > 8 or k in ["dirt", "needle", "mole"]) and own == 0 and t < 11.0, "урон %d, себе %d, %.1f с, снарядов %d, взрывов %d" % [hit, own, t, r["shells"].size(), r["events"].filter(func(e): return e[1] == "boom").size()])
+		ok("%s: точный выстрел" % Sim.KINDS[k]["name"], (hit > 8 or k in ["dirt", "needle", "mole", "beam", "clock", "jump"]) and own == 0 and t < 11.0, "урон %d, себе %d, %.1f с, снарядов %d, взрывов %d" % [hit, own, t, r["shells"].size(), r["events"].filter(func(e): return e[1] == "boom").size()])
 		ok("%s: снаряды закончились" % Sim.KINDS[k]["name"], r["shells"].all(func(x): return x.has("end")))
 	var m := fire(flat(600), shot("mole", -0.85, power_to(flat(600), shot("mole", -0.85, 1.0), 840.0)))
 	ok("Крот: достаёт из-под земли", total(m, 2) > 15, total(m, 2))
@@ -158,6 +155,76 @@ func test_kinds() -> void:
 	var up := shot("ball", -PI / 2.0, 30.0)
 	ok("выстрел вверх бьёт себя вполсилы", total(fire(flat(600), up), 1) == 18, total(fire(flat(600), up), 1))
 	ok("за край карты — без взрыва", fire(flat(600), shot("ball", -PI + 0.8, 95.0))["events"].is_empty())
+
+
+## Оружие с необычным действием: каждое делает именно то, что обещает.
+func test_odd() -> void:
+	var seen := {}
+	var good := true
+	for i in 200:
+		var kit := Sim.kit(i)
+		good = good and kit.size() == 8 and kit == Sim.kit(i)
+		for k in kit:
+			good = good and kit.count(k) == 1
+			seen[k] = true
+	ok("набор раунда: восемь разных, одинаков при одном seed, выпадает всё", good and seen.size() == 16, seen.size())
+	# «Бумеранг»: за стеной, попадает сзади
+	var wall := flat(600)
+	for i in range(350, 400):
+		wall[i] = 300
+	var s := shot("boomer", -1.0, 60.0, 300.0)
+	s["p"] = power_to(wall, s, 830.0)
+	var r := fire(wall, s, 830.0)
+	var pts: PackedVector2Array = r["shells"][0]["pts"]
+	ok("Бумеранг: летит назад и попадает", total(r, 2) > 15 and pts[-1].x < pts[-8].x, total(r, 2))
+	s = shot("beam", -0.02, 100.0, 300.0)
+	r = fire(wall, s, 900.0)
+	ok("Луч: сквозь холм", total(r, 2) == 27 and r["events"].size() == 1, r["events"])
+	s["p"] = 20.0
+	ok("Луч: сила — дальность", total(fire(wall, s, 900.0), 2) == 0)
+	var cliff := flat(400)
+	for i in range(470, Sim.N):
+		cliff[i] = 700
+	s = shot("push", -0.85, 60.0, 300.0, 400.0)
+	s["p"] = power_to(cliff, s, 860.0)
+	r = fire(cliff, s, 900.0)
+	ok("Пинок: сбрасывает с обрыва", r["events"].any(func(e): return e[1] == "fall" and e[2] == 2) and total(r, 2) > 60, total(r, 2))
+	s = shot("magnet", -0.85, 60.0)
+	s["p"] = power_to(flat(600), s, 1050.0)
+	var sim := Sim.new()
+	sim.simulate(flat(600), {1: {"x": 300.0, "y": 600.0}, 2: {"x": 900.0, "y": 600.0}}, [s], 0.0, 5, 1.0, foe)
+	ok("Магнит: притягивает", absf(sim.tanks[2]["x"] - 1050.0) < 60.0, sim.tanks[2]["x"])
+	s = shot("clock", -0.85, 60.0)
+	s["p"] = power_to(flat(600), s, 900.0)
+	r = fire(flat(600), s)
+	var bomb: Array = r["events"].filter(func(e): return e[1] == "plant")
+	ok("Будильник: сразу не взрывается", bomb.size() == 1 and total(r, 2) == 0)
+	r = Sim.new().simulate(flat(600), {1: {"x": 300.0, "y": 600.0}, 2: {"x": 900.0, "y": 600.0}}, [], 0.0, 5, 1.0, foe, [bomb[0][2]])
+	ok("Будильник: взрыв через ход", total(r, 2) > 40, total(r, 2))
+	r = Sim.new().simulate(flat(600), {1: {"x": 300.0, "y": 600.0}, 2: {"x": 1030.0, "y": 600.0}}, [], 0.0, 5, 1.0, foe, [bomb[0][2]])
+	ok("Будильник: кто отъехал, цел", total(r, 2) == 0, total(r, 2))
+	# в игре: прыжок, кисель, пиявка, бомба
+	var m := await start(1)
+	await until(func(): return m.my_turn(), 40.0)
+	var b: int = game.BOT_ID
+	var me: Node2D = game.tanks[1]
+	var foe_t: Node2D = game.tanks[b]
+	m.stage = "fly"
+	m.rpc_script({"shells": [], "events": [[1, "jump", 1, 800.0]], "len": 5}, {})
+	await wait(0.3)
+	ok("Прыжок: танк на новом месте", absf(me.position.x - 800.0) < 1.0 and absf(me.ground_y() - Sim.rest_y(m.h, 800.0)) < 1.0, me.position)
+	m.rpc_script({"shells": [], "events": [[1, "glue", foe_t.position, 1, 85.0, {b: 12}, "glue", {}]], "len": 5}, {})
+	await wait(0.1)
+	ok("Кисель: танк не едет", m.stuck.has(b) and m.reach_of(b) == 0.0 and not m.drive(b, 1.0, 0.1))
+	me.hp = 40.0
+	var hp0: float = foe_t.hp
+	m.rpc_script({"shells": [], "events": [[1, "boom", foe_t.position, 1, 30, {b: 20}, "leech"]], "len": 5}, {})
+	await wait(0.1)
+	ok("Пиявка: здоровье перешло", is_equal_approx(me.hp - 40.0, 20.0) and foe_t.hp < hp0, "%s" % me.hp)
+	m.rpc_script({"shells": [], "events": [[1, "plant", {"x": 800.0, "o": 1, "dmg": 60.0, "r": 90.0, "left": 1}]], "len": 3}, {})
+	ok("Будильник: лежит на карте", await until(func(): return m.bombs.size() == 1, 2.0))
+	ok("Будильник: взорвался и убран", await until(func(): return m.bombs.is_empty(), 60.0))
+	game._show_menu("")
 
 
 # ---------- Матч ----------
@@ -184,6 +251,7 @@ func test_turn() -> void:
 	ok("хост не верит чужим числам", absf(m.my_tank().position.x - x0) <= m.FUEL + 7.0 and m.aim[1]["p"] == 100.0 and m.aim[1]["k"] == "ball")
 	m._set_aim(1, NAN, 0.0, 50.0, "ball")
 	ok("NaN отброшен", is_finite(m.my_tank().position.x))
+	m.ammo[1]["triple"] = 2
 	m.aim[1]["k"] = "triple"
 	var no: int = m.turn_no
 	m.fire()
@@ -236,9 +304,10 @@ func test_cards() -> void:
 	var st := Cards.base_stats()
 	for id in ["cn_rain", "cn_crate", "cn_twice"]:
 		Cards.apply(st, id)
-	var a := Mode.full_ammo(st)
+	var kit := ["triple", "mole"]
+	var a := Mode.full_ammo(st, kit)
 	ok("запас от карточек", a["rain"] == 2 and a["triple"] == 3 and a["ball"] == -1 and not a.has("pit"), a)
-	ok("обычный запас", Mode.full_ammo(Cards.base_stats()).size() == 8)
+	ok("обычный запас", Mode.full_ammo(Cards.base_stats(), kit).keys() == ["ball", "triple", "mole"])
 	var s2 := shot("ball", -0.85, 60.0, 300.0, 600.0, st)
 	s2["p"] = power_to(flat(600), s2, 900.0)
 	ok("Дуплет: два снаряда", fire(flat(600), s2)["shells"].size() == 2)
@@ -310,9 +379,9 @@ func shots(spec: String) -> void:
 		m.ammo[1][k] = 2
 		var right: bool = o.position.x > t.position.x
 		var a := -0.95 if right else -PI + 0.95
-		m.wind = 0
+		m.wind = [7, -4, 9, -8][m.view.theme]
 		var s := {"x": t.position.x, "y": t.ground_y(), "a": a, "k": k}
-		m._set_aim(1, t.position.x, a, power_to(m.h, s, o.position.x), k)
+		m._set_aim(1, t.position.x, a, power_to(m.h, s, o.position.x, m.wind), k)
 		await wait(0.4)
 		if e == list[0]:
 			await snap("aim")

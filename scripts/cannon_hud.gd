@@ -165,25 +165,25 @@ func _draw_top() -> void:
 	var cx := size.x / 2.0
 	# ветер
 	var w: int = mode.wind
-	var r := Rect2(cx - 86.0, 40.0, 172.0, 30.0)
-	draw_style_box(UiTheme.box(Color(0.06, 0.075, 0.11, 0.8), Color(1, 1, 1, 0.14), 10, 1), r)
-	if w == 0:
-		_text(Vector2(r.position.x, r.position.y + 21), tr("штиль"), 15, UiTheme.MUTED, r.size.x, HORIZONTAL_ALIGNMENT_CENTER)
-	else:
-		_text(Vector2(r.position.x + 12, r.position.y + 21), tr("ветер"), 15, UiTheme.MUTED)
-		var dir := signf(w)
-		var x0 := r.position.x + 98.0
-		var y := r.position.y + 15.0
-		var half := 9.0 + absf(w) * 1.7
-		var col := Color("9be7ff").lerp(Color("ff8a5a"), absf(w) / 10.0)
-		draw_line(Vector2(x0 - dir * half, y), Vector2(x0 + dir * (half - 7.0), y), col, 5.0)
-		draw_colored_polygon(PackedVector2Array([Vector2(x0 + dir * (half + 3.0), y), Vector2(x0 + dir * (half - 9.0), y - 8), Vector2(x0 + dir * (half - 9.0), y + 8)]), col)
-		_text(Vector2(r.position.x, r.position.y + 21), str(absi(w)), 17, Color.WHITE, r.size.x - 12.0, HORIZONTAL_ALIGNMENT_RIGHT)
+	var r := Rect2(cx - 150.0, 38.0, 300.0, 40.0)
+	draw_style_box(UiTheme.box(Color(0.06, 0.075, 0.11, 0.86), Color(1, 1, 1, 0.2), 12, 2), r)
+	var col := Color("9be7ff").lerp(Color("ff8a5a"), clampf((absf(w) - 2.0) / 8.0, 0.0, 1.0))
+	_text(r.position + Vector2(12, 26), tr("ветер"), 16, Color(1, 1, 1, 0.8))
+	_text(r.position + Vector2(0, 29), str(absi(w)), 26, col, r.size.x - 14.0, HORIZONTAL_ALIGNMENT_RIGHT)
+	# десять стрелочек по направлению ветра: горит столько, сколько его сила; по ним бежит волна
+	var dir := signf(w)
+	var t0 := Time.get_ticks_msec() * 0.001 * (3.0 + absf(w))
+	for i in 10:
+		var x := r.position.x + (74.0 + i * 18.0 if dir >= 0.0 else 74.0 + (9 - i) * 18.0) + 9.0
+		var y := r.position.y + 20.0
+		var lit := i < absi(w)
+		var c := Color(col, 0.7 + 0.3 * sin(t0 - i * 0.8)) if lit else Color(1, 1, 1, 0.13)
+		draw_polyline(PackedVector2Array([Vector2(x - dir * 5.0, y - 9), Vector2(x + dir * 5.0, y), Vector2(x - dir * 5.0, y + 9)]), c, 5.0 if lit else 3.0, true)
 	if mode.stage != "aim" or mode.game.phase != mode.game.Phase.FIGHT:
 		return
 	var t: String = mode.turn_text()
 	var mine: bool = mode.my_turn()
 	var sec := maxi(0, ceili(mode.left))
 	var hurry := sec <= 5
-	_text(Vector2(0, 94.0), t, 17, ACCENT if mine else Color(1, 1, 1, 0.85), size.x, HORIZONTAL_ALIGNMENT_CENTER, 6)
-	_text(Vector2(cx + 96.0, 66.0), str(sec), 30, Color("ff6a55") if hurry else Color.WHITE, 60.0, HORIZONTAL_ALIGNMENT_LEFT, 7)
+	_text(Vector2(0, 100.0), t, 17, ACCENT if mine else Color(1, 1, 1, 0.85), size.x, HORIZONTAL_ALIGNMENT_CENTER, 6)
+	_text(Vector2(cx + 162.0, 70.0), str(sec), 30, Color("ff6a55") if hurry else Color.WHITE, 60.0, HORIZONTAL_ALIGNMENT_LEFT, 7)

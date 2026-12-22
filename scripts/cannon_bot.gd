@@ -23,6 +23,7 @@ var _stage := "solve"
 var _target := 0
 var _jobs: Array = []
 var _found: Array = []             # [промах, угол, сила]
+var _back: Array = []              # то же для «Бумеранга»
 var _cands: Array = []
 var _best: Array = []              # [ценность, угол, сила, снаряд]
 var _from := Vector2.ZERO
@@ -64,6 +65,7 @@ func _plan() -> void:
 	_stage = "solve"
 	_jobs.clear()
 	_found.clear()
+	_back.clear()
 	_cands.clear()
 	_best = []
 	if _target == 0:
@@ -71,7 +73,10 @@ func _plan() -> void:
 	var right: bool = m.game.tanks[_target].position.x > _tank().position.x
 	for a in ANGLES:
 		var r := deg_to_rad(a + randf_range(-2.0, 2.0))
-		_jobs.append(-r if right else -PI + r)
+		_jobs.append([-r if right else -PI + r, "ball"])
+	if m.has_ammo(id, "boomer") and _sk[3] > 2:
+		for a in [45.0, 58.0, 70.0]:         # у «Бумеранга» своя дуга
+			_jobs.append([-deg_to_rad(a) if right else -PI + deg_to_rad(a), "boomer"])
 
 
 func step(delta: float) -> void:
@@ -84,7 +89,8 @@ func step(delta: float) -> void:
 			if _jobs.is_empty():
 				_make_cands()
 			else:
-				_solve(_jobs.pop_back())
+				var j: Array = _jobs.pop_back()
+				_solve(j[0], j[1])
 		"test":
 			if _cands.is_empty():
 				_decide()
@@ -110,7 +116,7 @@ func _goal() -> Vector2:
 
 
 ## Для угла ищем силу, при которой снаряд падает ближе всего к цели.
-func _solve(a: float) -> void:
+func _solve(a: float, k: String) -> void:
 	var t := _tank()
 	_from = Sim.muzzle(t.position.x, t.ground_y(), a)
 	var wk := float(t.st.get("cn_wind", 1.0))
@@ -119,7 +125,7 @@ func _solve(a: float) -> void:
 	var bp := 60.0
 	for i in COARSE:
 		var p := 28.0 + 72.0 * i / (COARSE - 1)
-		var d := _miss(a, p, wk, goal)
+		var d := _miss(a, p, k, wk, goal)
 		if d < bd:
 			bd = d
 			bp = p
@@ -127,21 +133,21 @@ func _solve(a: float) -> void:
 	for i in FINE:
 		for q in [bp - w, bp + w]:
 			if q > 5.0 and q <= 100.0:
-				var d := _miss(a, q, wk, goal)
+				var d := _miss(a, q, k, wk, goal)
 				if d < bd:
 					bd = d
 					bp = q
 		w *= 0.5
-	_found.append([bd, a, bp])
+	(_found if k == "ball" else _back).append([bd, a, bp])
 
 
-func _miss(a: float, p: float, wk: float, goal: Vector2) -> float:
-	return Sim.trace(m.h, _from, a, p, "ball", _wind, wk).distance_to(goal)
+func _miss(a: float, p: float, k: String, wk: float, goal: Vector2) -> float:
+	return Sim.trace(m.h, _from, a, p, k, _wind, wk).distance_to(goal)
 
 
 func _make_cands() -> void:
 	_found.sort_custom(func(x, y): return x[0] < y[0])
-	var kinds: Array = m.ammo[id].keys().filter(func(k): return m.has_ammo(id, k) and k != "ball" and k != "dirt" and k != "needle")
+	var kinds: Array = m.ammo[id].keys().filter(func(k): return m.has_ammo(id, k) and not k in ["ball", "dirt", "needle", "beam", "boomer", "jump"])
 	kinds.shuffle()
 	kinds = ["ball"] + kinds.slice(0, int(_sk[3]) - 1)
 	for f in _found.slice(0, 3 if _sk[3] > 2 else 2):
@@ -152,6 +158,12 @@ func _make_cands() -> void:
 		for up in [0.02, 0.09, 0.17]:
 			var a: float = m.fix_angle(to.angle() + (-up if to.x > 0.0 else up))
 			_cands.append([a, 100.0, "needle"])
+	if m.has_ammo(id, "beam"):
+		var b: Vector2 = _goal() - m.pivot(_tank())
+		_cands.append([m.fix_angle(b.angle()), 100.0, "beam"])
+	_back.sort_custom(func(x, y): return x[0] < y[0])
+	for f in _back.slice(0, 2):
+		_cands.append([f[1], f[2], "boomer"])
 	_stage = "test"
 
 
@@ -161,10 +173,17 @@ func _test(c: Array) -> void:
 	var r: Dictionary = Sim.new().simulate(m.h, m._bodies(), [shot], _wind, 1, m.damage_mult(), m._foe)
 	var sum := {}
 	for e in r["events"]:
-		var d: Dictionary = e[5] if e[1] in ["boom", "fire"] else ({e[2]: e[3]} if e[1] == "fall" else {})
+		var d := Sim.hurt_of(e)
 		for o in d:
 			sum[o] = float(sum.get(o, 0.0)) + float(d[o])
 	var v := 0.0
+	for e in r["events"]:                  # польза, которой не видно по урону этого хода
+		if e[1] == "plant" and absf(e[2]["x"] - _goal().x) < 60.0:
+			v += 22.0
+		elif e[1] == "glue" and e[5].has(_target):
+			v += 14.0
+		elif e[1] == "boom" and e[6] == "leech" and e[5].has(_target):
+			v += minf(e[5][_target], float(t.st["max_hp"]) - t.hp) * 0.6
 	for o in sum:
 		var hp: float = m.game.tanks[o].hp
 		if o == id:
@@ -187,6 +206,8 @@ func _decide() -> void:
 		_drive_to = clampf(_tank().position.x + side * reach * randf_range(0.6, 0.95), Sim.MIN_X + 4.0, Sim.W - Sim.MIN_X - 4.0)
 		_stage = "drive"
 		return
+	if (_best.is_empty() or _best[0] < 4.0) and m.has_ammo(id, "jump") and not _found.is_empty():
+		_best = [5.0, _found[0][1], _found[0][2] * randf_range(0.55, 0.75), "jump"]     # перелетает поближе
 	if _best.is_empty() or _best[0] < 1.0:
 		var f: Array = _found[0]
 		_best = [0.0, f[1], f[2], "mole" if m.has_ammo(id, "mole") else "ball"]    # хотя бы копаем в ту сторону
