@@ -379,8 +379,10 @@ func _draw_flag(at: Vector2, ph: float) -> void:
 	var col: Color = THEMES[theme]["flag"]
 	low.reverse()
 	for j in 8:
-		var quad := PackedVector2Array([up[j], up[j + 1], low[j + 1], low[j]])
-		_under.draw_colored_polygon(quad, col.lightened(0.16) if j % 4 < 2 else col.darkened(0.12))
+		var tone := col.lightened(0.16) if j % 4 < 2 else col.darkened(0.12)
+		# треугольниками: складку полотнища нельзя отдать как многоугольник
+		for tri in [PackedVector2Array([up[j], up[j + 1], low[j]]), PackedVector2Array([up[j + 1], low[j + 1], low[j]])]:
+			_under.draw_primitive(tri, PackedColorArray([tone, tone, tone]), PackedVector2Array())
 	poly.append(poly[0])
 	_under.draw_polyline(poly, INK, 2.6)
 

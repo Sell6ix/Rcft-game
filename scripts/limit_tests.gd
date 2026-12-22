@@ -3,7 +3,7 @@ extends Node
 ## «Продолжить» сохраняет карточки и счёт, хост может закончить матч в любой момент,
 ## итог засчитывается один раз. Код выхода 1, если что-то не сошлось.
 
-const ALL := ["ffa", "duel", "teams", "football", "hill", "race", "endless", "draw", "arena", "rounds", "poly", "coop", "siege", "locked", "table", "livemap", "many"]
+const ALL := ["ffa", "duel", "teams", "football", "hill", "cannon", "race", "endless", "draw", "arena", "rounds", "poly", "coop", "siege", "locked", "table", "livemap", "many"]
 
 var game: Node
 var only := ""
@@ -220,6 +220,11 @@ func test_hill() -> void:
 	Profile.rules["pts"]["hill"] = 10
 	await rounds_match("царь горы", "hill", game._start_bot_hill, "побед")
 	ok("царь горы: очков за раунд", is_equal_approx(game.hill.TARGET, 10.0) and is_equal_approx(game.hill.TIME, 60.0))
+
+
+func test_cannon() -> void:
+	await rounds_match("канонада", "cannon", game._start_bot_cannon, "побед")
+	ok("канонада: время на ход из правил", int(game.rules.lim("turn", 0)) == 15, str(game.rules.lim("turn", 0)))
 
 
 func test_race() -> void:

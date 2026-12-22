@@ -188,7 +188,8 @@ func alive() -> Array:
 func damage_mult() -> float:
 	var n := maxi(1, game.players.size())
 	var lap := turn_no - 1 if salvo else (turn_no - 1) / n
-	return 1.0 + LAP_GROW * maxi(0, lap - CALM_LAPS + 1)
+	var calm := CALM_LAPS if n <= 2 else CALM_LAPS - 2     # вчетвером круг и так длинный
+	return 1.0 + LAP_GROW * maxi(0, lap - calm + 1)
 
 
 # ---------- Ход игры ----------

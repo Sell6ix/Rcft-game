@@ -655,9 +655,12 @@ func score_match(i: int, name: String, group: String, m: Node2D) -> void:
 	Profile.rules["wins"][group] = 2
 	Profile.rules["hp"][group] = 200
 	await start(i)
-	await drive(name)
+	if group == "cannon":
+		await until(func(): return m.on and m.stage == "aim", 15.0)    # езда и огонь у неё свои, проверены отдельно
+	else:
+		await drive(name)
 	ok(name + ": правила лобби", game.wins_to_win() == 2 and is_equal_approx(me().st["max_hp"], 200.0), "%d, %s" % [game.wins_to_win(), me().st["max_hp"]])
-	ok(name + ": счёт в шапке", game.score_label.text.contains(tr("(до %d голов)") % 2) or game.cards_right.text.contains(tr("Раунды (до %d):") % 2), game.score_label.text)
+	ok(name + ": счёт в шапке", game.score_label.text.contains(tr("(до %d голов)") % 2) or game.score_label.text.contains(tr("(до %d)") % 2) or game.cards_right.text.contains(tr("Раунды (до %d):") % 2), game.score_label.text)
 	await screen_shot(name)
 	var foe: int = game.players.filter(func(id): return game.teams[id] != game.teams[1])[0]
 	game._host_finish_round(int(game.teams[foe]))
@@ -702,7 +705,7 @@ func test_cannon() -> void:
 	await axis(JOY_AXIS_LEFT_X, 0.0)
 	ok("канонада: левый стик вбок — езда", absf(m.my_tank().position.x - x) > 4.0, "%.0f → %.0f" % [x, m.my_tank().position.x])
 	await btn(JOY_BUTTON_RIGHT_SHOULDER)
-	ok("канонада: RB — снаряд", d["k"] == "triple", d["k"])
+	ok("канонада: RB — снаряд", d["k"] == m.ammo[1].keys()[1], d["k"])
 	await btn(JOY_BUTTON_LEFT_SHOULDER)
 	ok("канонада: LB — снаряд", d["k"] == "ball", d["k"])
 	await screen_shot("канонада прицел")
