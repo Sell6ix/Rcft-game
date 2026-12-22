@@ -38,7 +38,7 @@ func _ready() -> void:
 
 func allowed() -> bool:
 	return not game.pause_open and not game.players.is_empty() and not game.phase in [game.Phase.MENU, game.Phase.WAITING] \
-		and not game.recap_panel.visible and not (game.settings_panel != null and game.settings_panel.visible)
+		and not game.recap_panel.visible and not game.tour.showing() and not (game.settings_panel != null and game.settings_panel.visible)
 
 
 ## Нажали кнопку таблицы. true — нажатие наше.
@@ -128,6 +128,8 @@ func columns() -> Array:
 			out.append(["coins", "Монеты", 76.0])
 	if not game.race.on:
 		out.append_array([["kills", "Уничтожил", 96.0], ["deaths", "Погиб", 64.0], ["dmg", "Урон", 64.0]])
+	if game.tour.on:
+		out.append(["tour", "Турнир", 72.0])
 	if Net.is_online():
 		out.append(["ping", "Пинг", 58.0])
 	return out
@@ -148,6 +150,7 @@ func value(id: int, key: String) -> String:
 		"level": return str(int(a.level.get(id, 1)))
 		"score": return str(int(a.score.get(id, 0)))
 		"coins": return str(int(a.siege.coins.get(id, 0)))
+		"tour": return str(int(game.tour.points[id])) if game.tour.points.has(id) else "—"   # помощник без очков
 		"ping":
 			if game.ai_driven(id):
 				return "—"
@@ -216,6 +219,13 @@ func team_text(t: int) -> String:
 
 ## Правый верхний угол: до чего играем.
 func goal_text() -> String:
+	var g := _goal()
+	if not game.tour.on:
+		return g
+	return tr("Турнир: матч %d из %d") % [game.tour.idx + 1, game.tour.plan.size()] + (" · " + g if g != "" else "")
+
+
+func _goal() -> String:
 	var a: Node = game.arena
 	match _sub():
 		"":

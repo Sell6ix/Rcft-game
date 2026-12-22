@@ -1045,6 +1045,7 @@
  "%s  %d  :  %d  %s     (до %d голов)   %s": "%s  %d  :  %d  %s     (to %d goals)   %s",
  "Вам забили — выберите карточку": "You conceded — pick a card",
  "Турнир": "Tournament",
+ "Турнир: матч %d из %d": "Tournament: match %d of %d",
  "Несколько разных режимов подряд с общим счётом.": "Several different modes in a row with a shared score.",
  "Разные режимы подряд с общим счётом. Очки — за место в каждом матче, карточки действуют один матч.": "Different modes in a row with a shared score. You get points for your place in each match; cards last one match.",
  "Длина матчей": "Match length",

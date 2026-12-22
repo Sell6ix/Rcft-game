@@ -467,6 +467,11 @@ func _btn(row: Control, key: String, text: String, w: int, col: Color, cb: Calla
 	return b
 
 
+## Открыта ли таблица турнира (таблица матча на Tab её не закрывает).
+func showing() -> bool:
+	return _panel != null and _panel.visible
+
+
 func hide_panel() -> void:
 	if _panel != null:
 		_panel.visible = false
