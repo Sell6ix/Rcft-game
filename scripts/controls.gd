@@ -11,10 +11,10 @@ const ACTIONS := {
 	"ability": ["Способность (и ПКМ)", KEY_E, []],
 	"reload": ["Перезарядка", KEY_R, []],
 	"boost": ["Ускорение", KEY_SHIFT, []],
-	"cards": ["Карточки / выбор", KEY_TAB, []],
+	"cards": ["Таблица (держать) / карточки", KEY_TAB, []],
 	"ping": ["Метка (и колёсико)", KEY_G, []],
 }
-const PAD_HINT := "Геймпад: стики — езда и прицел, RT — огонь, LT — способность, A — ускорение, X — перезарядка, Y — карточки, Start — пауза, R3 — метка, Back — таблица сети. В меню: крестовина или левый стик — выбор, A — нажать, B — назад, LB/RB — вкладки, правый стик — прокрутка."
+const PAD_HINT := "Геймпад: стики — езда и прицел, RT — огонь, LT — способность, A — ускорение, X — перезарядка, Y — карточки, держать Y — таблица матча, Start — пауза, R3 — метка, Back — таблица сети. В меню: крестовина или левый стик — выбор, A — нажать, B — назад, LB/RB — вкладки, правый стик — прокрутка."
 
 static var _primary: Dictionary = {}   # действие -> клавиша, что сейчас стоит основной
 
@@ -136,8 +136,8 @@ static var pad_stick := Vector2.ZERO     # правый стик
 ## Подсказки написаны про клавиатуру и мышь; для геймпада меняем названия кнопок (по порядку).
 const PAD_WORDS := {
 	"ru": [
-		["WASD — езда · мышь — прицел · ЛКМ/пробел — огонь · ПКМ/E — способность · R — перезарядка · Shift — ускорение (арена)",
-			"Левый стик — езда · правый — прицел · RT — огонь · LT — способность · X — перезарядка · A — ускорение (арена) · Start — пауза"],
+		["WASD — езда · мышь — прицел · ЛКМ/пробел — огонь · ПКМ/E — способность · R — перезарядка · Shift — ускорение (арена) · Tab — таблица",
+			"Левый стик — езда · правый — прицел · RT — огонь · LT — способность · X — перезарядка · A — ускорение (арена) · Y — таблица · Start — пауза"],
 		["WASD — езда, мышь — прицел, ЛКМ — огонь", "Левый стик — езда, правый — прицел, RT — огонь"],
 		["W / S — вперёд и назад, A / D — поворот.", "Левый стик: вверх и вниз — езда, в стороны — поворот."],
 		["Целься мышью и стреляй ЛКМ (или пробелом)", "Целься правым стиком и стреляй RT"],
@@ -157,8 +157,8 @@ const PAD_WORDS := {
 		["Продолжить (Esc)", "Продолжить (Start)"],
 	],
 	"en": [
-		["WASD — drive · mouse — aim · LMB/space — fire · RMB/E — ability · R — reload · Shift — boost (arena)",
-			"Left stick — drive · right stick — aim · RT — fire · LT — ability · X — reload · A — boost (arena) · Start — pause"],
+		["WASD — drive · mouse — aim · LMB/space — fire · RMB/E — ability · R — reload · Shift — boost (arena) · Tab — scoreboard",
+			"Left stick — drive · right stick — aim · RT — fire · LT — ability · X — reload · A — boost (arena) · Y — scoreboard · Start — pause"],
 		["WASD — drive, mouse — aim, LMB — fire", "Left stick — drive, right stick — aim, RT — fire"],
 		["W / S — forward and back, A / D — turn.", "Left stick: up and down — drive, sideways — turn."],
 		["Aim with the mouse and fire with LMB (or space)", "Aim with the right stick and fire with RT"],

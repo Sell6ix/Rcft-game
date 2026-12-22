@@ -189,6 +189,8 @@ func _host_ball() -> void:
 		var scored: int = tids[1 - side]
 		if game.autotest:
 			print("[football] гол за %.0f с, сторона %d, касался %d, команда %d" % [clock, side, last_touch, scored])
+		if int(game.teams.get(last_touch, -1)) == scored:
+			game.recap.on_objective(last_touch)   # автогол никому не засчитываем
 		rpc_goal.rpc(side, scored, last_touch)
 		game._host_finish_round(scored)
 	elif clock >= TIME:

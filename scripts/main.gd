@@ -53,6 +53,8 @@ const TutorialScript = preload("res://scripts/tutorial.gd")
 const RecapScript := preload("res://scripts/recap.gd")
 var recap: Node
 var recap_panel: Control
+const ScoreboardScript := preload("res://scripts/scoreboard.gd")
+var scoreboard: Control         # таблица матча (держать Tab)
 var tutorial: Node
 var market: Control
 var killcam: Control
@@ -629,6 +631,17 @@ func _handle_cmdline() -> void:
 			Profile.emblem = "star"
 			Profile.pennant = true
 			Profile.exhaust = "blue"
+		elif a == "--score-open":
+			scoreboard.pinned = true
+		elif a.begins_with("--score-cards="):
+			# отладка таблицы: раздать каждому по N случайных карточек (только для вида)
+			var sc_n := int(a.get_slice("=", 1))
+			get_tree().create_timer(3.0).timeout.connect(func() -> void:
+				for id in recap.ids:
+					for i in sc_n:
+						cards_taken[id].append(Cards.CARDS[(absi(id) * 7 + i * 5) % Cards.CARDS.size()]["id"])
+					recap.kills[id] = absi(id) % 9
+					recap.dmg[id] = 137.0 * (absi(id) % 11))
 		elif a == "--recap-demo":
 			get_tree().create_timer(1.0, true, false, true).timeout.connect(func() -> void:
 				recap.data = {"mode": "Дуэль", "hl": ["Больше всех урона: Ivan — 903", "Главный охотник: Ivan — 5 уничтожений", "Лучший выстрел: Бот — 45 урона по «Ivan»", "Серия: Ivan — 2 уничтожения подряд", "Коллекционер: Бот — 4 карточки"],
@@ -3455,6 +3468,7 @@ func hide_round_panel() -> void:
 
 func show_rounds_final(no: int) -> void:
 	phase = Phase.MATCH_OVER
+	recap.host_send()
 	center_label.text = ""
 	var ids: Array = arena.score.keys()
 	var best := -1
@@ -3978,8 +3992,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if (event is InputEventKey or event is InputEventJoypadButton) and event.pressed and not event.is_echo():
 		if settings_panel != null and settings_panel.visible:
 			return
-		if event.is_action_pressed("cards") and mode == "arena" and phase == Phase.FIGHT:
-			arena_tab_open = not arena_tab_open
+		if event.is_action_pressed("cards") and not (event is InputEventKey and event.alt_pressed) and scoreboard.press():
 			return
 		if event.is_action_pressed("pause") and phase in [Phase.COUNTDOWN, Phase.FIGHT, Phase.ROUND_END, Phase.PICK]:
 			_set_pause(not pause_open)
@@ -4669,7 +4682,7 @@ func _refresh_poly_panel() -> void:
 func _cards_text(id: int) -> String:
 	var out: Array = []
 	for c in cards_taken.get(id, []):
-		out.append(Cards.get_card(c)["name"])
+		out.append(tr(Cards.get_card(c)["name"]))
 	return "\n".join(out)
 
 
@@ -4878,7 +4891,7 @@ func _build_ui() -> void:
 		(bb as Button).add_theme_font_size_override("font_size", 17)
 	var help := _make_label(14)
 	help_label = help
-	help.text = "WASD — езда · мышь — прицел · ЛКМ/пробел — огонь · ПКМ/E — способность · R — перезарядка · Shift — ускорение (арена)"
+	help.text = "WASD — езда · мышь — прицел · ЛКМ/пробел — огонь · ПКМ/E — способность · R — перезарядка · Shift — ускорение (арена) · Tab — таблица"
 	help.modulate = Color(1, 1, 1, 0.45)
 	help.position = Vector2(0, 674)
 	help.size = Vector2(1280, 20)
@@ -5269,6 +5282,9 @@ func _build_ui() -> void:
 	recap_box.size = Vector2(1160, 670)
 	recap_box.add_theme_constant_override("separation", 10)
 	recap_panel.add_child(recap_box)
+	scoreboard = ScoreboardScript.new()
+	scoreboard.game = self
+	ui.add_child(scoreboard)
 	tutorial.build_ui(ui)
 	tour.build_ui()
 	# растягиваемый интерфейс: меню — колонкой по центру, HUD — по краям экрана
@@ -5385,6 +5401,10 @@ const HINTS := {
 }
 
 
+func _hint_text(key: String) -> String:
+	return ControlsScript.kt(HINTS[key]) + "\n" + ControlsScript.kt("Держите Tab — таблица: счёт и карточки всех игроков.")
+
+
 func maybe_show_hint(key: String) -> void:
 	if autotest or tutorial.on or not Profile.hints_on or Profile.hints_seen.has(key) or not HINTS.has(key):
 		return
@@ -5409,7 +5429,7 @@ func maybe_show_hint(key: String) -> void:
 	box.add_theme_constant_override("separation", 8)
 	p.add_child(box)
 	var l := Label.new()
-	l.text = ControlsScript.kt(HINTS[key])
+	l.text = _hint_text(key)
 	p.set_meta("key", key)
 	p.set_meta("label", l)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -5432,7 +5452,7 @@ func maybe_show_hint(key: String) -> void:
 
 ## Подсказки с названиями кнопок: переписать, когда взяли геймпад или вернулись к мыши.
 func refresh_key_hints() -> void:
-	help_label.text = ControlsScript.kt("WASD — езда · мышь — прицел · ЛКМ/пробел — огонь · ПКМ/E — способность · R — перезарядка · Shift — ускорение (арена)")
+	help_label.text = ControlsScript.kt("WASD — езда · мышь — прицел · ЛКМ/пробел — огонь · ПКМ/E — способность · R — перезарядка · Shift — ускорение (арена) · Tab — таблица")
 	_refresh_pause()
 	tutorial.refresh_text()
 	if card_screen_open() and _cs_ready:
@@ -5440,7 +5460,7 @@ func refresh_key_hints() -> void:
 	for b in pick_row.get_children():
 		b.queue_redraw()
 	if is_instance_valid(hint_panel) and hint_panel.has_meta("key"):
-		hint_panel.get_meta("label").text = ControlsScript.kt(HINTS[hint_panel.get_meta("key")])
+		hint_panel.get_meta("label").text = _hint_text(hint_panel.get_meta("key"))
 		hint_panel.get_meta("btn").text = "Понятно (B)" if ControlsScript.pad else "Понятно"
 	refresh_arena_hud()
 
@@ -6179,6 +6199,7 @@ func _quick_swap_in() -> void:
 	var saved_stats: Dictionary = stats.duplicate(true)
 	var saved_wins: Dictionary = wins.duplicate(true)
 	var saved_round := round_num
+	var saved_recap: Dictionary = recap.pack()
 	var p: Array = players.duplicate()
 	var t: Dictionary = teams.duplicate()
 	var joined: Array = []
@@ -6216,6 +6237,7 @@ func _quick_swap_in() -> void:
 	stats = saved_stats
 	wins = saved_wins
 	round_num = saved_round
+	recap.restore(saved_recap)
 	rpc_sync_cards.rpc(cards_taken)
 	for id in joined:
 		rpc_flash.rpc(tr("%s присоединился") % names[id])

@@ -682,6 +682,7 @@ func rpc_flag(t: int, state: String, carrier: int, pos: Vector2) -> void:
 
 func _host_capture(team: int, carrier: int) -> void:
 	coins[carrier] = int(coins.get(carrier, 0)) + 15
+	game.recap.on_objective(carrier)
 	_host_round_end(team, "flag", carrier)
 
 

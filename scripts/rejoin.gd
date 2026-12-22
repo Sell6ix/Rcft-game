@@ -20,6 +20,7 @@ const TANK_FIELDS := ["hp", "shield_left", "ammo", "reload_left", "cooldown_left
 ## Что копируем из узлов игры как есть.
 const STATE := {
 	"main": ["round_num", "names", "profiles", "players", "teams", "wins", "stats", "cards_taken", "takeover"],
+	"recap": ["kills", "deaths", "dmg", "obj"],  # таблица на Tab
 	"arena": ["xp", "level", "score", "kills", "lives", "perm", "bonus_w", "round_wins", "wave", "bosses", "intermission",
 		"time_left", "zone_active", "zone_center", "zone_r0", "zone_r1", "zone_dur", "zone_t", "meteors", "neutral_count"],
 	"siege": ["team_wins", "round_kills", "coins", "upgrades", "flags", "building", "ready_ids"],
@@ -233,7 +234,7 @@ func rpc_wait(p_names: Dictionary, p_profiles: Dictionary, p_mode: String, rules
 # ---------- Снимок матча ----------
 
 func _nodes() -> Dictionary:
-	return {"main": game, "arena": game.arena, "siege": game.arena.siege, "poly": game.arena.poly, "race": game.race, "live": game.live,
+	return {"main": game, "recap": game.recap, "arena": game.arena, "siege": game.arena.siege, "poly": game.arena.poly, "race": game.race, "live": game.live,
 		"football": game.football, "hill": game.hill}
 
 
@@ -246,7 +247,7 @@ func snapshot(s: int) -> Dictionary:
 		for x in starts[-1][2]:
 			if x is Dictionary and x.has("siege"):
 				x["siege"] = arena.siege.pack()  # постройки и монеты — какие есть сейчас
-	var used := ["main"]
+	var used := ["main", "recap"]
 	if is_arena:
 		used.append("arena")
 		if arena.submode in ["siege", "poly"]:
@@ -416,7 +417,8 @@ func summary() -> Dictionary:
 		var t: Node2D = game.tanks[id]
 		hp[id] = [int(t.hp), t.dead, t.wagons, snappedf(t.size_k, 0.01), t.use_ai, t.display_name, t.color.to_html(false)]
 	var out := {"mode": game.mode, "round": game.round_num, "phase": game.phase, "wins": game.wins, "teams": game.teams,
-		"cards": game.cards_taken, "players": game.players, "tanks": hp, "props": game.props.size(), "stats": game.stats.hash()}
+		"cards": game.cards_taken, "players": game.players, "tanks": hp, "props": game.props.size(), "stats": game.stats.hash(),
+		"kd": [game.recap.kills, game.recap.deaths, game.recap.obj]}
 	if game.mode == "arena":
 		out.merge({"lvl": a.level, "score": a.score, "kills": a.kills, "wave": a.wave, "lives": a.lives, "perm": a.perm,
 			"orbs": a.orbs_node.orbs.size() if is_instance_valid(a.orbs_node) else 0, "round_no": a.round_no, "coins": a.siege.coins, "structs": a.siege.structs.size(),
