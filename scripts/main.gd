@@ -1930,6 +1930,10 @@ func rpc_start_round(layout: int, rnum: int, s: Dictionary, w: Dictionary, seed:
 		live.build(live_idx)
 		if rnum > 1:
 			maybe_show_hint("live")
+	elif not cmap.is_empty():
+		live.build_custom(cmap)
+		if live.on and rnum > 1:
+			maybe_show_hint("live")
 	var tids := team_ids()
 	if tids.size() > 2:
 		# каждый сам за себя: точки по углам и краям, которые не задевают стены
@@ -1944,6 +1948,8 @@ func rpc_start_round(layout: int, rnum: int, s: Dictionary, w: Dictionary, seed:
 					ok = false
 			if ok:
 				cand.append(p)
+		while cand.size() < tids.size():
+			cand.append(live.roomy_spot(cand, walls))
 		spawns = []
 		for i in tids.size():
 			spawns.append(cand[(i + rnum) % cand.size()])
@@ -1955,7 +1961,7 @@ func rpc_start_round(layout: int, rnum: int, s: Dictionary, w: Dictionary, seed:
 			var off := (float(k) - float(members.size() - 1) / 2.0) * 90.0
 			var sp := Vector2(base.x, clampf(base.y + off, 60, 660))
 			spawn_tank(members[k], sp, 0.0 if sp.x < 640 else PI)
-	if live.on:
+	if live_idx >= 0:
 		live.spawn_props(seed, walls, spawns)
 	elif cmap.is_empty():
 		spawn_props(seed, 9, 5, Rect2(180, 60, 920, 600), walls, spawns)

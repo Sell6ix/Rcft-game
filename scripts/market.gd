@@ -6,6 +6,7 @@ extends ColorRect
 const CATALOG_URL := "https://raw.githubusercontent.com/Sell6ix/Rcft-game/main/maps/catalog.json"
 const SUBMIT_URL := "https://github.com/Sell6ix/Rcft-game/issues/new"
 const PREFIX := "RCFT1:"
+const LiveMapScript := preload("res://scripts/live_map.gd")
 
 var game: Node
 var _http: HTTPRequest
@@ -19,6 +20,9 @@ var _offline_test := ""   # отладка: путь к локальному cat
 static func encode(map: Dictionary) -> String:
 	var m := {"name": str(map.get("name", "")), "walls": map.get("walls", []), "boxes": map.get("boxes", []),
 		"barrels": map.get("barrels", []), "spawns": map.get("spawns", [])}
+	for key in LiveMapScript.LIMITS:
+		if not map.get(key, []).is_empty():
+			m[key] = map[key]
 	var raw := JSON.stringify(m).to_utf8_buffer()
 	return PREFIX + Marshalls.raw_to_base64(raw.compress(FileAccess.COMPRESSION_GZIP))
 
@@ -56,6 +60,13 @@ static func sanitize(d: Dictionary) -> Dictionary:
 			out["spawns"].append([clampf(float(p[0]), 30, 1250), clampf(float(p[1]), 30, 690)])
 	if out["spawns"].size() < 2:
 		out["spawns"] = [[110, 360], [1170, 360]]
+	# порталы, ленты и движущиеся стены: только исправные
+	var src := d.duplicate()
+	src.merge(out, true)
+	var parts: Dictionary = LiveMapScript.clean(src)
+	for key in parts:
+		if not parts[key].is_empty():
+			out[key] = parts[key]
 	return out
 
 
@@ -212,6 +223,7 @@ func _thumb(m: Dictionary) -> Control:
 	c.draw.connect(func() -> void:
 		var k := 0.1
 		c.draw_rect(Rect2(0, 0, 128, 72), Color(0.16, 0.24, 0.14))
+		LiveMapScript.sketch(c, m, k)
 		for w in m.get("walls", []):
 			c.draw_rect(Rect2(w[0] * k, w[1] * k, maxf(1.0, w[2] * k), maxf(1.0, w[3] * k)), Color(0.8, 0.82, 0.86))
 		for b in m.get("boxes", []):

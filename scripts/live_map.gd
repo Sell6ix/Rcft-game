@@ -15,7 +15,7 @@ const GATE_TANK := 20.0           # центр танка ближе — пор�
 const GATE_SHOT := 20.0           # меньше радиуса танка + снаряда: стоя в портале, от выстрела не спрятаться
 const GATE_LEAVE := 50.0          # отъехал дальше — портал снова пустит
 const MAX_WARPS := 6              # снаряд не летает между порталами вечно
-const GATE_COLORS := [Color("b46aff"), Color("3df0a0")]   # не цвета игроков
+const GATE_COLORS := [Color("b46aff"), Color("3df0a0"), Color("ff5a5a"), Color("f2f2f2")]   # не цвета игроков
 
 ## movers: {r — стена в начале пути, to — сдвиг в конце пути, t — период туда-обратно, ph — сдвиг фазы (доля периода)}
 ## gates: пары точек; belts: [прямоугольник, направление]
@@ -90,8 +90,27 @@ func clear() -> void:
 
 ## Ставит карту. Вызывается у всех после set_world (оно убирает прошлую живую карту).
 func build(idx: int) -> void:
+	_build(MAPS[idx])
+
+
+## Механизмы своей карты (из редактора, от хоста или с рынка). Нет ни одного — карта обычная.
+func build_custom(cmap: Dictionary) -> void:
+	var parts := clean(cmap)
+	var def := {"sym": "", "gates": [], "belts": [], "movers": []}
+	for g in parts["gates"]:
+		def["gates"].append([Vector2(g[0], g[1]), Vector2(g[2], g[3])])
+	for b in parts["belts"]:
+		def["belts"].append([Rect2(b[0], b[1], b[2], b[3]), DIRS[int(b[4])]])
+	for m in parts["movers"]:
+		var to := Vector2(m[4], m[5])
+		def["movers"].append({"r": Rect2(m[0], m[1], m[2], m[3]), "to": to, "t": maxf(2.0, PI * to.length() / CUSTOM_SPEED), "ph": 0.0})
+	if parts.values().any(func(a): return not a.is_empty()):
+		_build(def)
+
+
+func _build(def: Dictionary) -> void:
 	clear()
-	cur = MAPS[idx]
+	cur = def
 	on = true
 	clock = 0.0 if multiplayer.is_server() else Net.latency_from(1)
 	_sync_t = 0.0
@@ -173,6 +192,200 @@ func spawn_props(seed: int, walls: Array, avoid: Array) -> void:
 func twin(p: Vector2) -> Vector2:
 	var s: Vector2 = game.DUEL_RECT.size
 	return Vector2(s.x - p.x, s.y - p.y if cur["sym"] == "rot" else p.y)
+
+
+## Точка, где свободно и дальше всего от занятых (на своих картах обычных мест может не хватить на всех).
+func roomy_spot(taken: Array, walls: Array) -> Vector2:
+	var best := Vector2(640, 360)
+	var bd := -1.0
+	var blocks := walls.duplicate()
+	for m in movers:
+		blocks.append((m["r"] as Rect2).merge(Rect2((m["r"] as Rect2).position + m["to"], m["size"])))
+	for g in gates:
+		blocks.append(Rect2(g - Vector2.ONE * 45.0, Vector2.ONE * 90.0))
+	for x in range(80, 1240, 40):
+		for y in range(80, 680, 40):
+			var p := Vector2(x, y)   # на ленте стоять можно, в стене и портале — нет
+			if blocks.any(func(r): return (r as Rect2).grow(25).has_point(p)):
+				continue
+			var d := INF
+			for q in taken:
+				d = minf(d, p.distance_to(q))
+			if d > bd:
+				bd = d
+				best = p
+	return best
+
+
+# ---------- Механизмы своих карт ----------
+## Формат в файле карты:
+##   gates:  [x1, y1, x2, y2] — пара порталов;
+##   belts:  [x, y, ширина, высота, направление 0–3 (вправо, вниз, влево, вверх)];
+##   movers: [x, y, ширина, высота, сдвиг x, сдвиг y] — стена в начале пути и докуда она едет.
+## Лимиты и границы повторены в .github/scripts/add_map.py.
+
+const DIRS := [Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.UP]
+const LIMITS := {"gates": 4, "belts": 12, "movers": 6}
+const SIZES := {"gates": 4, "belts": 5, "movers": 6}
+const CUSTOM_SPEED := 100.0       # наибольшая скорость стены, пикс/с
+const BELT_WIDE := 80.0
+const MOVER_MIN := 40.0
+const FIELD := Rect2(20, 20, 1240, 680)   # внутри рамки
+
+
+static func sweep_of(m: Array) -> Rect2:
+	var r := Rect2(m[0], m[1], m[2], m[3])
+	return r.merge(Rect2(r.position + Vector2(m[4], m[5]), r.size))
+
+
+## В «2 на 2» напарники встают на 45 выше и ниже точки старта.
+static func _starts(map: Dictionary) -> Array:
+	var out: Array = []
+	for s in map.get("spawns", []):
+		for dy in [-45.0, 0.0, 45.0]:
+			out.append(Vector2(s[0], clampf(s[1] + dy, 60, 660)))
+	return out
+
+
+static func _gate_points(map: Dictionary) -> Array:
+	var out: Array = []
+	for g in map.get("gates", []):
+		out.append_array([Vector2(g[0], g[1]), Vector2(g[2], g[3])])
+	return out
+
+
+static func _wall_rects(map: Dictionary) -> Array:
+	return map.get("walls", []).map(func(w): return Rect2(w[0], w[1], w[2], w[3]))
+
+
+static func gate_problem(map: Dictionary, p: Vector2) -> String:
+	if map.get("gates", []).size() >= LIMITS["gates"]:
+		return "Больше таких механизмов на карту не поставить."
+	if not FIELD.grow(-30).has_point(p):
+		return "Портал слишком близко к краю карты."
+	if _gate_points(map).any(func(g): return p.distance_to(g) < 100.0):
+		return "Порталы слишком близко друг к другу."
+	if _wall_rects(map).any(func(w): return w.grow(22).has_point(p)):
+		return "Портал упирается в стену."
+	if map.get("movers", []).any(func(m): return sweep_of(m).grow(22).has_point(p)):
+		return "Портал стоит на пути движущейся стены."
+	if _starts(map).any(func(s): return p.distance_to(s) < 45.0):
+		return "Портал слишком близко к точке старта."
+	return ""
+
+
+## Что не так с механизмом key/it на карте map (пустая строка — всё хорошо).
+## Сравнивает и с остальными механизмами, поэтому сам it на карте быть не должен.
+static func problem(map: Dictionary, key: String, it: Array) -> String:
+	if map.get(key, []).size() >= LIMITS[key]:
+		return "Больше таких механизмов на карту не поставить."
+	match key:
+		"gates":
+			var a := Vector2(it[0], it[1])
+			var b := Vector2(it[2], it[3])
+			if a.distance_to(b) < 100.0:
+				return "Порталы слишком близко друг к другу."
+			var err := gate_problem(map, a)
+			return err if err != "" else gate_problem(map, b)
+		"belts":
+			var r := Rect2(it[0], it[1], it[2], it[3])
+			if int(it[4]) < 0 or int(it[4]) > 3 or minf(r.size.x, r.size.y) < 40.0 or not FIELD.encloses(r):
+				return "Лента не помещается на карте."
+			if map.get("belts", []).any(func(o): return r.intersects(Rect2(o[0], o[1], o[2], o[3]))):
+				return "Ленты не должны накладываться друг на друга."
+		"movers":
+			var r := Rect2(it[0], it[1], it[2], it[3])
+			var to := Vector2(it[4], it[5])
+			if minf(r.size.x, r.size.y) < MOVER_MIN:
+				return "Движущаяся стена слишком тонкая: нужно хотя бы 2 клетки."
+			if (to.x != 0.0 and to.y != 0.0) or to.length() < 40.0:
+				return "Путь стены слишком короткий."
+			var sw := sweep_of(it)
+			if not FIELD.encloses(sw):
+				return "Стена выезжает за карту."
+			if _wall_rects(map).any(func(w): return w.intersects(sw)):
+				return "На пути движущейся стены стоит обычная стена."
+			if map.get("movers", []).any(func(m): return sweep_of(m).intersects(sw)):
+				return "Пути движущихся стен пересекаются."
+			for p in map.get("boxes", []) + map.get("barrels", []):
+				if sw.grow(18).has_point(Vector2(p[0], p[1])):
+					return "На пути движущейся стены стоит ящик или бочка."
+			if _gate_points(map).any(func(g): return sw.grow(22).has_point(g)):
+				return "Портал стоит на пути движущейся стены."
+			if _starts(map).any(func(s): return sw.grow(22).has_point(s)):
+				return "Стена проезжает по точке старта."
+	return ""
+
+
+## Только исправные механизмы карты: битые и лишние отбрасываются.
+static func clean(d: Dictionary) -> Dictionary:
+	var ok := {"gates": [], "belts": [], "movers": []}
+	var so_far := {"gates": [], "belts": [], "movers": []}
+	for key in ["walls", "boxes", "barrels", "spawns"]:
+		so_far[key] = d.get(key, [])
+	for key in ok:
+		var list: Variant = d.get(key, [])
+		if not list is Array:
+			continue
+		for it in list:
+			if not it is Array or it.size() != SIZES[key] or it.any(func(x): return not (x is float or x is int) or not is_finite(x)):
+				continue
+			var item: Array = it.map(func(x): return float(x))
+			if problem(so_far, key, item) == "":
+				ok[key].append(item)
+				so_far[key].append(item)
+	return ok
+
+
+## Первая неисправность среди механизмов карты (для редактора: стену или ящик могли поставить позже).
+static func first_problem(map: Dictionary) -> String:
+	for key in LIMITS:
+		for i in map.get(key, []).size():
+			var rest: Dictionary = map.duplicate()
+			rest[key] = map[key].duplicate()
+			var it: Array = rest[key].pop_at(i)
+			var err := problem(rest, key, it)
+			if err != "":
+				return err
+	return ""
+
+
+## Схема механизмов для редактора и миниатюры рынка: k — масштаб.
+static func sketch(ci: CanvasItem, map: Dictionary, k: float) -> void:
+	var ink := Color("15111c")
+	for b in map.get("belts", []):
+		var r := Rect2(b[0] * k, b[1] * k, b[2] * k, b[3] * k)
+		var dir: Vector2 = DIRS[int(b[4])]
+		ci.draw_rect(r, Color("3a3d48"))
+		ci.draw_rect(r, Color("969cac"), false, maxf(1.0, 3.0 * k))
+		var long := absf(r.size.dot(dir))
+		var x := 20.0 * k
+		while x < long:
+			var c := r.get_center() + dir * (x - long / 2.0)
+			var n := dir.orthogonal() * 14.0 * k
+			ci.draw_polyline(PackedVector2Array([c + n - dir * 7.0 * k, c + dir * 7.0 * k, c - n - dir * 7.0 * k]), Color("f0ba30"), maxf(1.0, 5.0 * k))
+			x += TILE * k
+	for m in map.get("movers", []):
+		var r := Rect2(m[0] * k, m[1] * k, m[2] * k, m[3] * k)
+		var to := Vector2(m[4], m[5]) * k
+		ci.draw_line(r.get_center(), r.get_center() + to, Color("9aa0b0"), maxf(1.0, 6.0 * k))
+		ci.draw_rect(Rect2(r.position + to, r.size), Color(0.95, 0.75, 0.2, 0.3))
+		ci.draw_rect(Rect2(r.position + to, r.size), Color("f2ba28"), false, maxf(1.0, 2.0 * k))
+		ci.draw_rect(r, Color("f2ba28"))
+		ci.draw_rect(r.grow(-7.0 * k), Color("5c6276"))
+	var pairs: Array = map.get("gates", [])
+	for i in pairs.size():
+		for p in [Vector2(pairs[i][0], pairs[i][1]) * k, Vector2(pairs[i][2], pairs[i][3]) * k]:
+			sketch_gate(ci, p, i, k)
+
+
+static func sketch_gate(ci: CanvasItem, p: Vector2, pair: int, k: float) -> void:
+	var col: Color = GATE_COLORS[pair % GATE_COLORS.size()]
+	ci.draw_circle(p, GATE_R * k, Color("15111c"))
+	ci.draw_circle(p, (GATE_R - 3.0) * k, col)
+	if k >= 0.5:
+		ci.draw_circle(p, (GATE_R - 9.0) * k, col.darkened(0.6))
+		ci.draw_string(ThemeDB.fallback_font, p + Vector2(-20, 7), str(pair + 1), HORIZONTAL_ALIGNMENT_CENTER, 40, 20, Color.WHITE)
 
 
 # ---------- Ход времени ----------
