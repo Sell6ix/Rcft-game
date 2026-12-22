@@ -329,6 +329,7 @@ func rpc_rebuild() -> void:
 		return
 	arena.pending[sender] = arena.pending.get(sender, []).filter(func(o): return not str(o[0]).begins_with("pc_"))
 	rpc_rebuilt.rpc(sender)
+	arena._send_offers(sender)
 	_host_check_class(sender)
 
 
@@ -338,7 +339,6 @@ func rpc_rebuilt(id: int) -> void:
 	stat_lv[id].fill(0)
 	recompute(id)
 	if id == multiplayer.get_unique_id():
-		arena.my_offers = arena.my_offers.filter(func(o): return not str(o[0]).begins_with("pc_"))
 		Sfx.play("ui_click")
 	game.refresh_arena_hud()
 

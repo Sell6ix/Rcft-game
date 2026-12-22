@@ -526,6 +526,14 @@ func _handle_cmdline() -> void:
 			var spec := a.substr(10).split(":") if a.length() > 10 else PackedStringArray(["40"])
 			var only: Array = Array(spec[1].split(",")) if spec.size() > 1 else []
 			call_deferred("_start_balance", int(spec[0]), only)
+		elif a == "--poly-test" or a.begins_with("--poly-test="):
+			autotest = true
+			Profile.persist = false
+			var pt: Node = load("res://scripts/poly_tests.gd").new()
+			pt.game = self
+			pt.dir = a.substr(12)
+			add_child(pt)
+			pt.call_deferred("run")
 		elif a.begins_with("--poly-lab"):
 			autotest = true
 			autopilot = true
