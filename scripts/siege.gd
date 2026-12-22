@@ -93,11 +93,11 @@ func team_name(t: int) -> String:
 ## «Оранжевые 1 : 0 Синие» или для многих баз «Иван 1 · Бот 1 0 · …»
 func wins_text() -> String:
 	if BASES.size() == 2 and not solo:
-		return "%s %d : %d %s" % [tr(TEAM_NAMES[0]), team_wins[0], team_wins[1], tr(TEAM_NAMES[1])]
+		return "%s %d : %d %s" % [tr(TEAM_NAMES[0]), team_wins[0], team_wins[1], tr(TEAM_NAMES[1])] + tr(" (до %d)") % wins_needed()
 	var parts: Array = []
 	for t in team_wins.size():
 		parts.append("%s %d" % [team_name(t), team_wins[t]])
-	return " · ".join(parts)
+	return " · ".join(parts) + tr(" (до %d)") % wins_needed()
 
 
 func _zeros(n: int) -> Array:
@@ -684,6 +684,10 @@ func _host_capture(team: int, carrier: int) -> void:
 	_host_round_end(team, "flag", carrier)
 
 
+func wins_needed() -> int:
+	return game.rules.match_wins if game.rules.match_wins > 0 else WIN_ROUNDS
+
+
 func _host_round_end(winner: int, reason: String, carrier: int = 0) -> void:
 	_round_over = true
 	arena.active = false
@@ -694,7 +698,7 @@ func _host_round_end(winner: int, reason: String, carrier: int = 0) -> void:
 		if winner >= 0:
 			bonus = 30 if team_of(int(id)) == winner else 40  # проигравшим чуть больше — догонять
 		coins[id] = int(coins[id]) + bonus
-	var final: bool = team_wins.any(func(x): return int(x) >= WIN_ROUNDS)
+	var final: bool = team_wins.any(func(x): return int(x) >= wins_needed())
 	rpc_round_end.rpc(winner, reason, team_wins, coins, final, carrier)
 	var gen: int = game.world_gen
 	await get_tree().create_timer(4.0).timeout

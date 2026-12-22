@@ -108,6 +108,7 @@ func _ready() -> void:
 
 func host_start(humans: Array, p_sub: String, bot_n: int = -1) -> void:
 	game.host_sync_mutator(p_sub in ["ffa", "coop", "siege"])
+	game.rules.host_apply(p_sub)
 	round_no = 1
 	round_wins.clear()
 	perm.clear()
@@ -516,7 +517,7 @@ func _host_collect(id: int, orb_id: int, value: int) -> void:
 	while xp[id] >= xp_needed(level[id]):
 		xp[id] -= xp_needed(level[id])
 		level[id] += 1
-		if level[id] == Cards.CLASS_LEVEL and game.stats[id]["class"] == "":
+		if level[id] == Cards.CLASS_LEVEL and game.stats[id]["class"] == "" and not game.class_pool_for(id).is_empty():
 			offers.append(game.class_pool_for(id))  # выбор класса вместо карточки
 		else:
 			offers.append(Cards.random_options(3, rng, game.cards_taken.get(id, []), game.card_pool_for(id)))
@@ -1173,7 +1174,7 @@ func _host_coop() -> void:
 		# волна отбита: всем по карточке (после 5-й — класс), павшие возвращаются
 		rpc_wave_cleared.rpc(wave)
 		for id in _coop_humans():
-			var opts: Array = game.class_pool_for(id) if (wave == Cards.CLASS_LEVEL and game.stats[id]["class"] == "") else Cards.random_options(3, rng, game.cards_taken.get(id, []), game.card_pool_for(id))
+			var opts: Array = game.class_pool_for(id) if (wave == Cards.CLASS_LEVEL and game.stats[id]["class"] == "" and not game.class_pool_for(id).is_empty()) else Cards.random_options(3, rng, game.cards_taken.get(id, []), game.card_pool_for(id))
 			if game.ai_driven(id):
 				rpc_arena_card.rpc(id, opts[rng.randi_range(0, opts.size() - 1)])
 			else:
@@ -1188,8 +1189,13 @@ func _host_coop() -> void:
 				for c in Cards.CARDS:
 					if str(c["id"]).begins_with("ab_") and str(c["id"]).substr(3) != str(game.stats[id].get("ability", "")):
 						ab.append(c["id"])
-				var tro: Array = Cards.random_options(3, rng, [], ab)
-				if game.ai_driven(id):
+				ab = Cards.enabled(ab)
+				var tro: Array = []
+				while tro.size() < 3 and not ab.is_empty():
+					tro.append(ab.pop_at(rng.randi_range(0, ab.size() - 1)))
+				if tro.is_empty():
+					pass  # хост выключил все способности — трофея нет
+				elif game.ai_driven(id):
 					rpc_arena_card.rpc(id, tro[0])
 				else:
 					pending[id].append(tro)
@@ -1268,7 +1274,7 @@ func _spawn_wave(w: int) -> void:
 	for i in n:
 		_enemy_counter += 1
 		var s := Cards.base_stats()
-		s["max_hp"] *= 0.7 + 0.1 * w
+		s["max_hp"] *= (0.7 + 0.1 * w) / Cards.hp_k  # своё здоровье из правил — только для игроков
 		s["damage"] *= 0.735 + 0.055 * w
 		s["speed"] *= 0.85
 		s["cooldown"] *= 1.4
@@ -1285,8 +1291,9 @@ func _spawn_wave(w: int) -> void:
 		# после каждого босса враги получают карточки (элита — ещё +2)
 		var extra := mini(cycle, 4) + (2 if special == "elite" else 0)
 		var owned: Array = []
-		for k in extra:
-			var c: Array = Cards.random_options(1, rng, owned, ENEMY_CARDS)
+		var enemy_pool: Array = Cards.enabled(ENEMY_CARDS)
+		for k in (extra if not enemy_pool.is_empty() else 0):
+			var c: Array = Cards.random_options(1, rng, owned, enemy_pool)
 			if not c.is_empty():
 				owned.append(c[0])
 				Cards.apply(s, c[0])

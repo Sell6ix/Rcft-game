@@ -212,9 +212,30 @@ const CARDS := [
 
 func base_stats() -> Dictionary:
 	var s: Dictionary = BASE_STATS.duplicate()
+	s["max_hp"] *= hp_k
 	if mutator != "":
 		_apply_mutator(s, mutator)
 	return s
+
+
+# ---------- Свои правила хоста (см. rules.gd) ----------
+var hp_k := 1.0            # множитель здоровья танков
+var off: Dictionary = {}   # id выключенных карточек
+
+
+## Только включённые карточки из списка (может выйти пусто).
+func enabled(ids: Array) -> Array:
+	return ids.filter(func(x): return not off.has(x))
+
+
+## Включённые карточки; если их меньше need, добираем случайными выключенными — экран выбора не бывает пустым.
+func _enabled_or_fill(ids: Array, need: int, rng: RandomNumberGenerator) -> Array:
+	var out := enabled(ids)
+	if out.size() < need:
+		var rest: Array = ids.filter(func(x): return off.has(x))
+		while out.size() < need and not rest.is_empty():
+			out.append(rest.pop_at(rng.randi_range(0, rest.size() - 1)))
+	return out
 
 
 # ---------- Мутатор недели ----------
@@ -314,7 +335,7 @@ func get_card(card_id: String) -> Dictionary:
 func available_synergies(owned: Array) -> Array:
 	var out: Array = []
 	for s in SYNERGIES:
-		if owned.has(s["id"]):
+		if owned.has(s["id"]) or off.has(s["id"]):
 			continue
 		if owned.has(s["needs"][0]) and owned.has(s["needs"][1]):
 			out.append(s["id"])
@@ -345,6 +366,7 @@ func random_options(count: int, rng: RandomNumberGenerator, owned: Array = [], p
 				ids.append(c["id"])
 		# обычные карточки скорости («Турбонаддув», «Облегчённый корпус», «Спортивные гусеницы») сюда не входят:
 		# по прогонам ботов они решали гонку сами по себе
+		ids = _enabled_or_fill(ids, count, rng)
 		var fresh0: Array = ids.filter(func(x): return not owned.has(x))
 		var out0: Array = []
 		var pool0: Array = fresh0 if fresh0.size() >= count else ids
@@ -352,6 +374,7 @@ func random_options(count: int, rng: RandomNumberGenerator, owned: Array = [], p
 			out0.append(pool0.pop_at(rng.randi_range(0, pool0.size() - 1)))
 		return out0
 	ids = ids.filter(func(x): return not get_card(str(x)).get("race", false))
+	ids = _enabled_or_fill(ids, count, rng)
 	# меньше повторов: уже взятые карточки не предлагаем, пока есть из чего выбирать
 	var fresh: Array = ids.filter(func(x): return not owned.has(x))
 	if fresh.size() >= count + 2:
@@ -454,7 +477,7 @@ func apply(s: Dictionary, card_id: String) -> void:
 			s["charge"] = 1.5
 		"phoenix":
 			s["phoenix"] = 1
-			s["max_hp"] = maxf(30.0, float(s["max_hp"]) - 30.0)
+			s["max_hp"] = minf(s["max_hp"], maxf(30.0, float(s["max_hp"]) - 30.0))
 		"firetrail":
 			s["fire_trail"] = 1
 		"syn_toxblast":
@@ -529,7 +552,7 @@ func apply(s: Dictionary, card_id: String) -> void:
 			s["regen"] += 6.0
 		"glass":
 			s["damage"] *= 1.55
-			s["max_hp"] = maxf(40.0, s["max_hp"] - 25.0)
+			s["max_hp"] = minf(s["max_hp"], maxf(40.0, s["max_hp"] - 25.0))
 			s["reload"] *= 1.45
 		"optics":
 			s["bullet_speed"] *= 1.35
@@ -593,7 +616,7 @@ func apply(s: Dictionary, card_id: String) -> void:
 		"light":
 			s["speed"] *= 1.25
 			s["turn_speed"] *= 1.15
-			s["max_hp"] = maxf(30.0, float(s["max_hp"]) - 20.0)
+			s["max_hp"] = minf(s["max_hp"], maxf(30.0, float(s["max_hp"]) - 20.0))
 		"nano":
 			s["max_hp"] += 10.0
 			s["regen"] += 4.0
