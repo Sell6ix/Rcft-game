@@ -13,6 +13,7 @@ const MineScript := preload("res://scripts/mine.gd")
 const CloudScript := preload("res://scripts/cloud.gd")
 const BombScript := preload("res://scripts/bomb.gd")
 const LiveMapScript := preload("res://scripts/live_map.gd")
+const ZoneScript := preload("res://scripts/round_zone.gd")
 const MINE_RADIUS := 75.0
 const MINE_DAMAGE := 65.0
 const MINE_TRIGGER := 24.0    # зазор до корпуса, при котором мина срабатывает
@@ -72,6 +73,7 @@ var mutator_btn: Button
 var recap_box: VBoxContainer
 var race: Node2D
 var live: Node2D            # порталы, движущиеся стены, конвейеры (карты LiveMapScript.MAPS)
+var zone: Node2D            # зона в затянувшихся раундах
 var live_maps := true       # брать ли живые карты в случайный выбор
 var debug_layouts: Array = []   # отладка: --layout=N[,N]
 var football: Node2D
@@ -883,6 +885,11 @@ func _rules_click_test() -> void:
 	await _click_at(_vp_pos(lobby_start_btn))
 
 
+## Сколько карточек предлагают на выбор (правило хоста; в «Гонках» и «Канонаде» — 3: колода маленькая).
+func pick_count() -> int:
+	return rules.lim("picks", 3)
+
+
 func card_pool_for(id: int) -> Array:
 	return profiles.get(id, {}).get("cards", [])
 
@@ -924,6 +931,11 @@ func _build_world() -> void:
 	prop_layer = Node2D.new()
 	prop_layer.name = "Props"
 	world.add_child(prop_layer)
+	zone = ZoneScript.new()
+	zone.name = "RoundZone"
+	zone.game = self
+	zone.set_meta("keep", true)
+	world.add_child(zone)
 	live.mover_layer = Node2D.new()
 	live.mover_layer.name = "Movers"
 	live.mover_layer.draw.connect(func() -> void: live.draw_movers(live.mover_layer, live.clock))
@@ -961,6 +973,7 @@ var world_gen := 0
 func _clear_world() -> void:
 	world_gen += 1
 	live.clear()
+	zone.stop()
 	if killcam:
 		killcam.reset()
 	for c in world.get_children():
@@ -1196,6 +1209,8 @@ func get_enemy_tank(my_id: int, from: Vector2 = Vector2.INF) -> Node2D:
 
 
 func ai_point_of_interest(from: Vector2, my_id: int) -> Variant:
+	if mode == "duel" and zone.outside(from, 0.75):
+		return zone.center
 	if hill.on:
 		return hill.ai_goal(from)
 	if mode == "arena":
@@ -1552,40 +1567,95 @@ func _show_others_picks() -> void:
 	var total := 0
 	for id in ids:
 		total += pick_view[id][0].size()
+	# до 6 карточек — в ряд; двое выбирают из пяти — двумя рядами; больше — столбиками с названиями
+	var rows: bool = ids.size() == 2 and total > 6
+	var names_only: bool = ids.size() > 2 and total > 9
 	pick_row.add_theme_constant_override("separation", 28)
-	var kk: float = minf(1.0, (1200.0 - 28.0 * (ids.size() - 1) - 8.0 * total) / (220.0 * maxi(1, total)))
+	var kk: float = 0.72 if rows else minf(1.0, (1200.0 - 28.0 * (ids.size() - 1) - 8.0 * total) / (220.0 * maxi(1, total)))
+	var parent: BoxContainer = pick_row
+	if rows:
+		parent = VBoxContainer.new()
+		parent.add_theme_constant_override("separation", 8)
+		pick_row.add_child(parent)
 	for id in ids:
 		var box := VBoxContainer.new()
-		box.add_theme_constant_override("separation", 10)
+		box.add_theme_constant_override("separation", 6 if rows else 10)
 		box.set_meta("picker", id)
 		var who := _make_label(20)
 		who.text = _player_name(id)
 		who.add_theme_color_override("font_color", team_color(id))
 		box.add_child(who)
-		var line := HBoxContainer.new()
+		var line: BoxContainer = VBoxContainer.new() if names_only else HBoxContainer.new()
 		line.add_theme_constant_override("separation", 8)
 		box.add_child(line)
 		for card_id in pick_view[id][0]:
-			var btn: Button = CardButtonScript.new()
-			btn.view_only = true
-			btn.setup(card_id, "", kk)
-			btn.disabled = true
-			btn.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			line.add_child(btn)
-		pick_row.add_child(box)
+			line.add_child(_pick_chip(card_id) if names_only else _pick_card(card_id, kk))
+		if names_only:
+			var about := _make_label(16)   # что делает взятая карточка
+			about.custom_minimum_size = Vector2(340, 110)
+			box.add_child(about)
+		parent.add_child(box)
 	_mark_others_picks()
 	pick_panel.visible = true
 
 
+func _pick_card(card_id: String, kk: float) -> Button:
+	var btn: Button = CardButtonScript.new()
+	btn.view_only = true
+	btn.setup(card_id, "", kk)
+	btn.disabled = true
+	btn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return btn
+
+
+## Строка «значок и название»: когда выбирают трое и карточки целиком не помещаются.
+func _pick_chip(card_id: String) -> PanelContainer:
+	var chip := PanelContainer.new()
+	chip.set_meta("card", card_id)
+	chip.custom_minimum_size = Vector2(340, 54)
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 12)
+	chip.add_child(line)
+	var ic := TextureRect.new()
+	ic.texture = Art.icon(card_id)
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.custom_minimum_size = Vector2(40, 40)
+	line.add_child(ic)
+	var nm := _make_label(18)
+	nm.text = Cards.get_card(card_id)["name"]
+	nm.add_theme_color_override("font_color", CardButtonScript.RARE_COL.lightened(0.4) if Cards.is_rare(card_id) else Color.WHITE)
+	line.add_child(nm)
+	return chip
+
+
+func _others_boxes() -> Array:
+	var out: Array = []
+	for c in pick_row.get_children():
+		if c.has_meta("picker"):
+			out.append(c)
+		elif c is VBoxContainer:
+			out += c.get_children()
+	return out
+
+
 func _mark_others_picks() -> void:
-	for box in pick_row.get_children():
-		if not box.has_meta("picker"):
-			continue
+	for box in _others_boxes():
 		var took := str(pick_view.get(box.get_meta("picker"), [[], ""])[1])
 		for b in box.get_child(1).get_children():
-			b.selected = took != "" and b.card_id == took
-			b.modulate = Color(0.45, 0.45, 0.45) if took != "" and not b.selected else Color.WHITE
-			b.queue_redraw()
+			var mine: bool = took != "" and str(b.get_meta("card", b.get("card_id"))) == took
+			b.modulate = Color(0.45, 0.45, 0.45) if took != "" and not mine else Color.WHITE
+			if b is Button:
+				b.selected = mine
+				b.queue_redraw()
+			elif mine:
+				var sb := StyleBoxFlat.new()
+				sb.bg_color = Color(0.1, 0.25, 0.12, 0.95)
+				sb.border_color = Color(0.35, 1.0, 0.4)
+				sb.set_border_width_all(4)
+				sb.set_content_margin_all(6)
+				b.add_theme_stylebox_override("panel", sb)
+				box.get_child(2).text = ControlsScript.kt(str(Cards.get_card(took)["desc"]))
 
 
 func _refresh_pick_hint() -> void:
@@ -2190,6 +2260,7 @@ func rpc_start_round(layout: int, rnum: int, s: Dictionary, w: Dictionary, seed:
 		spawn_props(seed, 9, 5, Rect2(180, 60, 920, 600), walls, spawns)
 	else:
 		_place_map_props(cmap)
+	zone.begin(walls + live.reserved())
 	pick_panel.visible = false
 	start_countdown(2.0)
 	_update_duel_hud()
@@ -3453,7 +3524,7 @@ func _host_offer_picks(winner: int) -> void:
 		if t != winner:
 			losers += team_members(t)
 	for id in losers:
-		pending_picks[id] = Cards.random_options(3, rng, cards_taken.get(id, []), card_pool_for(id))
+		pending_picks[id] = Cards.random_options(pick_count(), rng, cards_taken.get(id, []), card_pool_for(id), Cards.RARE_CHANCE)
 	if pending_picks.is_empty():
 		_host_next_round()   # проигравших нет (хост один, ботов выключил): ждать некого
 		return
@@ -3464,7 +3535,7 @@ func _host_show_picks() -> void:
 	rpc_show_pick.rpc(pending_picks)
 	for id in pending_picks.keys():
 		if ai_driven(id):
-			get_tree().create_timer(1.0).timeout.connect(func() -> void: _host_apply_pick(id, rng.randi_range(0, 2)))
+			get_tree().create_timer(1.0).timeout.connect(func() -> void: _host_pick_any(id))
 
 
 func _team_name(t: int) -> String:
@@ -3513,6 +3584,7 @@ func rpc_show_pick(picks: Dictionary) -> void:
 		await killcam.finished
 		if phase != Phase.PICK or gen != world_gen:
 			return
+		mine = pending_picks.has(me)   # пока шёл повтор, за нас могли уже выбрать
 	if mine:
 		var options: Array = picks[me]
 		open_card_screen(options, "Обучение — выберите карточку" if tutorial.on else (score_mode().pick_title() if score_mode() else "Раунд проигран — выберите карточку"), "duel", func(i: int) -> void: rpc_request_pick.rpc_id(1, i))
@@ -3530,6 +3602,11 @@ func rpc_request_pick(idx: int) -> void:
 	if sender == 0:
 		sender = multiplayer.get_unique_id()
 	_host_apply_pick(sender, idx)
+
+
+## Случайная карточка из предложенных: за бота или вышедшего игрока.
+func _host_pick_any(id: int) -> void:
+	_host_apply_pick(id, rng.randi_range(0, maxi(0, pending_picks.get(id, []).size() - 1)))
 
 
 func _host_apply_pick(picker: int, idx: int) -> void:
@@ -4102,7 +4179,7 @@ func _on_peer_disconnected(id: int) -> void:
 		# игрок вышел посреди матча: его танк доигрывает бот, матч не обрывается
 		rpc_player_left.rpc(id)
 		if mode == "duel" and pending_picks.has(id):
-			_host_apply_pick(id, rng.randi_range(0, 2))
+			_host_pick_any(id)
 		if mode == "arena" and arena.pending.has(id):
 			for opts in arena.pending[id]:
 				arena.rpc_arena_card.rpc(id, opts[rng.randi_range(0, opts.size() - 1)])
