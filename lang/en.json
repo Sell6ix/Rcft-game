@@ -150,7 +150,7 @@
  "Рывок": "Dash",
  "СПОСОБНОСТЬ (ПКМ / E)\nрезкий бросок вперёд\nперезарядка 4 с": "ABILITY (RMB / E)\nsharp lunge forward\ncooldown 4 s",
  "Мина": "Mine",
- "СПОСОБНОСТЬ (ПКМ / E)\nставит мину позади:\n55 урона по площади\nперезарядка 5 с": "ABILITY (RMB / E)\ndrops a mine behind:\n55 area damage\ncooldown 5 s",
+ "СПОСОБНОСТЬ (ПКМ / E)\n3 мины позади, по 65 урона,\nвраг видит их только вблизи\nперезарядка 5 с": "ABILITY (RMB / E)\n3 mines behind, 65 damage,\nenemies see them only up close\ncooldown 5 s",
  "СПОСОБНОСТЬ (ПКМ / E)\n+40 здоровья сразу\nперезарядка 14 с": "ABILITY (RMB / E)\n+40 health instantly\ncooldown 14 s",
  "Импульс": "Pulse",
  "СПОСОБНОСТЬ (ПКМ / E)\nотталкивает и замедляет\nврагов рядом на 2 с\nперезарядка 10 с": "ABILITY (RMB / E)\npushes and slows\nnearby enemies for 2 s\ncooldown 10 s",

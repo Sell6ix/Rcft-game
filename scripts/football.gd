@@ -536,7 +536,8 @@ func _ai_ability(t: CharacterBody2D) -> bool:
 	var low: bool = t.hp < float(t.st["max_hp"]) * 0.6
 	match str(t.st.get("ability", "block")):
 		"repair", "aura": return low
-		"pulse", "volley", "mine": return d < 200.0
+		"pulse", "volley": return d < 200.0
+		"mine": return d < 300.0
 		"block", "shield", "mirror": return d < 320.0 and low
 		"dash", "blink", "wall": return false   # рывок — только в мяч, остальное ботам тут мешает
 	return d < 420.0

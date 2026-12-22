@@ -14,7 +14,11 @@ const CloudScript := preload("res://scripts/cloud.gd")
 const BombScript := preload("res://scripts/bomb.gd")
 const LiveMapScript := preload("res://scripts/live_map.gd")
 const MINE_RADIUS := 75.0
-const MINE_DAMAGE := 55.0
+const MINE_DAMAGE := 65.0
+const MINE_TRIGGER := 24.0    # зазор до корпуса, при котором мина срабатывает
+const MINE_ROW := 3           # мин за одно применение
+const MINE_GAP := 80.0        # расстояние между ними: взрыв одной гасит соседних
+const MINE_MAX := 6           # на танк; старые исчезают
 var debug_god := false
 const FxTextScript := preload("res://scripts/fx_text.gd")
 const TracksScript := preload("res://scripts/tracks.gd")
@@ -2511,7 +2515,8 @@ func local_ability(t: Node2D, kind: String) -> void:
 	if t.peer_id == multiplayer.get_unique_id() and not ai_driven(t.peer_id):
 		progress.event("ability")
 	_mine_counter += 1
-	rpc_ability.rpc(t.peer_id, kind, _mine_counter, t.turret_angle, t.position)
+	# мины ложатся за корму, остальным способностям важна башня
+	rpc_ability.rpc(t.peer_id, kind, _mine_counter, t.rotation + PI if kind == "mine" else t.turret_angle, t.position)
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -2540,19 +2545,7 @@ func rpc_ability(owner_id: int, kind: String, salt: int, aim: float = 0.0, at: V
 			spawn_fx(t.position, 26.0 * t.size_k, Color(0.4, 1.0, 0.9), 0.25, false)
 			Sfx.play("boost", t.position, -2.0)
 		"mine":
-			var m: Node2D = MineScript.new()
-			m.name = "M_%d_%d" % [owner_id, salt]
-			m.owner_id = owner_id
-			m.color = t.color
-			m.position = t.position - Vector2.RIGHT.rotated(t.rotation) * (t.radius + 14.0)
-			cloud_layer.add_child(m)  # на земле, под танками (раньше мину закрывал пол и её не было видно)
-			mines[String(m.name)] = m
-			var own: Array = []
-			for k in mines:
-				if mines[k].owner_id == owner_id:
-					own.append(k)
-			if own.size() > 3:  # не больше трёх мин на танк
-				_remove_mine(own[0])
+			_lay_mines(t, "M_%d_%d" % [owner_id, salt], at, aim)
 		"repair":
 			spawn_fx(t.position, 34.0 * t.size_k, Color(0.5, 1.0, 0.5), 0.4, false)
 			Sfx.play("level", t.position, -6.0)
@@ -2631,6 +2624,32 @@ func rpc_ability(owner_id: int, kind: String, salt: int, aim: float = 0.0, at: V
 						rpc_set_hp.rpc(id, minf(float(o.st["max_hp"]), o.hp + 30.0), o.shield_left, false)
 
 
+## Ряд мин поперёк пути: middle — середина, по бокам ещё по одной, если не мешает стена.
+func _lay_mines(t: Node2D, key: String, from: Vector2, aim: float) -> void:
+	var space := t.get_world_2d().direct_space_state
+	var back := Vector2.RIGHT.rotated(aim)
+	var middle: Vector2 = from + back * (t.radius + 14.0)
+	var wall := space.intersect_ray(PhysicsRayQueryParameters2D.create(from, middle + back * 12.0, 1))
+	if not wall.is_empty():
+		middle = wall.position - back * 12.0   # стоим кормой к стене
+	for i in MINE_ROW:
+		var side := Vector2.RIGHT.rotated(aim + PI / 2.0) * MINE_GAP * (i - (MINE_ROW - 1) / 2.0)
+		if side != Vector2.ZERO and not space.intersect_ray(PhysicsRayQueryParameters2D.create(middle, middle + side + side.normalized() * 12.0, 1)).is_empty():
+			continue
+		var m: Node2D = MineScript.new()
+		m.game = self
+		m.name = "%s_%d" % [key, i]
+		m.owner_id = t.peer_id
+		m.color = t.color
+		m.position = middle + side
+		m.thrown_from = middle
+		cloud_layer.add_child(m)  # на земле, под танками
+		mines[String(m.name)] = m
+	var own: Array = mines.keys().filter(func(k: String) -> bool: return is_instance_valid(mines[k]) and mines[k].owner_id == t.peer_id)
+	for i in own.size() - MINE_MAX:
+		_remove_mine(own[i])
+
+
 func _remove_mine(key: String) -> void:
 	if mines.has(key):
 		var m = mines[key]   # без типа: мина могла уже удалиться вместе с миром
@@ -2646,6 +2665,8 @@ func _clear_mines() -> void:
 
 func _host_mines() -> void:
 	for k in mines.keys():
+		if not mines.has(k):
+			continue  # соседка по ряду уже взорвалась или раунд закончился
 		var m: Node2D = mines[k]
 		if not is_instance_valid(m):
 			mines.erase(k)
@@ -2656,7 +2677,7 @@ func _host_mines() -> void:
 			var o: Node2D = tanks[id]
 			if o.dead or id == m.owner_id or same_team(id, m.owner_id):
 				continue
-			if o.position.distance_to(m.position) < o.radius + 24.0:
+			if o.position.distance_to(m.position) < o.radius + MINE_TRIGGER:
 				rpc_mine_boom.rpc(k, m.position)
 				host_explosion(m.position, m.owner_id, MINE_DAMAGE, MINE_RADIUS, 0)
 				break
@@ -2664,6 +2685,11 @@ func _host_mines() -> void:
 
 @rpc("authority", "call_local", "reliable")
 func rpc_mine_boom(key: String, pos: Vector2) -> void:
+	# соседние мины того же ряда гаснут: проехал между двумя — урон один раз
+	var row := key.get_slice("_", 1) + "_" + key.get_slice("_", 2)
+	for k in mines.keys():
+		if is_instance_valid(mines[k]) and k != key and k.begins_with("M_%s_" % row) and mines[k].position.distance_to(pos) < MINE_GAP + 5.0:
+			_remove_mine(k)
 	_remove_mine(key)
 	rpc_blast_fx(pos, MINE_RADIUS)
 
