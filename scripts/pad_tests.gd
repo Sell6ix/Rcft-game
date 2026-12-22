@@ -117,7 +117,7 @@ func find_btn(root: Node, text: String) -> Button:
 
 func run() -> void:
 	await wait(0.6)
-	var parts := ["words", "menus", "duel", "arena", "coop", "poly", "siege", "race", "football", "hill", "tutorial"]
+	var parts := ["words", "menus", "duel", "arena", "coop", "poly", "siege", "race", "football", "hill", "tour", "tutorial"]
 	for p in parts:
 		if only == "" or only.split(",").has(p):
 			await call("test_" + p)
@@ -592,6 +592,52 @@ func test_football() -> void:
 
 func test_hill() -> void:
 	await score_match(9, "царь горы", "hill", game.hill)
+
+
+## Турнир: окно настройки, старт, таблица после матча, досрочный конец и «Ещё 3 матча» — всё с геймпада.
+func test_tour() -> void:
+	var tour: Node = game.tour
+	Profile.tour = tour.clean_cfg({"modes": [0, 8], "count": 3, "shuffle": false})
+	await btn(JOY_BUTTON_DPAD_RIGHT)
+	await press(find_btn(game.menu_panel, "Турнир"))
+	ok("турнир: окно", tour._setup.visible)
+	await screen("турнир настройка")
+	await press(tour._cards[9])
+	ok("турнир: режим добавлен", tour.cfg()["modes"] == [0, 8, 9], str(tour.cfg()["modes"]))
+	await press(tour._cards[9])
+	await press(tour._tiles["count"])
+	ok("турнир: число матчей", tour.cfg()["count"] == 5)
+	await press(find_btn(tour._setup, "Начать турнир"))
+	await wait(0.3)
+	ok("турнир: заставка", tour._panel.visible and tour.plan == [0, 8, 0, 8, 0], str(tour.plan))
+	await screen("турнир начало")
+	await press(tour._btns["pause"])
+	await wait(0.2)
+	ok("турнир: пауза", tour.paused)
+	await press(tour._btns["next"])
+	ok("турнир: первый матч", await fight(15.0) and game.is_ffa() and game.wins_to_win() == 3 and not tour._panel.visible)
+	game.wins[0] = 3
+	game.rpc_match_over(0)
+	await wait(0.5)
+	ok("турнир: таблица вместо конца матча", tour._panel.visible and not game.over_panel.visible and not game.recap_panel.visible and tour.points[1] == 6, str(tour.points))
+	await screen("турнир таблица")
+	await press(tour._btns["recap"])
+	ok("турнир: итоги матча", game.recap_panel.visible)
+	await btn(JOY_BUTTON_B)
+	ok("турнир: назад к таблице", tour._panel.visible and not game.recap_panel.visible)
+	await press(tour._btns["next"])
+	ok("турнир: второй матч — футбол", await fight(15.0) and game.football.on and game.cards_taken[1].is_empty())
+	game.rpc_match_over(1)
+	await wait(0.5)
+	await press(tour._btns["finish"])
+	await wait(0.3)
+	ok("турнир: закончен раньше", tour.finished() and tour.plan.size() == 2)
+	await screen("турнир финал")
+	game.debug_god = true   # иначе стоящий танк успевают уничтожить, и повтор гибели встаёт поверх паузы
+	await press(tour._btns["more"])
+	ok("турнир: продолжен с тем же счётом", await fight(15.0) and tour.plan.size() == 5 and tour.idx == 2 and tour.points[1] >= 6)
+	await quit_to_menu("турнир")
+	ok("турнир: выключен в меню", not tour.on and game.rules.forced_limits.is_empty())
 
 
 ## Итоги матча → «Реванш» → снова тот же режим.

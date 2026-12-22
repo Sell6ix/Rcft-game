@@ -175,6 +175,8 @@ func _host_launch(ids: Array, names: Dictionary, p_sub: String) -> void:
 		rlen = poly.MATCH_TIME if match_time == 300.0 else match_time
 	if p_sub == "siege":
 		rlen = siege.ROUND_TIME if match_time == 300.0 else match_time
+	if game.rules.forced_limits.has("time"):
+		rlen = float(game.rules.forced_limits["time"]) * 60.0
 	var rinfo := {"on": rounds_mode and p_sub == "ffa", "no": round_no, "wins": round_wins, "perm": perm, "len": rlen, "lives": lv if p_sub == "ffa" else 0, "teams": poly_teams and p_sub == "poly"}
 	if p_sub == "siege":
 		rinfo["siege"] = siege.pack()

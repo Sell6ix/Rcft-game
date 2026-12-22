@@ -176,6 +176,8 @@ func _host_return(id: int, s: int) -> void:
 	var nm := str(game.profiles.get(s, {}).get("name", str(game.names.get(s, "Игрок")).trim_suffix(" (бот)")))
 	rpc_returned.rpc(s, nm)
 	game.diag.log_event(tr("Вернулся в матч: %s (id %d)") % [nm, s])
+	if game.tour.on:
+		game.tour.broadcast()  # таблица турнира — вернувшемуся, а остальным его имя без «(бот)»
 	var arena: Node = game.arena
 	if game.phase == game.Phase.MATCH_OVER or (game.mode == "arena" and not arena.active):
 		# пауза между раундами или итоги: войдёт со следующим стартом

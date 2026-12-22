@@ -74,7 +74,9 @@ const PadNavScript := preload("res://scripts/pad_nav.gd")
 const NetDiagScript := preload("res://scripts/net_diag.gd")
 const PingsScript := preload("res://scripts/pings.gd")
 const RejoinScript := preload("res://scripts/rejoin.gd")
+const TourScript := preload("res://scripts/tournament.gd")
 var rejoin: Node
+var tour: Node                # турнир: несколько режимов подряд с общим счётом
 var rejoin_btn: Button
 var pings: Node2D
 var diag: Node
@@ -219,6 +221,7 @@ var lobby_mode := 0            # режим, выбранный хостом в 
 var lobby_opts: Dictionary = {}
 var rules: Node               # свои правила хоста: победы, здоровье, карточки
 var lobby_start_btn: Button
+var lobby_tour_btn: Button
 var setup_panel: Control       # окно «Режим» в меню
 var setup_mode := 0
 var setup_title: Label
@@ -276,6 +279,10 @@ func _ready() -> void:
 	recap.name = "Recap"
 	recap.game = self
 	add_child(recap)
+	tour = TourScript.new()
+	tour.name = "Tour"
+	tour.game = self
+	add_child(tour)
 	race = RaceScript.new()
 	race.name = "Race"
 	race.game = self
@@ -349,7 +356,7 @@ func _handle_cmdline() -> void:
 				soak_list.append_array(["duel", "arena", "coop", "poly", "siege", "race", "football", "hill", "teams", "ffa", "rounds"])
 			call_deferred("_soak_next")
 			continue
-		if a in ["--autotest", "--autotest-arena", "--autotest-coop", "--autotest-teams", "--autotest-rounds", "--autotest-ffa", "--autotest-poly", "--autotest-siege", "--autotest-race", "--autotest-football", "--autotest-hill", "--autotest-tutorial"]:
+		if a in ["--autotest", "--autotest-arena", "--autotest-coop", "--autotest-teams", "--autotest-rounds", "--autotest-ffa", "--autotest-poly", "--autotest-siege", "--autotest-race", "--autotest-football", "--autotest-hill", "--autotest-tutorial", "--autotest-tour"]:
 			autotest = true
 			autopilot = true
 			Profile.persist = false
@@ -373,6 +380,7 @@ func _handle_cmdline() -> void:
 				"--autotest-race": call_deferred("_start_bot_race")
 				"--autotest-football": call_deferred("_start_bot_football")
 				"--autotest-hill": call_deferred("_start_bot_hill")
+				"--autotest-tour": tour.call_deferred("start_solo")
 				"--autotest-tutorial": call_deferred("_start_tutorial")
 				"--autotest-poly":
 					arena.match_time = 150.0
@@ -699,6 +707,21 @@ func _handle_cmdline() -> void:
 				Profile.rules["hp"][g] = int(rp[1])
 			Profile.rules["off"] = RulesScript.clean_off(Array(rp[2].split(","))) if rp.size() > 2 else []
 			call_deferred("_refresh_settings")
+		elif a.begins_with("--tour="):
+			# отладка: --tour=режимы:матчей:участников, например --tour=8,9:3:4 (номера MENU_MODES)
+			tour.debug_cfg(a.substr(7))
+		elif a.begins_with("--tour-pause="):
+			tour.debug_pause = float(a.substr(13))
+		elif a == "--tour-setup" or a == "--tour-setup-lobby":
+			get_tree().create_timer(0.8).timeout.connect(func() -> void: tour.open_setup(a == "--tour-setup"))
+		elif a.begins_with("--tour-demo"):
+			# отладка: таблица турнира с придуманными очками (--tour-demo=final — итог)
+			Profile.persist = false
+			get_tree().create_timer(0.8).timeout.connect(func() -> void: tour.demo(a.ends_with("final")))
+		elif a == "--tour-test":
+			autotest = true
+			Profile.persist = false
+			tour.call_deferred("self_test")
 		elif a == "--rules-test":
 			autotest = true
 			Profile.persist = false
@@ -1217,6 +1240,8 @@ func begin_mode(p_mode: String, p_players: Array, p_names: Dictionary) -> void:
 	menu_panel.visible = false
 	lobby_panel.visible = false
 	over_panel.visible = false
+	recap_panel.visible = false
+	tour.hide_panel()
 	pick_panel.visible = false
 	hud.visible = true
 	var is_arena := mode == "arena"
@@ -3297,6 +3322,9 @@ func rpc_match_over(winner: int) -> void:
 	rematch_btn.visible = multiplayer.is_server() and not quick
 	lobby_back_btn.visible = is_net_host() and not quick
 	over_panel.visible = true
+	if tour.on:
+		tour.match_done()
+		return
 	if quick:
 		over_label.text += tr("\n\nНовый матч начнётся через 12 с")
 		if multiplayer.is_server():
@@ -3351,6 +3379,9 @@ func show_arena_over(order: Array) -> void:
 	rematch_btn.visible = multiplayer.is_server()
 	lobby_back_btn.visible = is_net_host()
 	over_panel.visible = true
+	if tour.on:
+		tour.match_done()
+		return
 	if autotest and arena.submode == "poly":
 		for id in order:
 			print(tr("[polystat] %d ур.%d опыт %d классы %s прокачка %s команда %s") % [id, arena.level.get(id, 0), arena.score.get(id, 0), arena.poly.classes.get(id, []), arena.poly.stat_lv.get(id, []), teams.get(id, -1)])
@@ -3473,11 +3504,16 @@ func show_coop_over(w: int, order: Array) -> void:
 
 
 ## Опыт профиля за матч. Возвращает строку для экрана итогов.
+var last_xp := ""
+
+
 func _award_xp(amount: int) -> String:
 	var opened: Array = Profile.add_xp(amount)
 	var txt := tr("\n\n+%d опыта · уровень профиля %d") % [amount, Profile.level()]
 	if opened.size() > 0:
 		txt += "\nОткрыто: " + ", ".join(opened)
+	last_xp = txt.strip_edges()
+	if opened.size() > 0:
 		profiles[multiplayer.get_unique_id()] = Profile.public_info()
 	if autotest:
 		print("[autotest] profile +%d xp, level %d, opened %s" % [amount, Profile.level(), opened])
@@ -3645,6 +3681,7 @@ func _autostart(m: String) -> void:
 		"race": _lobby_start_race()
 		"football": _lobby_start_football()
 		"hill": _lobby_start_hill()
+		"tour": tour.host_start(_lobby_humans())
 		_: _lobby_start_duel()
 
 
@@ -3670,6 +3707,7 @@ func _on_peer_disconnected(id: int) -> void:
 			for opts in arena.pending[id]:
 				arena.rpc_arena_card.rpc(id, opts[rng.randi_range(0, opts.size() - 1)])
 			arena.pending[id] = []
+		tour.broadcast()
 
 
 @rpc("authority", "call_local", "reliable")
@@ -4184,6 +4222,8 @@ func host_back_to_lobby() -> void:
 @rpc("authority", "call_local", "reliable")
 func rpc_back_to_lobby() -> void:
 	rejoin.forget()
+	tour.stop()
+	recap_panel.visible = false
 	hide_round_panel()
 	close_card_screen()
 	arena_tab_open = false
@@ -4366,7 +4406,7 @@ func _back_to_menu(msg: String) -> void:
 # ---------- Интерфейс ----------
 
 func _show_menu(msg: String) -> void:
-	if phase == Phase.MATCH_OVER and over_panel.visible:
+	if phase == Phase.MATCH_OVER and (over_panel.visible or tour.finished()):
 		rejoin.forget()  # матч доигран — возвращаться некуда
 	rejoin_btn.visible = rejoin.available()
 	phase = Phase.MENU
@@ -4382,6 +4422,7 @@ func _show_menu(msg: String) -> void:
 	football.stop()
 	hill.stop()
 	tutorial.stop()
+	tour.stop()
 	arena.stop()
 	_clear_world()
 	set_world(DUEL_RECT, LAYOUTS[0]["walls"])
@@ -4415,6 +4456,7 @@ func _show_lobby(is_host: bool) -> void:
 	lobby_cards.visible = is_host
 	lobby_opts["panel"].visible = is_host
 	lobby_start_btn.visible = is_host
+	lobby_tour_btn.visible = is_host
 	lobby_wait_label.visible = not is_host
 	_refresh_settings()
 	invite_btn.visible = is_host and Net.mode == "steam"
@@ -4792,6 +4834,11 @@ func _build_ui() -> void:
 	progress_btn.custom_minimum_size = Vector2(280, 38)
 	progress_btn.add_theme_font_size_override("font_size", 16)
 	mid.add_child(progress_btn)
+	var tb := _bar_button("Турнир", 130, Color(0.2, 0.36, 0.5), func() -> void: tour.open_setup(true))
+	tb.custom_minimum_size = Vector2(130, 38)
+	tb.add_theme_font_size_override("font_size", 16)
+	tb.tooltip_text = "Несколько разных режимов подряд с общим счётом."
+	mid.add_child(tb)
 	var mk := _bar_button("Рынок карт", 160, Color(0.18, 0.3, 0.24), func() -> void: market.open())
 	mk.custom_minimum_size = Vector2(160, 38)
 	mk.add_theme_font_size_override("font_size", 16)
@@ -5001,6 +5048,9 @@ func _build_ui() -> void:
 	lbox.add_child(lrow)
 	lobby_start_btn = _bar_button("", 340, Color("3fae5a"), func() -> void: call(MENU_MODES[lobby_mode][5]))
 	lrow.add_child(lobby_start_btn)
+	lobby_tour_btn = _bar_button("Турнир", 170, Color(0.2, 0.36, 0.5), func() -> void: tour.open_setup(false))
+	lobby_tour_btn.tooltip_text = "Несколько разных режимов подряд с общим счётом."
+	lrow.add_child(lobby_tour_btn)
 	invite_btn = _bar_button("Пригласить друга в Steam", 300, Color("ff8a3d"), Net.invite_friend)
 	lrow.add_child(invite_btn)
 	var lexit := _bar_button("Выйти из лобби", 200, Color(0.38, 0.14, 0.12), func() -> void: _back_to_menu(""))
@@ -5220,6 +5270,7 @@ func _build_ui() -> void:
 	recap_box.add_theme_constant_override("separation", 10)
 	recap_panel.add_child(recap_box)
 	tutorial.build_ui(ui)
+	tour.build_ui()
 	# растягиваемый интерфейс: меню — колонкой по центру, HUD — по краям экрана
 	for pnl in [menu_panel, garage_panel, recap_panel]:
 		UiFit.frame(pnl)
@@ -5946,6 +5997,8 @@ func _update_presence() -> void:
 	var n := names.size()
 	if tutorial.on:
 		t = "Проходит обучение"
+	elif tour.on:
+		t = tr("Турнир · матч %d из %d") % [mini(tour.idx + 1, tour.plan.size()), tour.plan.size()]
 	elif lobby_panel.visible:
 		t = tr("В лобби (%d/%d) — можно присоединиться") % [n, MAX_PLAYERS]
 	elif phase != Phase.MENU:

@@ -49,6 +49,8 @@ const SECTION_CARDS := {
 
 var game: Node
 var match_wins := 0            # побед в этом матче; 0 — как обычно в режиме
+var forced_limits: Dictionary = {}  # хост: пределы матча от турнира ({"wins": 3} или {"time": минут}) вместо своих
+var locked := false            # хост: матч внутри турнира — продлевать его нельзя
 var lobby_view: Dictionary = {}  # что показал хост: {mode, wins, hp, off}
 
 var _guest_box: PanelContainer
@@ -139,7 +141,8 @@ func host_apply(group: String, allowed: bool = true) -> void:
 	if not multiplayer.is_server():
 		return
 	if allowed:
-		rpc_match_rules.rpc(wins_for(group), hp_for(group), Profile.rules["off"])
+		var w: int = wins_for(group) if forced_limits.is_empty() else int(forced_limits.get("wins", 0))
+		rpc_match_rules.rpc(w, hp_for(group), Profile.rules["off"])
 	else:
 		rpc_match_rules.rpc(0, 100, [])
 

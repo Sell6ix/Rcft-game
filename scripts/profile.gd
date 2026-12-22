@@ -92,6 +92,7 @@ var quests: Array = []           # задания дня: [{id, goal, progress, 
 var quest_day := ""
 var reroll_day := ""
 var persist := true
+var tour := {}                 # настройки турнира, см. tournament.gd
 var uid := ""                  # тайная метка: по ней хост узнаёт вернувшегося в матч (другим игрокам не показываем)
 var last_match: Dictionary = {}   # куда вернуться после обрыва (см. rejoin.gd)
 
@@ -134,6 +135,7 @@ func _ready() -> void:
 		quests = cfg.get_value("q", "quests", [])
 		quest_day = cfg.get_value("q", "quest_day", "")
 		reroll_day = cfg.get_value("q", "reroll_day", "")
+		tour = load("res://scripts/tournament.gd").clean_cfg(cfg.get_value("s", "tour", {}))
 		uid = str(cfg.get_value("n", "uid", ""))
 		last_match = cfg.get_value("n", "last_match", {})
 	if uid == "":
@@ -187,6 +189,7 @@ func save() -> void:
 	cfg.set_value("s", "tutorial_done", tutorial_done)
 	cfg.set_value("s", "mutator_on", mutator_on)
 	cfg.set_value("s", "rules", rules)
+	cfg.set_value("s", "tour", tour)
 	for k in ["lang", "fps_cap", "vsync", "fx_low", "shake_on", "show_fps", "killcam_on", "colorblind", "ui_scale"]:
 		cfg.set_value("s", k, get(k))
 	cfg.set_value("s", "rating", rating)

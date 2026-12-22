@@ -138,4 +138,5 @@ func rpc_recap(d: Dictionary) -> void:
 	data = d
 	if game.autotest:
 		print("[recap] ", d["mode"], " ", d["hl"])
-	game.show_recap()
+	if not game.tour.on:   # в турнире сразу после матча — таблица очков, итоги матча по кнопке
+		game.show_recap()
