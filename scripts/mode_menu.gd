@@ -1,5 +1,5 @@
 extends VBoxContainer
-## Выбор режима — один и тот же в главном меню и в лобби: сверху «Любимые» и «Случайный режим»,
+## Выбор режима — один и тот же в главном меню и в лобби: сверху «Любимые» и «Рулетка режимов»,
 ## ниже карточки, разложенные по группам. Нажатие сообщает сигналом, что с ним делать, решает экран.
 ## Новый режим: дописать его номер (main.MENU_MODES) в одну из SECTIONS — `--menu-test` это проверяет.
 
@@ -17,21 +17,20 @@ const WIDTH := 1240.0
 const CARD_W := 190.0
 const CHIP := Vector2(150, 44)   # карточка в ряду любимых; если любимых много, остаётся только иконка
 const CHIP_GAP := 8
-const RANDOM_W := 235
+const ROULETTE_W := 300
 
-signal picked(mode: int, lucky: bool)   # lucky — выпал случайно
+signal picked(mode: int)
+signal roulette_pressed
 signal tour_pressed
 
 var game: Node
 var cards: Dictionary = {}        # номер режима -> карточка (и TOUR)
-var random_btn: Button
-var pool_btn: Button
+var roulette_btn: Button
 var chips: HBoxContainer
 var _hint: Label
 var _lobby := false
 var _selected := -1
 var _shown: Array = []            # какие любимые сейчас в ряду
-var _last := -1                   # что выпало в прошлый раз — два раза подряд не выпадает
 
 
 func setup(p_game: Node, lobby: bool) -> void:
@@ -71,24 +70,14 @@ func _build_top() -> void:
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(gap)
-	pool_btn = Button.new()
-	pool_btn.focus_mode = Control.FOCUS_NONE
-	pool_btn.custom_minimum_size = Vector2(130, 0)
-	pool_btn.tooltip_text = "Из каких режимов выбирать случайный."
-	UiTheme.compact(pool_btn, 15)
-	pool_btn.pressed.connect(func() -> void:
-		Profile.random_favs = not Profile.random_favs
-		Profile.save()
-		game.refresh_mode_menus())
-	random_btn = game._bar_button("Случайный режим", RANDOM_W, Color(0.36, 0.28, 0.12), pick_random)
-	random_btn.custom_minimum_size.y = CHIP.y
-	random_btn.focus_mode = Control.FOCUS_NONE
-	random_btn.expand_icon = true
-	random_btn.add_theme_font_size_override("font_size", 17)
-	random_btn.add_theme_constant_override("icon_max_width", 26)
-	random_btn.add_theme_constant_override("h_separation", 8)
-	top.add_child(random_btn)
-	top.add_child(pool_btn)   # читается вместе: «Случайный режим» — «из любимых»
+	roulette_btn = game._bar_button("Рулетка режимов", ROULETTE_W, Color("d9631e"), func() -> void: roulette_pressed.emit())
+	roulette_btn.custom_minimum_size.y = CHIP.y
+	roulette_btn.focus_mode = Control.FOCUS_NONE
+	roulette_btn.tooltip_text = "Перед каждым матчем рулетка выбирает режим."
+	roulette_btn.expand_icon = true
+	roulette_btn.add_theme_constant_override("icon_max_width", 30)
+	roulette_btn.add_theme_constant_override("h_separation", 10)
+	top.add_child(roulette_btn)
 
 
 func _build_section(caption: String, modes: Array) -> Control:
@@ -119,7 +108,7 @@ func _build_section(caption: String, modes: Array) -> Control:
 		else:
 			var m: Array = game.MENU_MODES[mi]
 			c.setup(m[0], m[1], m[2], m[3], "", 1.0, sz)
-			c.pressed.connect(func() -> void: picked.emit(mi, false))
+			c.pressed.connect(func() -> void: picked.emit(mi))
 			c.add_star(toggle_fav.bind(mi))
 		cards[mi] = c
 		grid.add_child(c)
@@ -161,9 +150,7 @@ func refresh(selected := _selected) -> void:
 	chips.visible = n > 0
 	_hint.visible = n == 0
 	_hint.text = C.kt("Нажмите на звёздочку на карточке режима, и он встанет сюда")
-	pool_btn.visible = n >= 2
-	pool_btn.text = "из любимых" if Profile.random_favs else "из всех"
-	random_btn.icon = Art.icon("mode_random")
+	roulette_btn.icon = Art.icon("mode_random")
 
 
 func _fill_chips(favs: Array) -> void:
@@ -171,8 +158,8 @@ func _fill_chips(favs: Array) -> void:
 		chips.remove_child(c)
 		c.queue_free()
 	var n := favs.size()
-	# место между подписью и кнопками справа
-	var free := WIDTH - 90.0 - RANDOM_W - 130.0 - 4 * CHIP_GAP
+	# место между подписью и кнопкой справа
+	var free := WIDTH - 90.0 - ROULETTE_W - 3 * CHIP_GAP
 	var w := minf(CHIP.x, floorf((free - CHIP_GAP * (n - 1)) / maxi(n, 1)))
 	if w < 120.0:
 		w = CHIP.y
@@ -183,7 +170,7 @@ func _fill_chips(favs: Array) -> void:
 		c.set_meta("pad_alt", toggle_fav.bind(mi))
 		if w == CHIP.y:
 			c.tooltip_text = m[0]
-		c.pressed.connect(func() -> void: picked.emit(mi, false))
+		c.pressed.connect(func() -> void: picked.emit(mi))
 		chips.add_child(c)
 	# геймпад начинает с первого любимого, а без любимых — с первой карточки
 	cards[SECTIONS[0][1][0]].set_meta("pad_first", true)
@@ -191,26 +178,7 @@ func _fill_chips(favs: Array) -> void:
 		chips.get_child(0).set_meta("pad_first", true)
 
 
-## Из чего выбирать: любимые (если их хотя бы два и так настроено) или все; blocked сейчас не запустить.
-static func random_pool(count: int, favs: Array, only_favs: bool, blocked: Array) -> Array:
-	var fit := func(mi: int) -> bool: return not blocked.has(mi)
-	if only_favs and favs.size() >= 2:
-		var f: Array = favs.filter(fit)
-		if f.size() >= 2:
-			return f
-	return range(count).filter(fit)
-
-
-func pick_random() -> void:
-	# дуэль в лобби — только ровно вдвоём
-	var blocked: Array = [3] if _lobby and game._lobby_humans().size() != 2 else []
-	var pool := random_pool(game.MENU_MODES.size(), Profile.fav_modes, Profile.random_favs, blocked)
-	pool.erase(_selected if _lobby else _last)
-	_last = pool.pick_random()
-	picked.emit(_last, true)
-
-
-## Проверка `--menu-test`: группы, любимые, случайный выбор.
+## Проверка `--menu-test`: группы и любимые.
 func self_test() -> int:
 	var fails := [0]
 	var ok := func(what: String, good: bool) -> void:
@@ -223,24 +191,8 @@ func self_test() -> int:
 	all.sort()
 	ok.call("каждый режим ровно в одной группе", all == [TOUR] + range(n))
 	ok.call("мусор в любимых", clean([3, 3, 77, -1, "x", 5.0], n) == [3, 5] and clean("x", n) == [])
-	ok.call("случайный из всех", random_pool(n, [1, 2], false, []).size() == n)
-	ok.call("случайный из любимых", random_pool(n, [1, 2, 3], true, [3]) == [1, 2])
-	ok.call("мало любимых — из всех", random_pool(n, [1, 3], true, [3]).size() == n - 1 and random_pool(n, [1], true, []).size() == n)
-	var was: Array = [Profile.fav_modes, Profile.random_favs, Profile.persist]
+	var was: Array = [Profile.fav_modes, Profile.persist]
 	Profile.persist = false
-	Profile.fav_modes = [8, 1]
-	Profile.random_favs = true
-	refresh()
-	var got: Array = []
-	var take := func(mi: int, lucky: bool) -> void: got.append([mi, lucky])
-	picked.connect(take)
-	for i in 6:
-		pick_random()
-	picked.disconnect(take)
-	var twice := false
-	for i in range(1, got.size()):
-		twice = twice or got[i][0] == got[i - 1][0]
-	ok.call("не выпадает два раза подряд %s" % [got], got.size() == 6 and not twice and got.all(func(g): return g[1] and g[0] in [1, 8]))
 	for k in [0, 1, 5, n]:
 		Profile.fav_modes = range(k)
 		refresh()
@@ -248,7 +200,6 @@ func self_test() -> int:
 		await get_tree().process_frame
 		ok.call("любимых %d: ряд помещается (%d)" % [k, size.x], size.x <= WIDTH + 0.5 and chips.get_child_count() == k)
 	Profile.fav_modes = was[0]
-	Profile.random_favs = was[1]
-	Profile.persist = was[2]
+	Profile.persist = was[1]
 	refresh()
 	return fails[0]

@@ -117,7 +117,7 @@ func find_btn(root: Node, text: String) -> Button:
 
 func run() -> void:
 	await wait(0.6)
-	var parts := ["words", "menus", "score", "duel", "arena", "coop", "poly", "siege", "race", "football", "hill", "cannon", "tour", "tutorial"]
+	var parts := ["words", "menus", "score", "duel", "arena", "coop", "poly", "siege", "race", "football", "hill", "cannon", "tour", "roulette", "tutorial"]
 	for p in parts:
 		if only == "" or only.split(",").has(p):
 			await call("test_" + p)
@@ -162,9 +162,8 @@ func test_menus() -> void:
 		await screen("режим %d" % i)
 		await btn(JOY_BUTTON_B)
 		ok("B закрывает режим %d" % i, not game.setup_panel.visible and nav().focus == card)
-	# любимые: Y на карточке, ряд сверху, случайный режим
+	# любимые: Y на карточке, ряд сверху
 	Profile.fav_modes = []
-	Profile.random_favs = false
 	game.refresh_mode_menus()
 	ok("подсказка про Y", game.menu_modes._hint.text == tr("Нажмите Y на карточке режима, и он встанет сюда"), game.menu_modes._hint.text)
 	for i in [8, 10]:
@@ -174,14 +173,6 @@ func test_menus() -> void:
 	await screen("меню с любимыми")
 	await press(game.menu_modes.chips.get_child(1))
 	ok("любимый открывает окно", game.setup_panel.visible and game.setup_mode == 10)
-	await btn(JOY_BUTTON_B)
-	await press(game.menu_modes.pool_btn)
-	await press(game.menu_modes.random_btn)
-	ok("случайный из любимых", game.setup_panel.visible and game.setup_mode in [8, 10] and game.setup_again_btn.visible)
-	await screen("случайный режим")
-	var lucky: int = game.setup_mode
-	await press(game.setup_again_btn)
-	ok("другой режим", game.setup_mode != lucky and game.setup_mode in [8, 10])
 	await btn(JOY_BUTTON_B)
 	await go(game.menu_modes.chips.get_child(0))
 	await btn(JOY_BUTTON_Y)
@@ -268,13 +259,9 @@ func test_menus() -> void:
 	await press(game.lobby_modes.cards[3])
 	ok("режим в лобби", game.lobby_mode == 3)
 	await screen("лобби дуэль")
-	Profile.random_favs = false
-	for k in 12:
-		await press(game.lobby_modes.random_btn)
-		if game.lobby_mode == 3:
-			break
-	ok("случайный в лобби, одному дуэль не выпадает", game.lobby_mode != 3)
-	await press(game.lobby_modes.cards[3])
+	await press(game.lobby_modes.roulette_btn)
+	ok("рулетка в лобби", game.tour._setup.visible and game.tour._setup_roul)
+	await btn(JOY_BUTTON_B)
 	# правила лобби: победы, здоровье, выключенные карточки
 	var rb: Dictionary = game.lobby_opts["rules"]["btns"]
 	var w0: int = game.rules.limit_for("duel", "wins")
@@ -805,6 +792,57 @@ func test_tour() -> void:
 	ok("турнир: продолжен с тем же счётом", await fight(15.0) and tour.plan.size() == 5 and tour.idx == 2 and tour.points[1] >= 6)
 	await quit_to_menu("турнир")
 	ok("турнир: выключен в меню", not tour.on and game.rules.forced_limits.is_empty())
+
+
+func test_roulette() -> void:
+	var tour: Node = game.tour
+	var t: Dictionary = tour._btns
+	Profile.fav_modes = [8, 9]
+	Profile.roulette = tour.clean_cfg({}, true)
+	game.refresh_mode_menus()
+	await btn(JOY_BUTTON_DPAD_RIGHT)
+	await press(game.menu_modes.roulette_btn)
+	ok("рулетка: окно", tour._setup.visible and tour._tiles["count"].text == "без конца")
+	await screen("рулетка настройка")
+	await press(tour._setup_favs)
+	ok("рулетка: только любимые", Profile.roulette["modes"] == [8, 9])
+	await press(tour._setup_go)
+	await wait(0.5)
+	ok("рулетка: крутится", tour.state == "spin" and tour._spin.visible and tour.plan.size() == 1 and not t["spin_next"].visible)
+	await screen_shot("рулетка крутится")
+	ok("рулетка: встала", await until(func(): return tour._reel.landed(), 8.0) and t["spin_next"].visible)
+	await wait(0.4)
+	var won: Control = tour._reel._cards[tour._reel.STOP]
+	ok("рулетка: карточка под указателем", won.title == game.MENU_MODES[tour.plan[0]][0] and absf(won.get_global_rect().get_center().x - tour._spin.size.x / 2.0) < 2.0, str(won.get_global_rect()))
+	await screen("рулетка выпало")
+	await press(t["spin_pause"])
+	ok("рулетка: пауза", tour.paused and tour.state == "spin")
+	await press(t["spin_next"])
+	var first: int = tour.plan[0]
+	ok("рулетка: выпавший режим", await fight(15.0) and (game.football.on if first == 8 else game.hill.on) and not tour.showing())
+	await key(KEY_TAB, true)
+	ok("рулетка: таблица матча", game.scoreboard.goal_text().begins_with("Рулетка: матч 1 · "), game.scoreboard.goal_text())
+	await key(KEY_TAB, false)
+	game.rpc_match_over(int(game.teams[1]))
+	await wait(0.5)
+	await btn(JOY_BUTTON_DPAD_RIGHT)
+	ok("рулетка: таблица очков", tour._panel.visible and tour.idx == 1 and not game.over_panel.visible)
+	await screen("рулетка таблица")
+	await press(t["next"])
+	ok("рулетка: второй раз другой режим", tour.state == "spin" and tour.plan.size() == 2 and tour.plan[1] == 17 - first and not tour._panel.visible)
+	ok("рулетка: второй матч сам", await fight(30.0) and tour.state == "play")
+	game.rpc_match_over(int(game.teams[1]))
+	await wait(0.5)
+	await press(t["finish"])
+	await wait(0.3)
+	ok("рулетка: закончена", tour.finished() and tour.idx == 2)
+	await screen("рулетка финал")
+	await press(t["more"])
+	ok("рулетка: крутим дальше", tour.state == "spin" and tour.idx == 2 and tour.count == 0)
+	await until(func(): return tour._reel.landed(), 8.0)
+	await press(t["spin_menu"])
+	await wait(0.3)
+	ok("рулетка: выход в меню", game.menu_panel.visible and not tour.on and not tour._spin.visible and game.rules.forced_limits.is_empty())
 
 
 ## Итоги матча → «Реванш» → снова тот же режим.

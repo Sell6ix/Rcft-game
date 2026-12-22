@@ -232,7 +232,6 @@ var lobby_mode := 0            # режим, выбранный хостом в 
 var lobby_opts: Dictionary = {}
 var rules: Node               # свои правила хоста: победы, здоровье, карточки
 var lobby_start_btn: Button
-var setup_again_btn: Button
 var setup_fav_btn: Button
 var setup_panel: Control       # окно «Режим» в меню
 var setup_mode := 0
@@ -380,7 +379,7 @@ func _handle_cmdline() -> void:
 				soak_list.append_array(["duel", "arena", "coop", "poly", "siege", "race", "football", "hill", "cannon", "salvo", "teams", "ffa", "rounds"])
 			call_deferred("_soak_next")
 			continue
-		if a in ["--autotest", "--autotest-arena", "--autotest-coop", "--autotest-teams", "--autotest-rounds", "--autotest-ffa", "--autotest-poly", "--autotest-siege", "--autotest-race", "--autotest-football", "--autotest-hill", "--autotest-cannon", "--autotest-tutorial", "--autotest-tour"]:
+		if a in ["--autotest", "--autotest-arena", "--autotest-coop", "--autotest-teams", "--autotest-rounds", "--autotest-ffa", "--autotest-poly", "--autotest-siege", "--autotest-race", "--autotest-football", "--autotest-hill", "--autotest-cannon", "--autotest-tutorial", "--autotest-tour", "--autotest-roulette"]:
 			autotest = true
 			autopilot = true
 			Profile.persist = false
@@ -406,6 +405,7 @@ func _handle_cmdline() -> void:
 				"--autotest-hill": call_deferred("_start_bot_hill")
 				"--autotest-cannon": call_deferred("_start_bot_cannon")
 				"--autotest-tour": tour.call_deferred("start_solo")
+				"--autotest-roulette": tour.call_deferred("start_solo", true)
 				"--autotest-tutorial": call_deferred("_start_tutorial")
 				"--autotest-poly":
 					arena.match_time = 150.0
@@ -782,10 +782,10 @@ func _handle_cmdline() -> void:
 			get_tree().create_timer(1.0).timeout.connect(func() -> void:
 				await _click_at(_vp_pos(menu_modes.cards[8].get_child(0)))   # звёздочка «Футбола»
 				print("[setup] star: favs=%s open=%s chips=%d" % [Profile.fav_modes, setup_panel.visible, menu_modes.chips.get_child_count()])
-				await _click_at(_vp_pos(menu_modes.random_btn))
-				var first := setup_mode
-				await _click_at(_vp_pos(setup_again_btn))
-				print("[setup] random: open=%s again=%s other=%s title=%s" % [setup_panel.visible, setup_again_btn.visible, setup_mode != first, setup_title.text])
+				await _click_at(_vp_pos(menu_modes.roulette_btn))
+				print("[setup] roulette: open=%s title=%s" % [tour._setup.visible, tour._setup_title.text])
+				tour._setup.visible = false
+				await _click_at(_vp_pos(menu_modes.chips.get_child(0)))
 				await _click_at(_vp_pos(setup_fav_btn))
 				print("[setup] fav from window: %s" % Profile.fav_modes.has(setup_mode))
 				setup_panel.visible = false
@@ -824,6 +824,16 @@ func _handle_cmdline() -> void:
 		elif a.begins_with("--tour="):
 			# отладка: --tour=режимы:матчей:участников, например --tour=8,9:3:4 (номера MENU_MODES)
 			tour.debug_cfg(a.substr(7))
+		elif a.begins_with("--roulette="):
+			tour.debug_cfg(a.substr(11), true)
+		elif a.begins_with("--tour-spin="):
+			tour.debug_spin = float(a.substr(12))
+		elif a == "--roulette-setup":
+			get_tree().create_timer(0.8).timeout.connect(func() -> void: tour.open_setup(true, true))
+		elif a.begins_with("--roulette-demo"):
+			# отладка: рулетка с придуманным счётом, встаёт на режиме N (--roulette-demo=8)
+			Profile.persist = false
+			get_tree().create_timer(0.8).timeout.connect(func() -> void: tour.demo_spin(int(a.get_slice("=", 1)) if a.contains("=") else 8))
 		elif a.begins_with("--tour-pause="):
 			tour.debug_pause = float(a.substr(13))
 		elif a == "--tour-setup" or a == "--tour-setup-lobby":
@@ -4159,6 +4169,7 @@ func _autostart(m: String) -> void:
 		"hill": _lobby_start_hill()
 		"cannon": _lobby_start_cannon()
 		"tour": tour.host_start(_lobby_humans())
+		"roulette": tour.host_start(_lobby_humans(), true)
 		_: _lobby_start_duel()
 
 
@@ -4392,11 +4403,9 @@ func refresh_mode_menus() -> void:
 	setup_fav_btn.text = "Убрать из любимых" if Profile.fav_modes.has(setup_mode) else "В любимые"
 
 
-## lucky — режим выпал случайно: рядом с «Играть» есть «Другой режим».
-func _open_mode_setup(mi: int, lucky := false) -> void:
+func _open_mode_setup(mi: int) -> void:
 	setup_mode = mi
-	setup_title.text = tr("Выпало: %s") % tr(MENU_MODES[mi][0]) if lucky else MENU_MODES[mi][0]
-	setup_again_btn.visible = lucky
+	setup_title.text = MENU_MODES[mi][0]
 	refresh_mode_menus()
 	setup_desc.text = tr(MENU_MODES[mi][1]).replace("\n", " ")
 	_refresh_settings()
@@ -5351,6 +5360,7 @@ func _build_ui() -> void:
 	menu_modes.setup(self, false)
 	menu_modes.picked.connect(_open_mode_setup)
 	menu_modes.tour_pressed.connect(func() -> void: tour.open_setup(true))
+	menu_modes.roulette_pressed.connect(func() -> void: tour.open_setup(true, true))
 	profile_label = _make_label(16)
 	profile_label.modulate = Color(1, 1, 1, 0.6)
 	profile_label.position = Vector2(0, 494)
@@ -5551,11 +5561,12 @@ func _build_ui() -> void:
 	lobby_modes = ModeMenuScript.new()
 	lbox.add_child(lobby_modes)
 	lobby_modes.setup(self, true)
-	lobby_modes.picked.connect(func(mi: int, _lucky: bool) -> void:
+	lobby_modes.picked.connect(func(mi: int) -> void:
 		lobby_mode = mi
 		lobby_status.text = ""
 		_refresh_settings())
 	lobby_modes.tour_pressed.connect(func() -> void: tour.open_setup(false))
+	lobby_modes.roulette_pressed.connect(func() -> void: tour.open_setup(false, true))
 	lobby_opts = _build_mode_opts(lbox, false)
 	var lrow := HBoxContainer.new()
 	lrow.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -5600,8 +5611,6 @@ func _build_ui() -> void:
 	setup_play_btn = play
 	play.set_meta("pad_first", true)
 	srow2.add_child(play)
-	setup_again_btn = _bar_button("Другой режим", 180, Color(0.36, 0.28, 0.12), func() -> void: menu_modes.pick_random())
-	srow2.add_child(setup_again_btn)
 	setup_fav_btn = _bar_button("", 210, Color(0.2, 0.24, 0.3), func() -> void: menu_modes.toggle_fav(setup_mode))
 	srow2.add_child(setup_fav_btn)
 	srow2.add_child(_bar_button("Назад", 160, Color(0.2, 0.24, 0.3), func() -> void: setup_panel.visible = false))
@@ -6547,7 +6556,7 @@ func _update_presence() -> void:
 	if tutorial.on:
 		t = "Проходит обучение"
 	elif tour.on:
-		t = tr("Турнир · матч %d из %d") % [mini(tour.idx + 1, tour.plan.size()), tour.plan.size()]
+		t = tour.title() + " · " + tour.match_text(tour.idx + (0 if tour.finished() else 1))
 	elif lobby_panel.visible:
 		t = tr("В лобби (%d/%d) — можно присоединиться") % [n, MAX_PLAYERS]
 	elif phase != Phase.MENU:

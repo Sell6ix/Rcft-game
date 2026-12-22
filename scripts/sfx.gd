@@ -48,6 +48,16 @@ func _ready() -> void:
 	sounds["death"] = _make(1.0, func(t: float, k: float) -> float:
 		lp[0] = lerpf(lp[0], r.randf_range(-1, 1), 0.05)
 		return (lp[0] * 3.0 + sin(t * TAU * lerpf(90.0, 25.0, k))) * 0.6 * pow(1.0 - k, 1.3))
+	# рулетка режимов: деревянный щелчок и аккорд, когда режим выпал
+	sounds["reel_tick"] = _make(0.035, func(t: float, k: float) -> float:
+		return (sin(t * TAU * 1150.0) * 0.4 + r.randf_range(-1, 1) * 0.25) * pow(1.0 - k, 3.0))
+	sounds["reel_win"] = _make(1.1, func(t: float, k: float) -> float:
+		var v := 0.0
+		for i in 4:
+			var t0 := i * 0.07
+			if t > t0:
+				v += sin((t - t0) * TAU * [523.0, 659.0, 784.0, 1046.0][i]) * exp(-(t - t0) * 3.5)
+		return v * 0.28 * minf(1.0, (1.0 - k) * 6.0))
 	# шины громкости: Master / Music / SFX (настраиваются в «Настройках»)
 	for bn in ["Music", "SFX"]:
 		if AudioServer.get_bus_index(bn) == -1:

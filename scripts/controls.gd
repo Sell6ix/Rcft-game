@@ -169,6 +169,7 @@ const PAD_WORDS := {
 			"«Канонада»: правый стик — направление, левый стик вверх и вниз — сила, RT — огонь.\nКрестовина — точная наводка, левый стик вбок — проехать немного в свой ход, LB / RB — снаряд. Ветер сносит снаряды, взрывы роют холмы, упасть с высоты больно. Набор оружия каждый раунд новый."],
 		["Пробел", "RT"],
 		["Нажмите на звёздочку на карточке режима", "Нажмите Y на карточке режима"],
+		["Тяните мышью от танка: направление и сила.", "Правый стик — направление, левый — сила."],
 	],
 	"en": [
 		["WASD — drive · mouse — aim · LMB/space — fire · RMB/E — ability · R — reload · Shift — boost (arena) · Tab — scoreboard",
@@ -194,6 +195,7 @@ const PAD_WORDS := {
 			"«Cannonade»: right stick — direction, left stick up and down — power, RT — fire.\nD-pad — fine aim, left stick sideways — drive a little on your turn, LB / RB — shell. Wind pushes shells, blasts dig the hills, and falling hurts. The set of weapons is new every round."],
 		["Space", "RT"],
 		["Click the star on a mode card", "Press Y on a mode card"],
+		["Drag the mouse from your tank to set direction and power.", "Right stick — direction, left stick — power."],
 	],
 }
 
