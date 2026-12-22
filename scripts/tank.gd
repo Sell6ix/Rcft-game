@@ -1121,7 +1121,7 @@ var _race_reverse := 0.0
 
 
 func _ai_race(delta: float, enemy: Node2D, fire: bool) -> Array:
-	var goal: Vector2 = game.race.ai_target(peer_id, position)
+	var goal: Vector2 = game.race.ai_avoid(self, game.race.ai_target(peer_id, position))
 	var diff := wrapf((goal - position).angle() - rotation, -PI, PI)
 	var turn := clampf(diff * 2.5, -1.0, 1.0)
 	var fwd := 1.0 if absf(diff) < 0.6 else (0.5 if absf(diff) < 1.4 else 0.15)
@@ -1131,6 +1131,7 @@ func _ai_race(delta: float, enemy: Node2D, fire: bool) -> Array:
 		_race_stuck = maxf(0.0, _race_stuck - delta)
 	if _race_stuck > 0.8:
 		_race_reverse = 0.7
+		game.race.ai_give_up(peer_id)
 		_race_stuck = 0.0
 	if _race_reverse > 0.0:
 		_race_reverse -= delta

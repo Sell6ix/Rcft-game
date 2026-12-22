@@ -537,34 +537,37 @@ func rpc_ready_state(ids: Array, all: bool) -> void:
 
 
 ## Боты-игроки строятся сами: турели и мини-танки перед флагом, стены — полукругом.
+## Не больше одной покупки за кадр: все сразу (их десятки) давали заметный рывок в начале стройки.
 func host_bot_build() -> void:
+	var gen: int = game.world_gen
 	for id in coins.keys():
 		if not game.ai_driven(int(id)) and not (game.autopilot and int(id) == multiplayer.get_unique_id()):
 			continue
-		var team := team_of(int(id))
-		var dir := 1.0 if team == 0 else -1.0
-		var guard := 0
-		while guard < 30:
-			guard += 1
-			var c := int(coins[id])
-			var kind := ""
-			var roll: float = arena.rng.randf()
-			if c >= upgrade_cost(int(id)) and (roll < 0.3 or c > 70) and arena.pending.get(id, []).is_empty():
-				host_buy_upgrade(int(id))
-				continue
-			if c >= 20 and roll < 0.65:
-				kind = "turret"
-			elif c >= 25 and roll < 0.85:
-				kind = "mini"
-			elif c >= 4:
-				kind = "wall"
-			else:
+		for attempt in 30:
+			if int(coins.get(id, 0)) < int(ITEMS["wall"][1]):
 				break
-			var ang: float = arena.rng.randf_range(-1.1, 1.1)
-			var dist: float = arena.rng.randf_range(90, 150) if kind != "wall" else arena.rng.randf_range(170, 250)
-			var pos: Vector2 = BASES[team] + dir_in(team).rotated(ang) * dist
-			var vert := absf(ang) < 0.6
-			host_try_build(int(id), kind, pos, vert)
+			if _bot_buy(int(id)):
+				await get_tree().physics_frame
+				if gen != game.world_gen or not building:
+					return
+
+
+## Одна попытка бота что-нибудь купить. true — купил.
+func _bot_buy(id: int) -> bool:
+	var team := team_of(id)
+	var c := int(coins[id])
+	var kind := "wall"
+	var roll: float = arena.rng.randf()
+	if c >= upgrade_cost(id) and (roll < 0.3 or c > 70) and arena.pending.get(id, []).is_empty():
+		return host_buy_upgrade(id)
+	if c >= 20 and roll < 0.65:
+		kind = "turret"
+	elif c >= 25 and roll < 0.85:
+		kind = "mini"
+	var ang: float = arena.rng.randf_range(-1.1, 1.1)
+	var dist: float = arena.rng.randf_range(90, 150) if kind != "wall" else arena.rng.randf_range(170, 250)
+	var pos: Vector2 = BASES[team] + dir_in(team).rotated(ang) * dist
+	return host_try_build(id, kind, pos, absf(ang) < 0.6) == ""
 
 
 ## Автотест клиента: строит через те же запросы, что и кнопки.

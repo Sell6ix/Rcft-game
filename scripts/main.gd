@@ -693,10 +693,10 @@ func _handle_cmdline() -> void:
 			et.call_deferred("run", a.substr(13))
 		elif a == "--pad":
 			call_deferred("_force_pad")   # отладка: вид «играют с геймпада» (для скриншотов)
-		elif a == "--bots-test":
+		elif a in ["--bots-test", "--race-bots-test"]:
 			autotest = true
 			Profile.persist = false
-			var bt: Node = load("res://scripts/bot_tests.gd").new()
+			var bt: Node = load("res://scripts/bot_tests.gd" if a == "--bots-test" else "res://scripts/race_tests.gd").new()
 			bt.game = self
 			add_child(bt)
 			bt.call_deferred("run")
@@ -1388,6 +1388,9 @@ func begin_mode(p_mode: String, p_players: Array, p_names: Dictionary) -> void:
 	var is_arena := mode == "arena"
 	Sfx.play_music("battle")
 	board_label.visible = is_arena
+	board_label.text = ""
+	_board_text = ""
+	_board_wait = BOARD_EVERY   # первый кадр раунда и так самый тяжёлый
 	minimap.visible = is_arena
 	level_label.visible = is_arena
 	offer_row.visible = is_arena
@@ -1442,6 +1445,8 @@ func _process(delta: float) -> void:
 		if phase == Phase.FIGHT:
 			score_label.text = sm.hud_text()
 		death_label.text = sm.death_text()
+	if mode == "arena":
+		_show_board(delta)
 	if mode == "arena" and arena.active:
 		var me: Node2D = tanks.get(multiplayer.get_unique_id())
 		if me and not me.dead:
@@ -5057,6 +5062,20 @@ func _update_duel_hud() -> void:
 		(cards_left if t == 0 else cards_right).text = "\n".join(parts)
 
 
+## Таблица сбоку обновляется не чаще BOARD_EVERY: её вёрстка стоит миллисекунды,
+## а поводов (монеты, постройки, попадания) бывает по нескольку за кадр.
+const BOARD_EVERY := 0.2
+var _board_text := ""
+var _board_wait := 0.0
+
+
+func _show_board(delta: float) -> void:
+	_board_wait = maxf(0.0, _board_wait - delta)
+	if _board_wait <= 0.0 and board_label.text != _board_text:
+		board_label.text = _board_text
+		_board_wait = BOARD_EVERY
+
+
 func refresh_arena_hud() -> void:
 	if mode != "arena":
 		return
@@ -5084,7 +5103,8 @@ func refresh_arena_hud() -> void:
 					var fl := "  ⚑" if carrying else ""
 					var mark: String = (["● ", "○ "][tm] if tm < 2 else "◆ ") if not sg.solo else ""
 					lines.append("%s%s  %d · %d%s" % [mark, _player_name(id), int(sg.coins.get(id, 0)), int(arena.kills.get(id, 0)), fl])
-	board_label.text = "\n".join(lines)
+	_board_text = "\n".join(lines)
+	_show_board(0.0)
 	var me := multiplayer.get_unique_id()
 	if coop and tanks.has(me):
 		var cls2: String = stats.get(me, {}).get("class", "")
