@@ -3212,6 +3212,328 @@
     27
    ],
    "scale": 0.33333
+  },
+  "icon_ach_win1": {
+   "files": {
+    "base": "icon_ach_win1.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_ach_win10": {
+   "files": {
+    "base": "icon_ach_win10.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_ach_match25": {
+   "files": {
+    "base": "icon_ach_match25.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_ach_cards50": {
+   "files": {
+    "base": "icon_ach_cards50.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_ach_syn": {
+   "files": {
+    "base": "icon_ach_syn.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_ach_modes": {
+   "files": {
+    "base": "icon_ach_modes.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_ach_modes_all": {
+   "files": {
+    "base": "icon_ach_modes_all.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_ach_goal": {
+   "files": {
+    "base": "icon_ach_goal.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_ach_goal_far": {
+   "files": {
+    "base": "icon_ach_goal_far.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_ach_hat": {
+   "files": {
+    "base": "icon_ach_hat.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_ach_save": {
+   "files": {
+    "base": "icon_ach_save.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_ach_hill": {
+   "files": {
+    "base": "icon_ach_hill.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_ach_hold": {
+   "files": {
+    "base": "icon_ach_hold.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_ach_hill_kill": {
+   "files": {
+    "base": "icon_ach_hill_kill.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_ach_cn_behind": {
+   "files": {
+    "base": "icon_ach_cn_behind.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_ach_cn_kinds": {
+   "files": {
+    "base": "icon_ach_cn_kinds.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_ach_cn_fall": {
+   "files": {
+    "base": "icon_ach_cn_fall.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_ach_race": {
+   "files": {
+    "base": "icon_ach_race.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_ach_race_tail": {
+   "files": {
+    "base": "icon_ach_race_tail.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_ach_tour": {
+   "files": {
+    "base": "icon_ach_tour.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_ach_tour_clean": {
+   "files": {
+    "base": "icon_ach_tour_clean.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_ach_flag1": {
+   "files": {
+    "base": "icon_ach_flag1.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_ach_flag10": {
+   "files": {
+    "base": "icon_ach_flag10.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
   }
  },
  "pixel": {
@@ -6576,6 +6898,351 @@
     9
    ],
    "scale": 1.0
+  },
+  "icon_ach_win1": {
+   "files": {
+    "base": "icon_ach_win1.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_ach_win10": {
+   "files": {
+    "base": "icon_ach_win10.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_ach_match25": {
+   "files": {
+    "base": "icon_ach_match25.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_ach_cards50": {
+   "files": {
+    "base": "icon_ach_cards50.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_ach_syn": {
+   "files": {
+    "base": "icon_ach_syn.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_ach_modes": {
+   "files": {
+    "base": "icon_ach_modes.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_ach_modes_all": {
+   "files": {
+    "base": "icon_ach_modes_all.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_ach_goal": {
+   "files": {
+    "base": "icon_ach_goal.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_ach_goal_far": {
+   "files": {
+    "base": "icon_ach_goal_far.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_ach_hat": {
+   "files": {
+    "base": "icon_ach_hat.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_ach_save": {
+   "files": {
+    "base": "icon_ach_save.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_ach_hill": {
+   "files": {
+    "base": "icon_ach_hill.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_ach_hold": {
+   "files": {
+    "base": "icon_ach_hold.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_ach_hill_kill": {
+   "files": {
+    "base": "icon_ach_hill_kill.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_ach_cn_behind": {
+   "files": {
+    "base": "icon_ach_cn_behind.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_ach_cn_kinds": {
+   "files": {
+    "base": "icon_ach_cn_kinds.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_ach_cn_fall": {
+   "files": {
+    "base": "icon_ach_cn_fall.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_ach_race": {
+   "files": {
+    "base": "icon_ach_race.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_ach_race_tail": {
+   "files": {
+    "base": "icon_ach_race_tail.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_ach_tour": {
+   "files": {
+    "base": "icon_ach_tour.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_ach_tour_clean": {
+   "files": {
+    "base": "icon_ach_tour_clean.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_ach_flag1": {
+   "files": {
+    "base": "icon_ach_flag1.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_ach_flag10": {
+   "files": {
+    "base": "icon_ach_flag10.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
   }
  }
 }

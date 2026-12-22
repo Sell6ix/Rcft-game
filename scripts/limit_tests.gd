@@ -89,6 +89,10 @@ func shots() -> void:
 
 
 func run() -> void:
+	# награды за задания и достижения сбивали бы проверку опыта
+	Profile.quest_day = game.progress.today()
+	Profile.quests = ["q_kills", "q_win", "q_cards"].map(func(q): return {"id": q, "progress": 0, "done": true})
+	Profile.achievements = game.progress.ACHIEVEMENTS.map(func(a): return a[0])
 	await wait(0.6)
 	if only == "shots":
 		await shots()

@@ -647,6 +647,13 @@ func _handle_cmdline() -> void:
 			lt.only = a.substr(13)
 			add_child(lt)
 			lt.call_deferred("run")
+		elif a == "--quest-test":
+			autotest = true
+			Profile.persist = false
+			var qt: Node = load("res://scripts/quest_tests.gd").new()
+			qt.game = self
+			add_child(qt)
+			qt.call_deferred("run")
 		elif a == "--pad":
 			call_deferred("_force_pad")   # отладка: вид «играют с геймпада» (для скриншотов)
 		elif a == "--bots-test":
@@ -3256,6 +3263,8 @@ func rpc_tank_died(id: int, attacker: int = 0) -> void:
 					killcam.start(me, attacker))
 	elif attacker == me and not same_team(id, me):
 		progress.event("kill")
+		if hill.on and mode == "duel" and hill.on_hill(tanks[id].position):
+			progress.event("hill_kill")
 	clear_effects(id)
 	var t: Node2D = tanks[id]
 	t.dead = true

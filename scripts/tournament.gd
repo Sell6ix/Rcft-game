@@ -39,6 +39,7 @@ const LIMITS := {
 const COUNTS := [3, 5, 7, 10]
 const FILLS := [4, 3, 0]          # до скольких участников добирают боты; 0 — без ботов
 const MIN_MODES := 2
+const MIN_COUNT := 3              # с такого числа матчей турнир засчитывается в задания
 const MAX_IDS := 4
 const HELPER_ID := 10             # боты-помощники: BOT_ID + 10, + 11
 const PAUSE := 20.0               # перерыв между матчами, с
@@ -52,6 +53,7 @@ var state := ""                   # "play" — идёт матч, "between" — 
 var ids: Array = []               # участники, порядок не меняется
 var names: Dictionary = {}
 var plan: Array = []              # режимы всех матчей по порядку
+var tid := 0                      # метка турнира: в задания он идёт один раз, даже после «Ещё 3 матча»
 var idx := 0                      # сколько матчей сыграно (= номер следующего в plan)
 var hist: Array = []              # по матчу: {id: очки}
 var points: Dictionary = {}
@@ -212,6 +214,7 @@ func host_start(humans: Array) -> void:
 	for i in 2:
 		game.names[game.BOT_ID + HELPER_ID + i] = tr("Помощник")
 	on = true
+	tid = randi_range(1, 0x7fffffff)
 	idx = 0
 	hist = []
 	points = {}
@@ -379,7 +382,7 @@ func pack() -> Dictionary:
 	if state == "between" and TEAM_MODES.has(plan[idx]):
 		var w := _squad_ids()
 		sq = [[w[0], w[2]], [w[1], w[3]]].map(func(t): return t.map(func(id): return "" if not ids.has(id) else nm[id]))
-	return {"state": state, "ids": ids, "names": nm, "plan": plan, "idx": idx, "hist": hist, "points": points, "firsts": firsts,
+	return {"tid": tid, "state": state, "ids": ids, "names": nm, "plan": plan, "idx": idx, "hist": hist, "points": points, "firsts": firsts,
 		"short": short, "left": left, "paused": paused, "squads": sq}
 
 
@@ -406,11 +409,28 @@ func rpc_state(d: Dictionary) -> void:
 	if not _panel.visible or was != state:
 		_panel.visible = true
 		_panel.move_to_front()
+	if state == "final":
+		_count_final()     # у хоста state сменился ещё до рассылки, поэтому без проверки was: повтор отсеет tid
 	if state == "final" and was != "final":
 		game.rejoin.forget()
 		Sfx.play("victory" if winners().has(multiplayer.get_unique_id()) else "defeat")
 	if game.autotest and not multiplayer.is_server():
 		print("[tour] у игрока %d: %s, матч %d, очки %s" % [multiplayer.get_unique_id(), state, idx, points])
+
+
+## Задания и достижения. Турнир, который оборвали раньше MIN_COUNT матчей, не в счёт.
+func _count_final() -> void:
+	var me := multiplayer.get_unique_id()
+	if idx < MIN_COUNT or not ids.has(me) or int(Profile.stats.get("tour_id", 0)) == tid:
+		return
+	Profile.stats["tour_id"] = tid
+	if winners().has(me):
+		game.progress.event("tour_win")
+		if int(firsts.get(me, 0)) == idx:
+			game.progress.event("tour_clean")
+	game.progress.event("tour")
+	if game.autotest:
+		print("[tour] в задания: сыграно %d, выиграно %d" % [int(Profile.stats.get("tour", 0)), int(Profile.stats.get("tour_win", 0))])
 
 
 # ---------- Экран между матчами ----------
