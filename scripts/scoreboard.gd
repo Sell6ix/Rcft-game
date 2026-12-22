@@ -230,14 +230,22 @@ func _goal() -> String:
 	match _sub():
 		"":
 			if game.football.on:
-				return tr("до %d голов") % game.wins_to_win()
-			return tr("Раунд %d") % game.round_num + tr(" · до %d побед") % game.wins_to_win()
-		"coop": return tr("Волна %d") % a.wave
-		"siege": return tr("Раунд %d") % a.siege.round_no + tr(" · до %d побед") % a.siege.wins_needed()
+				return tr("до %d голов") % game.wins_to_win() if game.wins_to_win() > 0 else tr("без конца")
+			return tr("Раунд %d") % game.round_num + _wins_goal(game.wins_to_win())
+		"coop":
+			var waves: int = game.rules.lim("waves", 0)
+			return tr("Волна %d") % a.wave + (tr(" из %d") % waves if waves > 0 else "")
+		"siege": return tr("Раунд %d") % a.siege.round_no + _wins_goal(a.siege.wins_needed())
 		"ffa":
 			if a.rounds_mode:
-				return tr("Раунд %d") % a.round_no
-	return ""
+				var n: int = game.rules.lim("wins", 0)
+				return tr("Раунд %d") % a.round_no + (_wins_goal(n) if n > 0 else "")
+	return tr("без конца") if a.endless else ""
+
+
+## « · до 5 побед»; 0 — предела нет.
+func _wins_goal(n: int) -> String:
+	return tr(" · до %d побед") % n if n > 0 else " · " + tr("без конца")
 
 
 ## Карточки игрока без повторов: [[id, сколько], …].

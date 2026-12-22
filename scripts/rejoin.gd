@@ -22,7 +22,7 @@ const STATE := {
 	"main": ["round_num", "names", "profiles", "players", "teams", "wins", "stats", "cards_taken", "takeover"],
 	"recap": ["kills", "deaths", "dmg", "obj"],  # таблица на Tab
 	"arena": ["xp", "level", "score", "kills", "lives", "perm", "bonus_w", "round_wins", "wave", "bosses", "intermission",
-		"time_left", "zone_active", "zone_center", "zone_r0", "zone_r1", "zone_dur", "zone_t", "meteors", "neutral_count"],
+		"time_left", "cur_len", "endless", "played", "zone_active", "zone_center", "zone_r0", "zone_r1", "zone_dur", "zone_t", "meteors", "neutral_count"],
 	"siege": ["team_wins", "round_kills", "coins", "upgrades", "flags", "building", "ready_ids"],
 	"poly": ["total", "stat_lv", "classes"],
 	"race": ["next_cp", "lap", "held", "boxes_on", "drones", "mines"],
@@ -33,6 +33,7 @@ const STATE := {
 
 var game: Node
 var tokens: Dictionary = {}    # хост: место -> метка профиля
+var waiting: Array = []        # хост: вернулись на экране итогов и ждут продолжения или нового матча
 var _held: Dictionary = {}     # хост: id -> {t: сколько ждём, info: профиль или null}
 var _returns := 0              # хост: сколько было возвратов
 
@@ -183,10 +184,20 @@ func _host_return(id: int, s: int) -> void:
 	if game.phase == game.Phase.MATCH_OVER or (game.mode == "arena" and not arena.active):
 		# пауза между раундами или итоги: войдёт со следующим стартом
 		rpc_wait.rpc_id(s, game.names, game.profiles, game.mode, _calls(RULES), [arena.rounds_mode, arena.bonus_w])
+		if not waiting.has(s):
+			waiting.append(s)
 		if arena.perm_offers.has(s):
 			arena.rpc_perm_offer.rpc_id(s, arena.perm_offers[s])
 	else:
 		rpc_resume.rpc_id(s, snapshot(s))
+
+
+## Хост: матч продолжается без нового старта — ждавшим отдаём снимок.
+func host_resume_waiting() -> void:
+	for s in waiting:
+		if multiplayer.get_peers().has(s) and not game.takeover.has(s):
+			rpc_resume.rpc_id(s, snapshot(s))
+	waiting.clear()
 
 
 ## Все: танком снова управляет игрок.

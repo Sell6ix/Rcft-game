@@ -79,6 +79,11 @@ var kills: Dictionary = {}
 var pending: Dictionary = {}     # хост: id -> очередь вариантов карточек
 var my_offers: Array = []        # у себя: очередь вариантов
 var time_left := 0.0
+var endless := false         # матч без конца: часы идут по кругу, зона не сжимается
+var played := 0.0            # сколько уже играем
+var _coop_tok := 0           # старая пауза между волнами не должна пережить итоги
+var _cleared_wave := 0       # за какую волну карточки уже розданы
+var _last_winner := 0
 var wall_rects: Array = []
 var rng := RandomNumberGenerator.new()
 var _topup_timer := 0.0
@@ -170,26 +175,33 @@ func _host_launch(ids: Array, names: Dictionary, p_sub: String) -> void:
 	_wave_pending = false
 	_enemy_counter = 0
 	var lv := lives_per_round if rounds_mode else 0
-	var rlen: float = (LIVES_ZONE_AT / 0.78) if lv > 0 else (round_time if rounds_mode else match_time)
+	var rlen: float = (LIVES_ZONE_AT / 0.78) if lv > 0 else (round_time if rounds_mode else _match_len("ffa"))
 	if p_sub == "poly":
-		rlen = poly.MATCH_TIME if match_time == 300.0 else match_time
+		rlen = _match_len("poly")
 	if p_sub == "siege":
 		rlen = siege.ROUND_TIME if match_time == 300.0 else match_time
-	if game.rules.forced_limits.has("time"):
-		rlen = float(game.rules.forced_limits["time"]) * 60.0
-	var rinfo := {"on": rounds_mode and p_sub == "ffa", "no": round_no, "wins": round_wins, "perm": perm, "len": rlen, "lives": lv if p_sub == "ffa" else 0, "teams": poly_teams and p_sub == "poly"}
+	var rinfo := {"on": rounds_mode and p_sub == "ffa", "no": round_no, "wins": round_wins, "perm": perm, "len": rlen, "lives": lv if p_sub == "ffa" else 0, "endless": p_sub in ["ffa", "poly"] and not rounds_mode and game.rules.lim("time", 5) == 0, "teams": poly_teams and p_sub == "poly"}
 	if p_sub == "siege":
 		rinfo["siege"] = siege.pack()
 		rinfo["perm"] = perm
 	rpc_arena_start.rpc(ids, names, seed, spawns, orb_list, p_sub, rinfo)
 
 
+## Длина матча на время, с. Без конца — обычная длина: по ней повторяются события.
+func _match_len(p_sub: String) -> float:
+	if match_time != 300.0:
+		return match_time   # автотесты
+	var m: int = game.rules.lim("time", 5 if p_sub == "ffa" else 10)
+	return m * 60.0 if m > 0 else 300.0
+
+
 @rpc("authority", "call_local", "reliable")
 func rpc_arena_start(ids: Array, names: Dictionary, seed: int, spawns: Array, orb_list: Array, p_sub: String, rinfo: Dictionary = {}) -> void:
 	var carry: Dictionary = game.recap.pack()
 	game.begin_mode("arena", ids, names)
-	if int(rinfo["siege"].get("round", 1) if p_sub == "siege" else rinfo.get("no", 1)) > 1:
+	if game.rules.match_id != 0 and game.recap.match_id == game.rules.match_id:
 		game.recap.restore(carry)  # матч продолжается: итоги и таблица — за все раунды
+	game.recap.match_id = game.rules.match_id
 	submode = p_sub
 	Cards.arena_cards = p_sub in ["ffa", "coop"]
 	if not rounds_mode or int(rinfo.get("no", 1)) <= 1:
@@ -258,6 +270,10 @@ func rpc_arena_start(ids: Array, names: Dictionary, seed: int, spawns: Array, or
 		game.spawn_props(seed + 1, 18, 10, Rect2(WORLD.size.x * 0.25, WORLD.size.y * 0.2, WORLD.size.x * 0.5, WORLD.size.y * 0.6), wall_rects, spawns)
 	else:
 		game.spawn_props(seed + 1, 46, 22, WORLD.grow(-60), wall_rects, spawns)
+	endless = bool(rinfo.get("endless", false))
+	played = 0.0
+	_cleared_wave = 0
+	_coop_tok += 1
 	time_left = cur_len
 	zone_active = false
 	meteors.clear()
@@ -449,6 +465,10 @@ func _physics_process(delta: float) -> void:
 		return
 	if game.phase == game.Phase.FIGHT:
 		time_left -= delta
+		played += delta
+		if endless and time_left <= 0.0:
+			time_left += cur_len
+			_events_done.clear()
 		_tick_events_local(delta)
 	if not multiplayer.is_server() or game.phase != game.Phase.FIGHT:
 		return
@@ -723,7 +743,7 @@ func host_on_death(victim: int, attacker: int) -> void:
 			get_tree().create_timer(1.2 / Engine.time_scale).timeout.connect(func() -> void:
 				if rounds_mode:
 					_host_round_over(w)
-				else:
+				elif game.phase == game.Phase.FIGHT:
 					rpc_arena_over.rpc(score, kills))
 		return
 	_respawn_at[victim] = clock + RESPAWN_TIME
@@ -912,10 +932,13 @@ func rpc_lives(l: Dictionary) -> void:
 
 
 func _host_round_over(forced_winner: int = 0) -> void:
+	if game.phase == game.Phase.MATCH_OVER:
+		return  # хост успел закончить матч
 	_respawn_at.clear()
 	var order := ranking()
 	var winner: int = forced_winner if forced_winner != 0 else (order[0] if order.size() > 0 else 0)
 	round_wins[winner] = int(round_wins.get(winner, 0)) + 1
+	_last_winner = winner
 	perm_offers.clear()
 	for id in _round_ids:
 		if id == winner or not game.tanks.has(id):
@@ -925,7 +948,22 @@ func _host_round_over(forced_winner: int = 0) -> void:
 			_add_perm(id, opts[rng.randi_range(0, opts.size() - 1)])
 		else:
 			perm_offers[id] = opts
-	rpc_round_over.rpc(score, kills, round_wins, winner, round_no, perm)
+	_send_round_over()
+	if game.rules.locked and limit_hit():
+		var gen: int = game.world_gen
+		await get_tree().create_timer(4.0).timeout
+		if gen == game.world_gen and game.phase == game.Phase.MATCH_OVER:
+			host_finish_rounds()
+
+
+## Кто-то набрал заданное число побед в раундах.
+func limit_hit() -> bool:
+	var n: int = game.rules.lim("wins", 0)
+	return n > 0 and round_wins.values().any(func(w): return int(w) >= n)
+
+
+func _send_round_over() -> void:
+	rpc_round_over.rpc(score, kills, round_wins, _last_winner, round_no, perm)
 	for id in perm_offers:
 		if id == multiplayer.get_unique_id():
 			rpc_perm_offer(perm_offers[id])
@@ -991,6 +1029,8 @@ func rpc_perm_state(p_perm: Dictionary, waiting: Array) -> void:
 
 ## Хост: следующий раунд. Кто не успел выбрать — получает случайную карточку.
 func host_next_round() -> void:
+	if limit_hit():
+		game.rules.host_extend("wins", int(round_wins.values().max()))
 	for id in perm_offers.keys():
 		var opts: Array = perm_offers[id]
 		_add_perm(id, opts[rng.randi_range(0, opts.size() - 1)])
@@ -1009,8 +1049,8 @@ func host_next_round() -> void:
 
 
 ## Хост: закончить серию раундов — итоги по победам в раундах.
+## Невыбранные карточки остаются у хоста: если решат играть дальше, их предложат снова.
 func host_finish_rounds() -> void:
-	perm_offers.clear()
 	rpc_rounds_final.rpc(round_wins, round_no)
 
 
@@ -1018,11 +1058,76 @@ func host_finish_rounds() -> void:
 func rpc_rounds_final(wins: Dictionary, no: int) -> void:
 	round_wins = wins
 	active = false
+	my_perm_offer = []
+	my_offers.clear()
 	game.hide_round_panel()
 	game.show_rounds_final(no)
 
 
 # ---------- Конец ----------
+
+## Хост: закончить матч сейчас и показать итоги.
+func host_finish() -> void:
+	active = false
+	if submode == "coop":
+		rpc_coop_over.rpc(wave, score, kills, 2)
+	elif rounds_mode:
+		host_finish_rounds()
+	else:
+		rpc_arena_over.rpc(score, kills)
+
+
+## Хост: играем дальше после итогов — счёт, карточки и постройки те же.
+func host_continue() -> void:
+	if submode == "siege":
+		if siege.limit_hit():
+			game.rules.host_extend("wins", siege.team_wins.max())
+		siege.host_continue()
+		return
+	if rounds_mode:
+		if limit_hit():
+			game.rules.host_extend("wins", int(round_wins.values().max()))
+		if perm_offers.is_empty():
+			host_next_round()
+		else:
+			_send_round_over()  # проигравшие раунд ещё не взяли карточки
+		return
+	if submode == "coop" and game.rules.lim("waves", 0) > 0 and wave >= game.rules.lim("waves", 0):
+		game.rules.host_extend("waves", wave)
+	var fresh: bool = submode != "coop" and time_over()
+	_wave_pending = false
+	_coop_tok += 1
+	rpc_arena_continue.rpc(fresh)
+	for id in game.tanks:
+		if submode != "coop" and game.tanks[id].dead and not _respawn_at.has(id) and not bosses.has(id):
+			_respawn_at[id] = clock
+	game.rejoin.host_resume_waiting()
+	for id in pending:
+		if int(id) > 0 and not game.ai_driven(id):
+			_send_offers(id)
+
+
+## Матч на время доигран: часы вышли или в зоне остался один.
+func time_over() -> bool:
+	return time_left <= 0.0 or zone_active
+
+
+## fresh — часы и события начинаются заново, иначе идём с того же места.
+@rpc("authority", "call_local", "reliable")
+func rpc_arena_continue(fresh: bool) -> void:
+	if game.phase != game.Phase.MATCH_OVER:
+		return  # вернувшийся и ждущий получит снимок
+	game.close_over()
+	if fresh:
+		time_left = cur_len
+		zone_active = false
+		_events_done.clear()
+	meteors.clear()
+	_meteor_left = 0.0
+	active = true
+	game.start_countdown(3.0)
+	game.refresh_arena_hud()
+
 
 @rpc("authority", "call_local", "reliable")
 func rpc_arena_over(s: Dictionary, k: Dictionary) -> void:
@@ -1038,7 +1143,7 @@ func rpc_arena_over(s: Dictionary, k: Dictionary) -> void:
 
 func _host_events(delta: float) -> void:
 	var elapsed := cur_len - time_left
-	var plan := [[0.25, "meteors"], [0.48, "guardian"], [0.68, "meteors2"], [0.78, "zone"]]
+	var plan := [[0.25, "meteors"], [0.48, "guardian"], [0.68, "meteors2"]] + ([] if endless else [[0.78, "zone"]])
 	for e in plan:
 		if elapsed >= cur_len * e[0] and not _events_done.has(e[1]):
 			_events_done[e[1]] = true
@@ -1175,8 +1280,11 @@ func _host_coop() -> void:
 	if _wave_pending or _coop_enemies_alive() > 0:
 		return
 	_wave_pending = true
-	if wave > 0:
+	_coop_tok += 1
+	var tok := _coop_tok
+	if wave > _cleared_wave:
 		# волна отбита: всем по карточке (после 5-й — класс), павшие возвращаются
+		_cleared_wave = wave
 		rpc_wave_cleared.rpc(wave)
 		for id in _coop_humans():
 			var opts: Array = game.class_pool_for(id) if (wave == Cards.CLASS_LEVEL and game.stats[id]["class"] == "" and not game.class_pool_for(id).is_empty()) else Cards.random_options(3, rng, game.cards_taken.get(id, []), game.card_pool_for(id))
@@ -1212,13 +1320,18 @@ func _host_coop() -> void:
 				rpc_arena_respawn.rpc(id, _near_free_point(_team_center(0)), false)
 			else:
 				rpc_heal_full.rpc(id)
+	if game.rules.lim("waves", 0) > 0 and wave >= game.rules.lim("waves", 0):
+		# сколько просили, столько отбили; карточки за волну возьмут, если решат играть дальше
+		active = false
+		rpc_coop_over.rpc(wave, score, kills, 1)
+		return
 	# пауза между волнами: минимум 4 с, и ждём, пока люди выберут карточки (не дольше 45 с)
 	var waited := 0.0
 	var gen: int = game.world_gen
 	while waited < 45.0:
 		await get_tree().create_timer(0.5).timeout
 		waited += 0.5
-		if not active or gen != game.world_gen:
+		if not active or gen != game.world_gen or tok != _coop_tok:
 			return
 		var picking := false
 		for id in _coop_humans():
@@ -1232,7 +1345,7 @@ func _host_coop() -> void:
 	for c in [3, 2, 1]:
 		rpc_wave_countdown.rpc(wave + 1, c)
 		await get_tree().create_timer(1.0).timeout
-		if not active or gen != game.world_gen:
+		if not active or gen != game.world_gen or tok != _coop_tok:
 			return
 	_spawn_wave(wave + 1)
 	_wave_pending = false
@@ -1525,7 +1638,7 @@ func _coop_on_death(victim: int, attacker: int) -> void:
 		if not game.tanks[id].dead:
 			return
 	active = false
-	rpc_coop_over.rpc(wave, score, kills)
+	rpc_coop_over.rpc(wave, score, kills, 0)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -1538,13 +1651,14 @@ func rpc_remove_enemy(id: int) -> void:
 	game.refresh_arena_hud()
 
 
+## how: 0 — все погибли, 1 — отбили заданное число волн, 2 — матч закончил хост.
 @rpc("authority", "call_local", "reliable")
-func rpc_coop_over(w: int, s: Dictionary, k: Dictionary) -> void:
+func rpc_coop_over(w: int, s: Dictionary, k: Dictionary, how: int) -> void:
 	score = s
 	kills = k
 	active = false
 	my_offers.clear()
-	game.show_coop_over(w, ranking())
+	game.show_coop_over(w, ranking(), how)
 
 
 func ranking() -> Array:

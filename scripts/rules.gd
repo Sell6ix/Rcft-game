@@ -1,26 +1,34 @@
 extends Node
-## Свои правила матча: сколько побед нужно, здоровье танков, какие карточки выключены.
+## Свои правила матча: до какого момента играть, здоровье танков, какие карточки выключены.
 ## Хост меняет их в настройках режима; в матч они попадают одним RPC перед стартом.
-## Победы и здоровье запоминаются для каждой группы режимов, список карточек общий.
+## Предел матча и здоровье запоминаются для каждой группы режимов, список карточек общий.
+## Здесь же продление матча («Продолжить») после того, как предел достигнут.
 
 const UiTheme := preload("res://scripts/ui_theme.gd")
 
-## Что можно менять в режиме: wins — побед по умолчанию (0 — у режима нет счёта до N),
+## Пределы: [подпись плитки, варианты]. 0 — без конца.
+const LIMITS := {
+	"wins": ["Побед для матча", [1, 2, 3, 5, 7, 10, 0]],
+	"time": ["Длина матча", [3, 5, 10, 15, 20, 0]],       # минуты
+	"waves": ["Сколько волн", [5, 10, 15, 20, 30, 0]],
+	"laps": ["Кругов в заезде", [1, 2, 3, 5, 8]],
+	"pts": ["Очков за раунд", [10, 20, 30, 50]],
+}
+## Что можно менять в режиме: limits — пределы и их обычные значения,
 ## hp — здоровье, cards — какие разделы карточек там встречаются.
 const COMMON := ["gun", "shell", "effect", "armor", "ability"]
 const GROUPS := {
-	"duel": {"wins": 5, "hp": true, "cards": COMMON + ["syn"]},
-	"ffa": {"wins": 0, "hp": true, "cards": COMMON + ["wagon", "class", "syn"]},
-	"coop": {"wins": 0, "hp": true, "cards": COMMON + ["wagon", "class", "syn"]},
-	"poly": {"wins": 0, "hp": true, "cards": []},
-	"siege": {"wins": 3, "hp": true, "cards": COMMON + ["syn"]},
-	"race": {"wins": 3, "hp": false, "cards": ["race"]},
-	"football": {"wins": 5, "hp": true, "cards": COMMON + ["syn"]},   # побед = голов
-	"hill": {"wins": 3, "hp": true, "cards": COMMON + ["syn"]},
+	"duel": {"limits": {"wins": 5}, "hp": true, "cards": COMMON + ["syn"]},
+	"ffa": {"limits": {"time": 5, "wins": 0}, "hp": true, "cards": COMMON + ["wagon", "class", "syn"]},
+	"coop": {"limits": {"waves": 0}, "hp": true, "cards": COMMON + ["wagon", "class", "syn"]},
+	"poly": {"limits": {"time": 10}, "hp": true, "cards": []},
+	"siege": {"limits": {"wins": 3}, "hp": true, "cards": COMMON + ["syn"]},
+	"race": {"limits": {"wins": 3, "laps": 2}, "hp": false, "cards": ["race"]},
+	"football": {"limits": {"wins": 5}, "hp": true, "cards": COMMON + ["syn"]},   # побед = голов
+	"hill": {"limits": {"wins": 3, "pts": 20}, "hp": true, "cards": COMMON + ["syn"]},
 }
 ## Группа режима по его номеру в main.MENU_MODES.
 const MODE_GROUPS := ["duel", "ffa", "coop", "duel", "duel", "poly", "siege", "race", "football", "hill"]
-const WIN_CHOICES := [1, 2, 3, 5, 7, 10]
 const HP_CHOICES := [50, 75, 100, 150, 200, 300]
 const MIN_CARDS := 3   # столько вариантов показывает экран выбора
 
@@ -48,10 +56,12 @@ const SECTION_CARDS := {
 }
 
 var game: Node
-var match_wins := 0            # побед в этом матче; 0 — как обычно в режиме
-var forced_limits: Dictionary = {}  # хост: пределы матча от турнира ({"wins": 3} или {"time": минут}) вместо своих
-var locked := false            # хост: матч внутри турнира — продлевать его нельзя
-var lobby_view: Dictionary = {}  # что показал хост: {mode, wins, hp, off}
+var limits: Dictionary = {}    # пределы этого матча; ключа нет — как обычно в режиме, 0 — без конца
+var match_id := 0              # один на весь матч вместе с продолжениями: итог засчитывается один раз
+var locked := false            # хост: матч — часть турнира, продлевать и обрывать его нельзя
+var forced_limits: Dictionary = {}   # хост: пределы от турнира; чего здесь нет — обычное для режима
+var _step: Dictionary = {}     # хост: на сколько продлевать
+var lobby_view: Dictionary = {}  # что показал хост: {mode, limits, hp, off}
 
 var _guest_box: PanelContainer
 var _guest_label: Label
@@ -94,10 +104,34 @@ static func group_of(mode_idx: int) -> String:
 	return MODE_GROUPS[mode_idx] if mode_idx >= 0 and mode_idx < MODE_GROUPS.size() else ""
 
 
-static func wins_for(group: String) -> int:
-	var def: int = GROUPS.get(group, {}).get("wins", 0)
-	var v := int(Profile.rules["wins"].get(group, def))
-	return v if def > 0 and WIN_CHOICES.has(v) else def
+static func limit_for(group: String, key: String) -> int:
+	var def: int = GROUPS[group]["limits"][key]
+	var v := int(Profile.rules[key].get(group, def))
+	return v if LIMITS[key][1].has(v) else def
+
+
+static func limits_for(group: String) -> Dictionary:
+	var out := {}
+	for key in GROUPS.get(group, {}).get("limits", {}):
+		out[key] = limit_for(group, key)
+	return out
+
+
+## Какие пределы показывать: у «Арены» одним матчем — время, у раундов — победы.
+func shown_limits(group: String, rounds: bool) -> Array:
+	if group == "ffa":
+		return ["wins"] if rounds else ["time"]
+	return GROUPS.get(group, {}).get("limits", {}).keys()
+
+
+static func limit_text(key: String, v: int) -> String:
+	if v == 0:
+		return "без конца"
+	return TranslationServer.translate("%d мин") % v if key == "time" else str(v)
+
+
+static func limit_caption(group: String, key: String) -> String:
+	return "Голов для победы" if group == "football" and key == "wins" else LIMITS[key][0]
 
 
 static func hp_for(group: String) -> int:
@@ -113,10 +147,12 @@ static func off_in(group: String, off: Array) -> Array:
 
 ## Правила из файла или из сети: только известные ключи и карточки.
 static func clean(raw: Variant) -> Dictionary:
-	var out := {"wins": {}, "hp": {}, "off": []}
+	var out := {"hp": {}, "off": []}
+	for key in LIMITS:
+		out[key] = {}
 	if typeof(raw) != TYPE_DICTIONARY:
 		return out
-	for k in ["wins", "hp"]:
+	for k in LIMITS.keys() + ["hp"]:
 		if typeof(raw.get(k)) == TYPE_DICTIONARY:
 			for g in raw[k]:
 				if GROUPS.has(g) and typeof(raw[k][g]) in [TYPE_INT, TYPE_FLOAT]:
@@ -140,26 +176,53 @@ static func clean_off(raw: Variant) -> Array:
 func host_apply(group: String, allowed: bool = true) -> void:
 	if not multiplayer.is_server():
 		return
+	_step = limits_for(group) if allowed and forced_limits.is_empty() else GROUPS[group]["limits"].duplicate()
+	_step.merge(forced_limits, true)
+	game.rejoin.waiting.clear()
+	var id := randi_range(1, 0x7fffffff)
 	if allowed:
-		var w: int = wins_for(group) if forced_limits.is_empty() else int(forced_limits.get("wins", 0))
-		rpc_match_rules.rpc(w, hp_for(group), Profile.rules["off"])
+		rpc_match_rules.rpc(_step.duplicate(), hp_for(group), Profile.rules["off"], id)
 	else:
-		rpc_match_rules.rpc(0, 100, [])
+		rpc_match_rules.rpc(_step.duplicate(), 100, [], id)
 
 
 @rpc("authority", "call_local", "reliable")
-func rpc_match_rules(wins: int, hp: int, off: Array) -> void:
-	match_wins = clampi(wins, 0, 99)
+func rpc_match_rules(p_limits: Dictionary, hp: int, off: Array, p_id: int = 0) -> void:
+	limits = p_limits
+	match_id = p_id
 	Cards.hp_k = clampi(hp, 10, 1000) / 100.0
 	Cards.off = {}
 	for id in off:
 		Cards.off[str(id)] = true
 	if game.autotest:
-		print("[rules] wins=%d hp=%d off=%d" % [match_wins, hp, off.size()])
+		print("[rules] %s hp=%d off=%d" % [limits, hp, off.size()])
+
+
+## Предел этого матча (0 — без конца).
+func lim(key: String, def: int) -> int:
+	return int(limits.get(key, def))
+
+
+## Хост: предел достигнут, но играем дальше — сдвигаем его ещё на столько же от reached.
+func host_extend(key: String, reached: int) -> void:
+	var step := int(_step.get(key, 0))
+	if step == 0:
+		return
+	var next := limits.duplicate()
+	next[key] = step if key == "time" else reached + step
+	rpc_match_rules.rpc(next, roundi(Cards.hp_k * 100.0), Cards.off.keys(), match_id)
+
+
+## Каким станет предел после продления.
+func next_limit(key: String, reached: int) -> int:
+	return int(_step.get(key, 0)) + (0 if key == "time" else reached)
 
 
 func reset() -> void:
-	match_wins = 0
+	limits = {}
+	match_id = 0
+	locked = false
+	forced_limits = {}
 	Cards.hp_k = 1.0
 	Cards.off = {}
 	lobby_view = {}
@@ -175,12 +238,15 @@ func broadcast() -> void:
 	if multiplayer.get_peers().is_empty():
 		return
 	var g := group_of(game.lobby_mode)
-	rpc_lobby_rules.rpc(game.lobby_mode, wins_for(g), hp_for(g), Profile.rules["off"])
+	var shown := {}
+	for key in shown_limits(g, game.arena_format > 0):
+		shown[key] = limit_for(g, key)
+	rpc_lobby_rules.rpc(game.lobby_mode, shown, hp_for(g), Profile.rules["off"])
 
 
 @rpc("authority", "reliable")
-func rpc_lobby_rules(mode_idx: int, wins: int, hp: int, off: Array) -> void:
-	lobby_view = {"mode": clampi(mode_idx, 0, game.MENU_MODES.size() - 1), "wins": wins, "hp": hp, "off": clean_off(off)}
+func rpc_lobby_rules(mode_idx: int, p_limits: Dictionary, hp: int, off: Array) -> void:
+	lobby_view = {"mode": clampi(mode_idx, 0, game.MENU_MODES.size() - 1), "limits": p_limits, "hp": hp, "off": clean_off(off)}
 	_refresh_guest()
 	if _win != null and _win.visible and _win_readonly:
 		_show_cards(group_of(lobby_view["mode"]), lobby_view["off"], true)
@@ -219,8 +285,9 @@ func _refresh_guest() -> void:
 	var info: Dictionary = GROUPS.get(g, {})
 	var lines: Array = [tr("Режим: %s") % tr(game.MENU_MODES[lobby_view["mode"]][0])]
 	var parts: Array = []
-	if int(info.get("wins", 0)) > 0:
-		parts.append((tr("голов для победы: %d") if g == "football" else tr("побед для матча: %d")) % lobby_view["wins"])
+	for key in lobby_view["limits"]:
+		if LIMITS.has(key):
+			parts.append("%s: %s" % [tr(limit_caption(g, key)).to_lower(), tr(limit_text(key, int(lobby_view["limits"][key])))])
 	if info.get("hp", false):
 		parts.append(tr("здоровье танков: %d") % lobby_view["hp"])
 	var off := off_in(g, lobby_view["off"])
@@ -243,7 +310,8 @@ func build_tiles(parent: Control, on_change: Callable, current_mode: Callable) -
 	row.add_theme_constant_override("separation", 14)
 	parent.add_child(row)
 	var set := {"row": row, "tiles": {}, "btns": {}, "caps": {}}
-	for t in [["wins", "Побед для матча"], ["hp", "Здоровье танков"], ["cards", "Карточки"]]:
+	var list: Array = LIMITS.keys().map(func(k): return [k, LIMITS[k][0]])
+	for t in list + [["hp", "Здоровье танков"], ["cards", "Карточки"]]:
 		var key: String = t[0]
 		var box := VBoxContainer.new()
 		box.add_theme_constant_override("separation", 4)
@@ -263,8 +331,8 @@ func build_tiles(parent: Control, on_change: Callable, current_mode: Callable) -
 			if key == "cards":
 				_show_cards(g, Profile.rules["off"], false)
 				return
-			var choices: Array = WIN_CHOICES if key == "wins" else HP_CHOICES
-			var cur: int = wins_for(g) if key == "wins" else hp_for(g)
+			var choices: Array = HP_CHOICES if key == "hp" else LIMITS[key][1]
+			var cur: int = hp_for(g) if key == "hp" else limit_for(g, key)
 			Profile.rules[key][g] = choices[(choices.find(cur) + 1) % choices.size()]
 			Profile.save()
 			on_change.call())
@@ -280,15 +348,18 @@ func build_tiles(parent: Control, on_change: Callable, current_mode: Callable) -
 func refresh_tiles(set: Dictionary, mode_idx: int) -> void:
 	var g := group_of(mode_idx)
 	var info: Dictionary = GROUPS.get(g, {})
-	var has_wins: bool = int(info.get("wins", 0)) > 0
 	var has_cards: bool = not info.get("cards", []).is_empty()
 	set["row"].visible = not info.is_empty()
-	set["tiles"]["wins"].visible = has_wins
-	set["caps"]["wins"].text = "Голов для победы" if g == "football" else "Побед для матча"
+	var shown := shown_limits(g, game.arena_format > 0)
+	for key in LIMITS:
+		set["tiles"][key].visible = shown.has(key)
+		if shown.has(key):
+			var v := limit_for(g, key)
+			set["caps"][key].text = limit_caption(g, key)
+			_set_tile(set["btns"][key], limit_text(key, v), v != int(info["limits"][key]))
 	set["tiles"]["hp"].visible = info.get("hp", false)
 	set["tiles"]["cards"].visible = has_cards
 	var n := off_in(g, Profile.rules["off"]).size()
-	_set_tile(set["btns"]["wins"], str(wins_for(g)), wins_for(g) != int(info.get("wins", 0)))
 	_set_tile(set["btns"]["hp"], str(hp_for(g)), hp_for(g) != 100)
 	_set_tile(set["btns"]["cards"], tr("все") if n == 0 else tr("выключено: %d") % n, n > 0)
 

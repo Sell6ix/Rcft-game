@@ -13,6 +13,7 @@ var best_hit: Dictionary = {}   # id → [урон, жертва]
 var streak: Dictionary = {}     # id → [число, время последнего]
 var best_streak: Dictionary = {}
 var data: Dictionary = {}       # что пришло от хоста
+var match_id := 0               # чей счёт (rules.match_id): раунды одного матча складываются
 var _t := 0.0
 var _send_t := 0.0
 var _sent: Array = []           # хост: что клиенты уже знают

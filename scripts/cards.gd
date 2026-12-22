@@ -379,6 +379,14 @@ func random_options(count: int, rng: RandomNumberGenerator, owned: Array = [], p
 	var fresh: Array = ids.filter(func(x): return not owned.has(x))
 	if fresh.size() >= count + 2:
 		ids = fresh
+	elif enabled(ids).size() > count:
+		# длинный матч: новых почти не осталось — добавляем повторы, но только те, что ещё что-то дают
+		var s := base_stats()
+		for c in owned:
+			apply(s, str(c))
+		var useful: Array = ids.filter(func(x): return not owned.has(x) or _changes(s, str(x)))
+		if useful.size() >= count:
+			ids = useful
 	var out: Array = []
 	var syn := available_synergies(owned)
 	if syn.size() > 0 and rng.randf() < 0.7:
@@ -388,6 +396,13 @@ func random_options(count: int, rng: RandomNumberGenerator, owned: Array = [], p
 		out.append(ids[i])
 		ids.remove_at(i)
 	return out
+
+
+## Даст ли карточка хоть что-нибудь танку с такими характеристиками.
+func _changes(s: Dictionary, card_id: String) -> bool:
+	var after := s.duplicate()
+	apply(after, card_id)
+	return after != s
 
 
 func class_ids() -> Array:

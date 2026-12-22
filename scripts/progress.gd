@@ -110,7 +110,8 @@ func record(kind: String, value: int) -> void:
 		Profile.save()
 
 
-func match_end(won: bool) -> void:
+## rated = false — ничья или матч без соперников: рейтинг не меняется.
+func match_end(won: bool, rated: bool = true) -> void:
 	var key := mode_key()
 	event("match")
 	if won:
@@ -119,7 +120,8 @@ func match_end(won: bool) -> void:
 	played[key] = int(played.get(key, 0)) + 1
 	Profile.stats["by_mode"] = played
 	Profile.stats["modes"] = played.size()
-	_rate_match(won)
+	if rated:
+		_rate_match(won)
 	_check_achievements()
 	Profile.save()
 

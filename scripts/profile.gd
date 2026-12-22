@@ -72,7 +72,7 @@ var binds: Dictionary = {}       # действие -> physical_keycode осно
 var hints_on := true
 var tutorial_done := false
 var mutator_on := true
-var rules := {"wins": {}, "hp": {}, "off": []}   # свои правила в лобби, см. rules.gd
+var rules := {"wins": {}, "time": {}, "waves": {}, "laps": {}, "pts": {}, "hp": {}, "off": []}   # свои правила в лобби, см. rules.gd
 var lang := "ru"            # ru | en
 var fps_cap := 0            # 0 — без ограничения
 var vsync := true
@@ -94,6 +94,7 @@ var reroll_day := ""
 var persist := true
 var tour := {}                 # настройки турнира, см. tournament.gd
 var uid := ""                  # тайная метка: по ней хост узнаёт вернувшегося в матч (другим игрокам не показываем)
+var last_result: Dictionary = {}  # последний засчитанный матч: {id, xp} — продолжение не считается вторым матчем
 var last_match: Dictionary = {}   # куда вернуться после обрыва (см. rejoin.gd)
 
 
@@ -137,6 +138,7 @@ func _ready() -> void:
 		reroll_day = cfg.get_value("q", "reroll_day", "")
 		tour = load("res://scripts/tournament.gd").clean_cfg(cfg.get_value("s", "tour", {}))
 		uid = str(cfg.get_value("n", "uid", ""))
+		last_result = cfg.get_value("n", "last_result", {})
 		last_match = cfg.get_value("n", "last_match", {})
 	if uid == "":
 		uid = Crypto.new().generate_random_bytes(16).hex_encode()
@@ -202,6 +204,7 @@ func save() -> void:
 	cfg.set_value("q", "reroll_day", reroll_day)
 	cfg.set_value("n", "uid", uid)
 	cfg.set_value("n", "last_match", last_match)
+	cfg.set_value("n", "last_result", last_result)
 	cfg.save(PATH)
 
 

@@ -554,8 +554,8 @@ func hud_text() -> String:
 	var tids: Array = game.team_ids()
 	if tids.size() < 2:
 		return ""
-	return tr("%s  %d  :  %d  %s     (до %d голов)   %s") % [game._team_name(tids[0]), int(game.wins.get(tids[0], 0)),
-		int(game.wins.get(tids[1], 0)), game._team_name(tids[1]), game.wins_to_win(), clock_text(TIME - clock)]
+	return tr("%s  %d  :  %d  %s") % [game._team_name(tids[0]), int(game.wins.get(tids[0], 0)),
+		int(game.wins.get(tids[1], 0)), game._team_name(tids[1])] + (tr("     (до %d голов)   ") % game.wins_to_win() if game.wins_to_win() > 0 else tr("     (без конца)   ")) + clock_text(TIME - clock)
 
 
 func under_hud(r: Rect2) -> bool:
