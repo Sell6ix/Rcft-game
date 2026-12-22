@@ -9,6 +9,7 @@ var speed := 500.0
 var damage := 30.0
 var bounces_left := 2
 var bounces_done := 0
+var kick := 1.0           # «Футбол»: во сколько раз сильнее бьёт по мячу
 var radius := 5.0
 var explode := 0.0
 var homing := 0.0

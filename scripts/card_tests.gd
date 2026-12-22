@@ -306,8 +306,58 @@ func run() -> void:
 	await wait(0.22)
 	var sh: int = game.bullet_layer.get_children().filter(func(x): return String(x.name).begins_with("S_")).size()
 	check("замедленная +30% и 5 льдинок", absf(400.0 - game.tanks[b].hp - d * 2.3) < 0.1 and sh == 5, sh)
+	await _football()
 	print("[cards] DONE fails=%d" % fails)
 	get_tree().quit()
+
+
+## «Футбол»: от стен снаряды не отскакивают, карточки на рикошет усиливают удар по мячу.
+func _football() -> void:
+	var cb := preload("res://scripts/card_button.gd")
+	var bad: Array = []
+	Cards.football = true
+	for card in Cards.CARDS + Cards.SYNERGIES:
+		var id := str(card["id"])
+		var s := Cards.base_stats()
+		Cards.apply(s, id)
+		var pct := roundi((Cards.kick_mult(s) - 1.0) * 100.0)
+		var text := Cards.desc(id)
+		if (pct > 0) != text.contains("+%d%% к удару" % pct) or text.contains("рикош") and id != "sticky" or text.contains("отск"):
+			bad.append(id)
+		for lang in ["ru", "en"]:
+			TranslationServer.set_locale(lang)
+			if cb.fit_size(tr(text).split("\n"), 196.0, 14) < 12 or lang == "en" and Cards.FOOTBALL_DESC.has(id) and tr(text) == text:
+				bad.append(id + " " + lang)
+		TranslationServer.set_locale("ru")
+	check("футбол: на карточках верные проценты, про рикошеты ни слова", bad.is_empty(), bad)
+	game._start_bot_football()
+	check("обычные карточки остались прежними", not Cards.FOOTBALL_DESC.has("twin") and Cards.football)
+	var kicks: Array = []
+	for card in ["", "bouncer"]:
+		game.countdown = 0.05
+		while game.phase != game.Phase.FIGHT:
+			await get_tree().process_frame
+		var f: Node2D = game.football
+		for id in game.tanks:
+			game.tanks[id].use_ai = false
+			game.tanks[id].position = Vector2(500.0 + absf(id) * 60.0, 800.0)
+		if card != "":
+			Cards.apply(game.stats[1], card)
+		f.bpos = f.FIELD.get_center()
+		f.bvel = Vector2.ZERO
+		shoot(f.bpos - Vector2(120, 0), 0.0)
+		for i in 40:
+			await get_tree().physics_frame
+			if f.bvel.x > 0.0:
+				break
+		kicks.append(f.bvel.x)
+	check("футбол: «Попрыгунчик» бьёт по мячу сильнее в 1,5 раза", kicks[0] > 0.0 and absf(kicks[1] / kicks[0] - 1.5) < 0.12, kicks)
+	var b0: Node2D = shoot(Vector2(300, 90), -PI / 2.0)
+	for i in 30:
+		await get_tree().physics_frame
+	check("футбол: снаряд у стены исчезает", not is_instance_valid(b0) or b0.is_queued_for_deletion())
+	game.begin_mode("duel", [1], {1: "A"})
+	check("после футбола описания обычные", Cards.desc("rubber") == "+2 рикошета")
 
 
 ## `--cards-demo` — сцена для скриншота: отражатель, стена, бомба, заряд, феникс, огненный след.

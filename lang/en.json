@@ -1068,7 +1068,7 @@
  "держите центр карты\nв одиночку — очко\nза каждую секунду": "hold the centre alone:\none point\nfor every second",
  "Две команды, боты добирают до 2 на 2. Уничтоженный танк вернётся через 3 секунды — решают только голы.": "Two teams, bots fill up to 2v2. A destroyed tank is back in 3 seconds — only goals count.",
  "До 4 танков, каждый сам за себя. Очко за секунду на горе. Пока на горе соперник, очков нет никому.": "Up to 4 tanks, free-for-all. A point per second on the hill. While a rival is on it, nobody scores.",
- "«Футбол»: забейте мяч в чужие ворота — его толкают и корпус, и выстрелы, и взрывы. Нужное число голов написано вверху.\nПосле гола пропустившие берут карточку. Уничтоженный танк вернётся через 3 секунды: это шанс для атаки, но очков за него нет.": "«Football»: get the ball into the enemy goal — hulls, shots and explosions all push it. The goals needed are shown at the top.\nAfter a goal the conceding team takes cards. A destroyed tank is back in 3 seconds: a chance to attack, but no points for it.",
+ "«Футбол»: забейте мяч в чужие ворота — его толкают и корпус, и выстрелы, и взрывы. Снаряды от стен не отскакивают.\nПосле гола пропустившие берут карточку. Уничтоженный танк вернётся через 3 секунды: это шанс для атаки, но очков за него нет.": "«Football»: get the ball into the enemy goal — hulls, shots and explosions all push it. Shells do not bounce off walls.\nAfter a goal the conceding team takes cards. A destroyed tank is back in 3 seconds: a chance to attack, but no points for it.",
  "«Царь горы»: стойте в круге в центре карты. Пока вы там один, капает по очку в секунду; если рядом соперник — гора спорная и очков нет никому.\nКто первым наберёт нужные очки, выигрывает раунд, остальные берут карточку. Уничтоженный танк вернётся через 3 секунды.": "«King of the Hill»: stay in the circle at the centre. While you are alone there you get a point per second; with a rival inside, the hill is contested and nobody scores.\nFirst to the target score wins the round, the others take a card. A destroyed tank is back in 3 seconds.",
  "Танк уничтожен — вернётесь через %d с": "Tank destroyed — back in %d s",
  "до первого отрыва!": "next point wins!",
@@ -1377,5 +1377,13 @@
  "Проезжайте чекпоинты по порядку и применяйте предметы из капсул. Стрельбы нет.": "Drive through the checkpoints in order and use items from capsules. No shooting.",
  "Толкайте мяч корпусом и выстрелами в чужие ворота.": "Push the ball into the enemy goal with your hull and shots.",
  "Стойте в круге в центре карты. Очки идут, пока вы там один.": "Stay in the circle at the centre. You score while you are alone there.",
- "Тяните мышью от танка: направление и сила. Помните про ветер.": "Drag the mouse from your tank to set direction and power. Mind the wind."
+ "Тяните мышью от танка: направление и сила. Помните про ветер.": "Drag the mouse from your tank to set direction and power. Mind the wind.",
+ "+30% к удару\nснарядом по мячу": "+30% shell kick\non the ball",
+ "+45% к удару\nснарядом по мячу": "+45% shell kick\non the ball",
+ "+40% к удару\nснарядом по мячу": "+40% shell kick\non the ball",
+ "+1 снаряд назад\n(вас не ранит)\n+15% к удару по мячу": "+1 shell backwards\n(does not hurt you)\n+15% kick on the ball",
+ "+45% к удару\nснарядом по мячу\n+5% урона": "+45% shell kick\non the ball\n+5% damage",
+ "+100% к удару\nснарядом по мячу\n+40% урона": "+100% shell kick\non the ball\n+40% damage",
+ "+15% к удару по мячу\nсильнее самонаведение": "+15% kick on the ball\nstronger homing",
+ "СПОСОБНОСТЬ (ПКМ / E)\nукрытие впереди на 6 с,\nне пускает и мяч\nперезарядка 8 с": "ABILITY (RMB / E)\ncover in front for 6 s,\nstops the ball too\ncooldown 8 s"
 }

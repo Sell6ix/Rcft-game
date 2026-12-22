@@ -527,7 +527,10 @@ func _handle_cmdline() -> void:
 		elif a.begins_with("--show-pick"):
 			var ids: Array = Array(a.substr(12).split(",")) if a.length() > 12 else ["twin", "syn_rail", "cls_hive"]
 			get_tree().create_timer(1.0).timeout.connect(func() -> void:
-				_start_bot_match()
+				if "--football" in OS.get_cmdline_user_args():
+					_start_bot_football()
+				else:
+					_start_bot_match()
 				rpc_show_pick({1: ids}))
 		elif a == "--spec-demo":
 			# отладка: через 6 с наш танк «погибает» от ближайшего бота, а свой — ставит метки
@@ -1356,6 +1359,7 @@ func begin_mode(p_mode: String, p_players: Array, p_names: Dictionary) -> void:
 	cannon.stop()
 	Cards.arena_cards = false
 	Cards.race_cards = false
+	Cards.football = false
 	Cards.cannon_cards = false
 	_burns.clear()
 	_poisons.clear()
@@ -1670,7 +1674,7 @@ func _mark_others_picks() -> void:
 				sb.set_border_width_all(4)
 				sb.set_content_margin_all(6)
 				b.add_theme_stylebox_override("panel", sb)
-				box.get_child(2).text = ControlsScript.kt(str(Cards.get_card(took)["desc"]))
+				box.get_child(2).text = ControlsScript.kt(Cards.desc(took))
 
 
 func _refresh_pick_hint() -> void:
@@ -2071,6 +2075,7 @@ func rpc_duel_init(p_players: Array, p_names: Dictionary, p_teams: Dictionary, p
 	cannon.on = p_sub.begins_with("cannon")
 	cannon.salvo = p_sub == "cannon_salvo"
 	Cards.race_cards = p_race
+	Cards.football = football.on
 	Cards.cannon_cards = cannon.on
 	teams = p_teams
 	wins = {}
@@ -2296,11 +2301,16 @@ func rpc_tank_sync(id: int, seq: int, p: Vector2, r: float, ta: float, boost: bo
 
 ## Правила снарядов по режимам: в «Арене» меньше рикошетов и дальность ограничена,
 ## в «Полигоне» как в io-играх — без отскоков, снаряд гаснет, пролетев своё расстояние.
+## В «Футболе» отскоков тоже нет: случайные рикошеты сбивали мяч. Карточки на рикошет усиливают удар по мячу.
 const ARENA_BULLET_RANGE := 1100.0
 const POLY_BULLET_RANGE := 700.0
 
 
 func _mode_bullet_rules(b: Node2D) -> void:
+	if football.on and mode == "duel":
+		b.bounces_left = 0
+		b.kick = Cards.kick_mult(stats[b.owner_id])
+		return
 	if race.on and mode == "duel":
 		b.bounces_left = maxi(0, b.bounces_left - 1)
 		b.max_life = minf(b.max_life, 950.0 / maxf(1.0, b.speed) * (1.0 + 0.25 * b.bounces_left))
@@ -5249,7 +5259,7 @@ func _card_button(card_id: String, min_size: Vector2, font: int, prefix: String)
 	var card: Dictionary = Cards.get_card(card_id)
 	var btn := Button.new()
 	btn.custom_minimum_size = min_size
-	btn.text = "%s%s%s\n%s" % [prefix, tr(card["name"]), tr("\nредкая синергия") if card_id.begins_with("syn_") else "", tr(card["desc"])]
+	btn.text = "%s%s%s\n%s" % [prefix, tr(card["name"]), tr("\nредкая синергия") if card_id.begins_with("syn_") else "", tr(Cards.desc(card_id))]
 	btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.add_theme_font_size_override("font_size", font)
@@ -5942,7 +5952,7 @@ const HINTS := {
 	"poly": "«Полигон»: стреляйте по фигурам за опыт. Клавиши 1–8 или панель слева — прокачка характеристик.\nНа 15, 30 и 45 уровне — новый класс (Tab). После гибели остаётся 60% опыта.",
 	"race": "«Гонки»: проезжайте чекпоинты по порядку (жёлтое кольцо и стрелка у танка) — первый на финише выигрывает заезд.\nСтрельбы нет: подбирайте капсулы с предметами и применяйте их ЛКМ или E (нитро, дрон, ЭМИ-мина, щит…). Отстающим выпадают предметы сильнее. Грязь тормозит, на льду заносит, жёлтые стрелки ускоряют.",
 	"live": "Живая карта: в портал заезжайте танком или стреляйте — вылетит из второго того же цвета.\nСтальные стены с полосами ездят и толкают танки, снаряды от них отскакивают. Лента тащит по стрелкам.",
-	"football": "«Футбол»: забейте мяч в чужие ворота — его толкают и корпус, и выстрелы, и взрывы. Нужное число голов написано вверху.\nПосле гола пропустившие берут карточку. Уничтоженный танк вернётся через 3 секунды: это шанс для атаки, но очков за него нет.",
+	"football": "«Футбол»: забейте мяч в чужие ворота — его толкают и корпус, и выстрелы, и взрывы. Снаряды от стен не отскакивают.\nПосле гола пропустившие берут карточку. Уничтоженный танк вернётся через 3 секунды: это шанс для атаки, но очков за него нет.",
 	"hill": "«Царь горы»: стойте в круге в центре карты. Пока вы там один, капает по очку в секунду; если рядом соперник — гора спорная и очков нет никому.\nКто первым наберёт нужные очки, выигрывает раунд, остальные берут карточку. Уничтоженный танк вернётся через 3 секунды.",
 	"cannon": "«Канонада»: зажмите левую кнопку мыши и тяните от танка — направление и сила выстрела. Пробел — огонь.\nСтрелки — точная наводка, A / D — проехать немного в свой ход, колёсико или 1–9 — снаряд. Ветер сносит снаряды, взрывы роют холмы, упасть с высоты больно. Набор оружия каждый раунд новый.",
 	"siege": "«Штурм»: сейчас стройка. Выберите внизу постройку и ставьте ЛКМ на своей базе (ПКМ или R — повернуть стену).\n«Улучшить танк» — карточка до конца матча. В бою везите вражеский флаг к себе на базу; монеты копятся до следующей стройки. Свои стены пропускают своих. Колёсико (G) — метка союзникам.",

@@ -406,6 +406,35 @@ func synergy_step(card_id: String, owned: Array) -> Array:
 var arena_cards := false
 var race_cards := false   # «Гонки»: предлагаются только гоночные карточки
 var cannon_cards := false # «Канонада»: только её карточки
+var football := false     # «Футбол»: снаряды не отскакивают, карточки на рикошет усиливают удар по мячу
+
+## Что пишем на карточках в «Футболе». Проценты сверяет с kick_mult() проверка --cards-test.
+const FOOTBALL_DESC := {
+	"rubber": "+30% к удару\nснарядом по мячу",
+	"angry": "+45% к удару\nснарядом по мячу",
+	"stern": "+1 снаряд назад\n(вас не ранит)\n+15% к удару по мячу",
+	"spring": "+45% к удару\nснарядом по мячу",
+	"bouncer": "+45% к удару\nснарядом по мячу\n+5% урона",
+	"frag": "+30% к удару\nснарядом по мячу",
+	"rr_ricochet": "+100% к удару\nснарядом по мячу\n+40% урона",
+	"syn_boomerang": "+15% к удару по мячу\nсильнее самонаведение",
+	"syn_cluster": "+30% к удару\nснарядом по мячу",
+	"syn_pinball": "+40% к удару\nснарядом по мячу",
+	"ab_wall": "СПОСОБНОСТЬ (ПКМ / E)\nукрытие впереди на 6 с,\nне пускает и мяч\nперезарядка 8 с",
+}
+
+
+## Описание карточки (без перевода) с учётом режима.
+func desc(id: String) -> String:
+	if football and FOOTBALL_DESC.has(id):
+		return FOOTBALL_DESC[id]
+	return str(get_card(id)["desc"])
+
+
+## Во сколько раз сильнее снаряд бьёт по мячу: сюда уходит всё, что карточки дают рикошетам.
+func kick_mult(s: Dictionary) -> float:
+	var extra := maxi(0, int(s.get("bounces", 0)) - int(base_stats()["bounces"]))
+	return 1.0 + 0.15 * extra + float(s.get("bounce_dmg", 0.0)) + float(s.get("bounce_speed", 0.0)) + (0.3 if int(s.get("split", 0)) > 0 else 0.0)
 
 
 ## rare — шанс редкой карточки на каждое место; в одном выборе она не больше одной.
