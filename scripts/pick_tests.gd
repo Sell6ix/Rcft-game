@@ -133,13 +133,13 @@ func run() -> void:
 	game._start_bot_race()
 	await until(func(): return game.phase == game.Phase.FIGHT, 6.0)
 	var tk: Node2D = game.tanks[me]
-	game.race._host_stun(me, 1.3)
+	game.race._host_stun(me, 1.3, game.BOT_ID)
 	ok("гонки: оглушён", tk.spin_left > 1.2)
 	await wait(1.0)
-	game.race._host_stun(me, 1.3)
+	game.race._host_stun(me, 1.3, game.BOT_ID)
 	ok("гонки: второе оглушение подряд не продлевает", tk.spin_left < 0.4, "%.2f" % tk.spin_left)
 	await wait(2.0)
-	game.race._host_stun(me, 1.3)
+	game.race._host_stun(me, 1.3, game.BOT_ID)
 	ok("гонки: потом снова можно", tk.spin_left > 1.2)
 
 	print("[pick] ГОТОВО, ошибок: %d" % fails)

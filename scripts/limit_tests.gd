@@ -522,6 +522,8 @@ func test_many() -> void:
 	var n := 0
 	var bullets := 0
 	for r in 4:
+		# за время замера раунд мог кончиться сам — ждём следующего боя
+		await until(func(): return game.phase == game.Phase.FIGHT and not game.round_over_sent, 60.0)
 		game._host_finish_round(foe())
 		await pick("карточек %d, раунд %d" % [count, r + 1])
 		await fight()
