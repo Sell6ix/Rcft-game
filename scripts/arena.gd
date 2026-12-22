@@ -655,6 +655,8 @@ func host_on_death(victim: int, attacker: int) -> void:
 		poly.host_on_death(victim, attacker)
 		_respawn_at[victim] = clock + RESPAWN_TIME
 		return
+	if not active:
+		return  # раунд уже решён, идёт пауза перед итогами: добитые в неё танки ничего не меняют
 	var leader_before := ranking()
 	_wagon_pool.erase(victim)
 	if attacker != victim and game.tanks.has(attacker) and not game.tanks[attacker].dead and submode == "ffa":
@@ -704,8 +706,8 @@ func host_on_death(victim: int, attacker: int) -> void:
 		# финал с зоной: возрождений нет — выживает сильнейший
 		var alive: Array = []
 		for id in _round_ids:
-			if game.tanks.has(id) and not game.tanks[id].dead:
-				alive.append(id)
+			if game.tanks.has(id) and (not game.tanks[id].dead or _respawn_at.has(id)):
+				alive.append(id)  # погибший до зоны ещё вернётся
 		if alive.size() <= 1:
 			active = false
 			var w: int = alive[0] if alive.size() == 1 else (ranking()[0] if ranking().size() > 0 else victim)
@@ -849,11 +851,12 @@ func rpc_arena_card(id: int, card_id: String) -> void:
 		return
 	var s: Dictionary = game.stats[id]
 	var old_max: float = s["max_hp"]
+	var old_shield := int(s["shield"])
 	Cards.apply(s, card_id)
 	var t: Node2D = game.tanks[id]
-	t.hp += float(s["max_hp"]) - old_max
-	if card_id == "shield":
-		t.shield_left += 1
+	if not t.dead:
+		t.hp = maxf(1.0, t.hp + float(s["max_hp"]) - old_max)  # «Стеклянная пушка» не должна убивать раненого
+		t.shield_left += int(s["shield"]) - old_shield  # все карточки со щитом действуют сразу
 	game.cards_taken[id].append(card_id)
 	if (rounds_mode and submode == "ffa") or submode == "siege":
 		_add_perm(id, card_id)
@@ -1081,7 +1084,7 @@ func _host_zone_damage(delta: float) -> void:
 			for id in game.tanks:
 				var t: Node2D = game.tanks[id]
 				if not t.dead and t.position.distance_to(zone_center) > zone_radius():
-					game.host_damage(id, ZONE_DPS * 0.5, id)
+					game.host_damage(id, ZONE_DPS * 0.5, id, true)
 
 
 func _tick_events_local(delta: float) -> void:
@@ -1264,7 +1267,7 @@ func _spawn_wave(w: int) -> void:
 		_enemy_counter += 1
 		var s := Cards.base_stats()
 		s["max_hp"] *= 0.7 + 0.1 * w
-		s["damage"] *= 0.8 + 0.06 * w
+		s["damage"] *= 0.735 + 0.055 * w
 		s["speed"] *= 0.85
 		s["cooldown"] *= 1.4
 		s["reload"] *= 1.3

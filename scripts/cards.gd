@@ -5,7 +5,7 @@ const BASE_STATS := {
 	"max_hp": 100.0,
 	"speed": 170.0,        # пикс/с
 	"turn_speed": 3.0,     # рад/с
-	"damage": 34.0,
+	"damage": 37.0,        # 3 попадания на 100–111 здоровья: прибавка в +10 сама по себе не даёт лишний удар
 	"bullet_speed": 560.0,
 	"bounces": 2,
 	"cooldown": 0.3,       # между выстрелами
@@ -85,7 +85,7 @@ const SYNERGIES := [
 	{"id": "syn_blizzard", "needs": ["frost", "boom"], "name": "★ Вьюга", "desc": "взрывы замораживают\nвсех вокруг\nзамедление сильнее\nвзрыв больше\n+15% урона", "color": Color("ffd84a")},
 	{"id": "syn_inferno", "needs": ["fire", "rapid"], "name": "★ Пекло", "desc": "поджог ×2\nвзрывы и осколки\nтоже поджигают", "color": Color("ffd84a")},
 	{"id": "syn_executioner", "needs": ["lucky", "execute"], "name": "★ Палач", "desc": "шанс крита 30%\nкрит ×2.5", "color": Color("ffd84a")},
-	{"id": "syn_bastion", "needs": ["barrier", "armor"], "name": "★ Бастион", "desc": "+20 здоровья\nщиты восстанавливаются\nкаждые 20 сек", "color": Color("ffd84a")},
+	{"id": "syn_bastion", "needs": ["barrier", "armor"], "name": "★ Бастион", "desc": "+20 здоровья\nщиты восстанавливаются\nкаждые 10 сек", "color": Color("ffd84a")},
 	{"id": "syn_pinball", "needs": ["bouncer", "spring"], "name": "★ Пинбол", "desc": "+1 рикошет, +25% урона\nза каждый отскок\nсвои снаряды не ранят", "color": Color("ffd84a")},
 	{"id": "syn_supernova", "needs": ["nova", "boom"], "name": "★ Сверхновая", "desc": "взрыв при гибели\nвдвое больше и сильнее", "color": Color("ffd84a")},
 	{"id": "syn_storm", "needs": ["chain", "stun"], "name": "★ Гроза", "desc": "молния прыгает\nдважды, 60% урона\nи тоже контузит", "color": Color("9ae0ff")},
@@ -96,11 +96,11 @@ const SYNERGIES := [
 const CLASS_LEVEL := 5
 const CLASSES := [
 	{"id": "cls_ram", "name": "Таран", "desc": "+35 здоровья, +25% скорости\nудар корпусом — 30 урона\nчужие хвосты не ранят", "color": Color("ff6b3d")},
-	{"id": "cls_sniper", "name": "Дальнобой", "desc": "урон ×1.75, снаряд ×1.7\nпробивает одну цель\nстреляет реже\nвидит дальше", "color": Color("d0f4ff")},
+	{"id": "cls_sniper", "name": "Дальнобой", "desc": "урон ×1.6, снаряд ×1.6\nпробивает одну цель\nстреляет реже\nвидит дальше", "color": Color("d0f4ff")},
 	{"id": "cls_mortar", "name": "Мортира", "desc": "снаряды взрываются\n(большой радиус)\nмедленные, без рикошетов", "color": Color("ffb347")},
-	{"id": "cls_buckshot", "name": "Картечь", "desc": "залп из 5 снарядов\nбьёт вблизи, отбрасывает\nперезарядка быстрее", "color": Color("ffcf6b")},
+	{"id": "cls_buckshot", "name": "Картечь", "desc": "залп из 5 снарядов вблизи,\nотбрасывает врагов\n+25 здоровья\nперезарядка быстрее", "color": Color("ffcf6b")},
 	{"id": "cls_phantom", "name": "Призрак", "desc": "+15% скорости\nускорение без энергии\n(2 с, копится заново)\nв ускорении неуязвим", "color": Color("b9a6ff")},
-	{"id": "cls_hive", "name": "Улей", "desc": "+2 вагона сразу, лимит +4\nвагоны стреляют ×2 чаще\n−20% урона пушки", "color": Color("a3ff6b")},
+	{"id": "cls_hive", "name": "Улей", "desc": "+2 вагона сразу, лимит +4\nвагоны стреляют ×2 чаще\nи прочнее в 1.5 раза\n−10% урона пушки", "color": Color("a3ff6b")},
 ]
 
 const CARDS := [
@@ -109,9 +109,9 @@ const CARDS := [
 	{"id": "turbo", "name": "Турбонаддув", "desc": "+30% скорости\n+20% поворота", "color": Color("6ec6ff")},
 	{"id": "armor", "name": "Толстая броня", "desc": "+40 здоровья\n−12% скорости", "color": Color("b0b0b0")},
 	{"id": "rapid", "name": "Скорострельность", "desc": "−40% задержки выстрела\n+1 снаряд в магазине\n−10% урона", "color": Color("ffe066")},
-	{"id": "heavy", "name": "Тяжёлый калибр", "desc": "+60% урона, крупные снаряды\n−20% скорости снаряда", "color": Color("ff6b6b")},
+	{"id": "heavy", "name": "Тяжёлый калибр", "desc": "+60% урона\nкрупные снаряды\n−20% скорости снаряда\n−20% темпа перезарядки", "color": Color("ff6b6b")},
 	{"id": "mag", "name": "Большой магазин", "desc": "+3 снаряда в магазине", "color": Color("c9a0ff")},
-	{"id": "loader", "name": "Автомат заряжания", "desc": "−45% времени перезарядки", "color": Color("9ad0c2")},
+	{"id": "loader", "name": "Автомат заряжания", "desc": "+80% темпа перезарядки", "color": Color("9ad0c2")},
 	{"id": "vampire", "name": "Вампир", "desc": "Лечит 25% нанесённого урона\n+10 здоровья", "color": Color("e05a8a")},
 	{"id": "boom", "name": "Фугас", "desc": "Снаряды взрываются\nурон по площади\n(свой взрыв не ранит)", "color": Color("ff8c42")},
 	{"id": "shield", "name": "Энергощит", "desc": "Блокирует первое\nпопадание; щит\nвосстанавливается\nкаждый раунд/волну", "color": Color("5ad1ff")},
@@ -120,19 +120,19 @@ const CARDS := [
 	{"id": "frost", "name": "Ледяные снаряды", "desc": "попадание замедляет\nцель на 40% (1.5 с)\n+5% урона", "color": Color("9be7ff")},
 	{"id": "fire", "name": "Зажигалка", "desc": "попадание поджигает:\n9 урона в секунду, 3 с", "color": Color("ff7a2a")},
 	{"id": "knock", "name": "Ударный снаряд", "desc": "попадание отбрасывает цель\n+10% урона", "color": Color("e8c07a")},
-	{"id": "stern", "name": "Кормовое орудие", "desc": "+1 снаряд назад\nпри каждом выстреле\n+1 рикошет", "color": Color("8fb3ff")},
+	{"id": "stern", "name": "Кормовое орудие", "desc": "+1 снаряд назад\n(вас не ранит)\n+1 рикошет", "color": Color("8fb3ff")},
 	{"id": "drone", "name": "Ремдрон", "desc": "лечит 6 здоровья в секунду,\nесли 3 с не получали урон", "color": Color("7ee0b0")},
-	{"id": "glass", "name": "Стеклянная пушка", "desc": "+55% урона\n−25 здоровья", "color": Color("e0f0ff")},
+	{"id": "glass", "name": "Стеклянная пушка", "desc": "+55% урона\n−25 здоровья\n−30% темпа перезарядки", "color": Color("e0f0ff")},
 	{"id": "optics", "name": "Оптика", "desc": "+35% скорости снаряда\n+20% урона\n−1 снаряд в магазине", "color": Color("c0e8ff")},
 	{"id": "tracks", "name": "Спортивные гусеницы", "desc": "+50% поворота\n+12% скорости", "color": Color("ffd27a")},
 	{"id": "spring", "name": "Пружина", "desc": "каждый рикошет\nразгоняет снаряд на 30%\n+1 рикошет", "color": Color("b6ff7a")},
-	{"id": "cannonball", "name": "Ядро", "desc": "снаряды вдвое крупнее\n+25% урона\n−20% скорости снаряда", "color": Color("8a8a9a")},
-	{"id": "overclock", "name": "Разгон", "desc": "−30% задержки выстрела\n+30% времени перезарядки", "color": Color("ff9a3d")},
-	{"id": "medkit", "name": "Аптечка", "desc": "+15 здоровья\nуничтожение врага\nлечит 45 здоровья", "color": Color("ff8a8a")},
+	{"id": "cannonball", "name": "Ядро", "desc": "снаряды вдвое крупнее\n+25% урона\n−10% скорости снаряда", "color": Color("8a8a9a")},
+	{"id": "overclock", "name": "Разгон", "desc": "вдвое быстрее стреляет\n+1 снаряд в магазине\n−20% темпа перезарядки", "color": Color("ff9a3d")},
+	{"id": "medkit", "name": "Аптечка", "desc": "+10 здоровья\nуничтожение врага\nлечит 45 здоровья", "color": Color("ff8a8a")},
 	{"id": "lucky", "name": "Счастливый снаряд", "desc": "15% шанс\nнанести двойной урон", "color": Color("ffe38a")},
 	{"id": "execute", "name": "Добивание", "desc": "+80% урона по целям\nс здоровьем ниже 35%", "color": Color("c0392b")},
-	{"id": "barrier", "name": "Двойной щит", "desc": "+1 щит на раунд\n−12% скорости", "color": Color("7ad7ff")},
-	{"id": "quickload", "name": "Быстрая обойма", "desc": "−20% перезарядки\n+1 снаряд в магазине", "color": Color("a0e0c0")},
+	{"id": "barrier", "name": "Живой щит", "desc": "+1 щит; сбитый щит\nвозвращается через 20 с\n−12% скорости", "color": Color("7ad7ff")},
+	{"id": "quickload", "name": "Быстрая обойма", "desc": "+25% темпа перезарядки\n+1 снаряд в магазине", "color": Color("a0e0c0")},
 	{"id": "longbarrel", "name": "Длинный ствол", "desc": "+25% скорости снаряда\n+12% урона\nразброс вдвое меньше", "color": Color("d8d0ff")},
 	{"id": "rage", "name": "Ярость", "desc": "чем меньше здоровья,\nтем быстрее стрельба\n(до ×2.5), +10 здоровья", "color": Color("ff3b3b")},
 	{"id": "bouncer", "name": "Попрыгунчик", "desc": "+3 рикошета\n+5% урона", "color": Color("7affc4")},
@@ -168,12 +168,13 @@ const CARDS := [
 	{"id": "anchor", "name": "Якорь", "desc": "+15 здоровья\nвас почти не сдвинуть:\nотброс −70%\n−5% скорости", "color": Color("7a8a9a")},
 	{"id": "adrenaline", "name": "Адреналин", "desc": "после попадания по вам\n+35% скорости на 1.5 с\n+10 здоровья", "color": Color("ff5a8a")},
 	{"id": "glance", "name": "Покатая броня", "desc": "20% шанс, что\nвражеский снаряд\nсоскользнёт без урона", "color": Color("a0b8c8")},
-	{"id": "rc_tank", "race": true, "name": "Большой баллон", "desc": "ГОНКИ\nнитро длится\nна 60% дольше", "color": Color("ff9a3d")},
+	{"id": "rc_tank", "race": true, "name": "Большой баллон", "desc": "ГОНКИ\nнитро длится\nвдвое дольше", "color": Color("ff9a3d")},
 	{"id": "rc_pockets", "race": true, "name": "Второй отсек", "desc": "ГОНКИ\nможно везти\nдва предмета", "color": Color("c9a0ff")},
 	{"id": "rc_luck", "race": true, "name": "Счастливая капсула", "desc": "ГОНКИ\nпредметы сильнее,\nкак у отстающих", "color": Color("ffe066")},
-	{"id": "rc_gyro", "race": true, "name": "Гироскоп", "desc": "ГОНКИ\nоглушение\nвдвое короче", "color": Color("8ad8ff")},
+	{"id": "rc_gyro", "race": true, "name": "Гироскоп", "desc": "ГОНКИ\nоглушение\nвтрое короче", "color": Color("8ad8ff")},
 	{"id": "rc_tires", "race": true, "name": "Шипы на шинах", "desc": "ГОНКИ\nгрязь и лёд\nне мешают", "color": Color("a0b8c8")},
-	{"id": "rc_engine", "race": true, "name": "Тюнинг мотора", "desc": "ГОНКИ\n+8% скорости\n+15% поворота", "color": Color("ff6b6b")},
+	{"id": "rc_engine", "race": true, "name": "Тюнинг мотора", "desc": "ГОНКИ\n+5% скорости\n+15% поворота", "color": Color("ff6b6b")},
+	{"id": "rc_drift", "race": true, "name": "Подвеска", "desc": "ГОНКИ\n+40% поворота\n+4% скорости", "color": Color("ffd27a")},
 	{"id": "rc_magnet", "race": true, "name": "Магнит", "desc": "ГОНКИ\nкапсулы подбираются\nиздалека", "color": Color("7affc4")},
 	{"id": "homing", "name": "Самонаведение", "desc": "Снаряды доворачивают\nк противнику\n−25% урона", "color": Color("a3ff6b")},
 ]
@@ -312,7 +313,8 @@ func random_options(count: int, rng: RandomNumberGenerator, owned: Array = [], p
 		for c in CARDS:
 			if c.get("race", false):
 				ids.append(c["id"])
-		ids += ["turbo", "tracks", "light", "anchor"]
+		# обычные карточки скорости («Турбонаддув», «Облегчённый корпус», «Спортивные гусеницы») сюда не входят:
+		# по прогонам ботов они решали гонку сами по себе
 		var fresh0: Array = ids.filter(func(x): return not owned.has(x))
 		var out0: Array = []
 		var pool0: Array = fresh0 if fresh0.size() >= count else ids
@@ -367,18 +369,21 @@ func apply(s: Dictionary, card_id: String) -> void:
 		return
 	match card_id:
 		"rc_tank":
-			s["nitro_k"] *= 1.6
+			s["nitro_k"] *= 2.0
 		"rc_pockets":
 			s["item_slots"] += 1
 		"rc_luck":
 			s["item_luck"] += 1.0
 		"rc_gyro":
-			s["stun_res"] = maxf(s["stun_res"], 0.5)
+			s["stun_res"] = maxf(s["stun_res"], 0.67)
 		"rc_tires":
 			s["all_terrain"] = 1
 		"rc_engine":
-			s["speed"] *= 1.08
+			s["speed"] *= 1.05
 			s["turn_speed"] *= 1.15
+		"rc_drift":
+			s["turn_speed"] *= 1.4
+			s["speed"] *= 1.04
 		"rc_magnet":
 			s["pick_r"] *= 2.0
 		"chain":
@@ -419,7 +424,7 @@ func apply(s: Dictionary, card_id: String) -> void:
 			s["damage"] *= 1.25
 		"syn_bloodshield":
 			s["shield"] += 1
-			s["shield_regen"] = 28.0
+			s["shield_regen"] = _faster_regen(s, 28.0)
 		"syn_squall":
 			s["ammo"] += 4
 			s["reload"] *= 0.4
@@ -434,9 +439,10 @@ func apply(s: Dictionary, card_id: String) -> void:
 		"cls_buckshot":
 			s["class"] = card_id
 			s["shots"] += 4
+			s["max_hp"] += 25.0
 			s["spread"] = maxf(s["spread"], 0.15)
-			s["damage"] *= 0.5
-			s["bullet_life"] = 0.75
+			s["damage"] *= 0.58
+			s["bullet_life"] = 0.9
 			s["bounces"] = mini(s["bounces"], 1)
 			s["reload"] *= 0.8
 			s["knock"] += 25.0
@@ -461,6 +467,7 @@ func apply(s: Dictionary, card_id: String) -> void:
 		"glass":
 			s["damage"] *= 1.55
 			s["max_hp"] = maxf(40.0, s["max_hp"] - 25.0)
+			s["reload"] *= 1.45
 		"optics":
 			s["bullet_speed"] *= 1.35
 			s["damage"] *= 1.2
@@ -473,7 +480,7 @@ func apply(s: Dictionary, card_id: String) -> void:
 			s["crit_mult"] = 2.5
 		"syn_bastion":
 			s["max_hp"] += 20.0
-			s["shield_regen"] = 20.0 if s["shield_regen"] <= 0.0 else minf(s["shield_regen"], 20.0)
+			s["shield_regen"] = _faster_regen(s, 10.0)
 		"syn_pinball":
 			s["bounces"] += 1
 			s["bounce_dmg"] += 0.25
@@ -487,19 +494,21 @@ func apply(s: Dictionary, card_id: String) -> void:
 		"cannonball":
 			s["bullet_size"] *= 2.0
 			s["damage"] *= 1.25
-			s["bullet_speed"] *= 0.8
+			s["bullet_speed"] *= 0.9
 		"overclock":
-			s["cooldown"] *= 0.7
-			s["reload"] *= 1.3
+			s["cooldown"] *= 0.5
+			s["ammo"] += 1
+			s["reload"] *= 1.25
 		"medkit":
 			s["kill_heal"] += 45.0
-			s["max_hp"] += 15.0
+			s["max_hp"] += 10.0
 		"lucky":
 			s["crit"] += 0.15
 		"execute":
 			s["execute"] += 0.8
 		"barrier":
 			s["shield"] += 1
+			s["shield_regen"] = _faster_regen(s, 20.0)
 			s["speed"] *= 0.88
 		"plate":
 			s["max_hp"] += 45.0
@@ -560,9 +569,10 @@ func apply(s: Dictionary, card_id: String) -> void:
 			s["ram_dmg"] += 30.0
 		"cls_sniper":
 			s["class"] = card_id
-			s["damage"] *= 1.75
-			s["bullet_speed"] *= 1.7
-			s["cooldown"] *= 1.7
+			s["damage"] *= 1.6
+			s["bullet_speed"] *= 1.6
+			s["cooldown"] *= 2.3
+			s["reload"] *= 1.25
 			s["pierce"] += 1
 			s["zoom"] = 1.35
 		"cls_mortar":
@@ -576,8 +586,9 @@ func apply(s: Dictionary, card_id: String) -> void:
 			s["class"] = card_id
 			s["wagon_extra"] += 2
 			s["wagon_cap"] += 4
+			s["wagon_hp"] *= 1.5
 			s["wagon_rate"] *= 2.0
-			s["damage"] *= 0.8
+			s["damage"] *= 0.9
 		"twin":
 			s["shots"] += 1
 			s["damage"] *= 0.75
@@ -597,6 +608,7 @@ func apply(s: Dictionary, card_id: String) -> void:
 			s["damage"] *= 1.6
 			s["bullet_size"] *= 1.6
 			s["bullet_speed"] *= 0.8
+			s["reload"] *= 1.25
 		"mag":
 			s["ammo"] += 3
 		"loader":
@@ -626,8 +638,14 @@ func apply(s: Dictionary, card_id: String) -> void:
 		"wg_repair":
 			s["wagon_regen"] = 1
 		"homing":
-			s["homing"] += 0.8
+			s["homing"] += 0.55
 			s["damage"] *= 0.75
+
+
+## Восстановление щита: из нескольких карточек действует самая быстрая.
+func _faster_regen(s: Dictionary, sec: float) -> float:
+	var cur := float(s["shield_regen"])
+	return sec if cur <= 0.0 else minf(cur, sec)
 
 
 func _apply_poly_class(s: Dictionary, c: String) -> void:

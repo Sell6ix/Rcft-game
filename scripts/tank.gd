@@ -64,6 +64,9 @@ var _sync_flip := false
 var _ai_goal := Vector2.ZERO
 var _ai_goal_timer := 0.0
 var _ai_fire_delay := 0.0
+var _ai_steer_timer := 0.0
+var _ai_detour := 0.0        # на сколько отклониться от прямой к цели, чтобы объехать препятствие
+var _ai_side := 1.0          # с какой стороны объезжаем: не меняем без нужды, иначе бот мечется
 
 
 func setup(p_game: Node, p_id: int, p_color: Color, p_stats: Dictionary, pos: Vector2, rot: float, p_ai: bool) -> void:
@@ -429,7 +432,11 @@ func _ai_think(delta: float) -> Array:
 		_ai_goal = enemy.position  # таран идёт в лобовую
 	if game.race.on and game.mode == "duel":
 		return _ai_race(delta, enemy, fire)
-	var diff := wrapf((_ai_goal - position).angle() - rotation, -PI, PI)
+	_ai_steer_timer -= delta
+	if _ai_steer_timer <= 0.0:
+		_ai_steer_timer = 0.12
+		_ai_detour = _ai_pick_detour((_ai_goal - position).angle(), position.distance_to(_ai_goal))
+	var diff := wrapf((_ai_goal - position).angle() + _ai_detour - rotation, -PI, PI)
 	var turn := clampf(diff * 2.0, -1.0, 1.0)
 	var fwd := 1.0 if absf(diff) < 0.8 else 0.25
 	if get_real_velocity().length() < 10.0 and _ai_goal_timer < 1.0:
@@ -446,6 +453,33 @@ func _ai_think(delta: float) -> Array:
 			"block": ab = d < 320.0 and hp < float(st["max_hp"]) * 0.7
 			_: ab = d < 450.0
 	return [fwd, turn, fire, boost, ab]
+
+
+## Объезд стен: ближайшее к цели направление, в котором танк проедет корпусом.
+func _ai_pick_detour(want: float, dist: float) -> float:
+	var look := minf(dist, 110.0 + radius)
+	if look < 25.0:
+		return 0.0
+	if _ai_way_clear(want, look):
+		return 0.0
+	for off in [0.45, 0.9, 1.35, 1.8, 2.3]:
+		for side in [_ai_side, -_ai_side]:
+			if _ai_way_clear(want + off * side, 90.0 + radius):
+				_ai_side = side
+				return off * side
+	return 0.0
+
+
+func _ai_way_clear(ang: float, look: float) -> bool:
+	var space := get_world_2d().direct_space_state
+	var fwd := Vector2.RIGHT.rotated(ang)
+	var edge := fwd.orthogonal() * (radius + 3.0)
+	for k in [-1.0, 1.0]:
+		var from: Vector2 = position + edge * k
+		var q := PhysicsRayQueryParameters2D.create(from, from + fwd * look, collision_mask & ~2)
+		if not space.intersect_ray(q).is_empty():
+			return false
+	return true
 
 
 ## Активная способность. Движение (рывок) — сразу у себя, остальное через game.

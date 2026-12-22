@@ -3,20 +3,19 @@ extends Node2D
 
 var owner_id := 0
 var color := Color.WHITE
-var armed_at := 0.0
-var born := 0.0
+var age := 0.0   # игровое время с момента установки
 
 
 func _ready() -> void:
-	born = Time.get_ticks_msec() / 1000.0
 	z_index = -1
 
 
 func is_armed() -> bool:
-	return Time.get_ticks_msec() / 1000.0 - born > 0.6 / maxf(Engine.time_scale, 0.01)
+	return age > 0.6
 
 
-func _process(_d: float) -> void:
+func _process(delta: float) -> void:
+	age += delta
 	queue_redraw()
 
 

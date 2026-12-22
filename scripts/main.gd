@@ -348,6 +348,9 @@ func _handle_cmdline() -> void:
 			Engine.time_scale = 2.0
 			ip_edit.text = a.substr(12)
 			call_deferred("_on_join_ip")
+		elif a.begins_with("--time-scale="):
+			# после --autotest*: 1 — точный расчёт физики (по умолчанию автотесты идут грубо, ×4)
+			Engine.time_scale = float(a.substr(13))
 		elif a.begins_with("--fake-version="):
 			Profile.sent_version = a.substr(15)
 		elif a.begins_with("--quit-after="):
@@ -1387,7 +1390,7 @@ func _lobby_start_siege() -> void:
 
 func _lobby_start_poly() -> void:
 	var humans := _lobby_humans()
-	var bots := bots_to_add(8 - humans.size())
+	var bots := bots_to_add((6 if bot_setting < 0 else 8) - humans.size())  # «авто» — как в игре с ботами
 	if humans.size() + bots < 2:
 		lobby_status.text = "На полигоне нужно хотя бы двое: позовите друга или включите ботов."
 		return
@@ -1398,7 +1401,7 @@ func _start_bot_coop() -> void:
 	Net.leave()
 	names = {1: my_name()}
 	profiles = {1: Profile.public_info()}
-	arena.host_start([1], "coop")
+	arena.host_start([1], "coop", clampi(bot_setting, 0, 3))
 
 
 ## humans → команды: 2 игрока 1v1, иначе 2v2 с ботами-напарниками.
@@ -1738,8 +1741,8 @@ func rpc_spawn_shot(owner_id: int, pos: Vector2, angle: float, shot_id: int, wag
 		b.color = color
 		if int(s.get("no_self", 0)) > 0:
 			b.owner_immune = true
-		if wagon >= 0:
-			b.owner_immune = true
+		if wagon >= 0 or i >= n:
+			b.owner_immune = true  # вагоны и кормовые орудия своего танка не ранят
 		bullet_layer.add_child(b)
 	if Profile.fx_low:
 		pass
@@ -1802,8 +1805,9 @@ func host_check_bullet(b: Node2D) -> void:
 			continue
 		if hit_mult > 0.0:
 			var os: Dictionary = stats.get(b.owner_id, {})   # стрелок мог уже выйти из матча
-			var mult: float = 1.0 + float(os.get("bounce_dmg", 0.0)) * b.bounces_done
-			if b.effects and randf() < float(os.get("crit", 0.0)):
+			# по себе свой рикошет бьёт обычным уроном: бонусы карточек — только против врагов
+			var mult: float = 1.0 if own else 1.0 + float(os.get("bounce_dmg", 0.0)) * b.bounces_done
+			if b.effects and not own and randf() < float(os.get("crit", 0.0)):
 				mult *= float(os.get("crit_mult", 2.0))
 				rpc_float.rpc(t.position + Vector2(0, -30), "КРИТ!", Color(1, 0.85, 0.2))
 			if b.effects and float(os.get("execute", 0.0)) > 0.0 and t.hp < float(t.st["max_hp"]) * 0.35:
@@ -1824,9 +1828,10 @@ func host_check_bullet(b: Node2D) -> void:
 				b.hit_ids.append(id)  # рельсотрон: летит дальше
 			else:
 				rpc_remove_bullet.rpc(String(b.name), pos)
-			host_damage(id, dmg, owner_id)
+			var pierced := host_damage(id, dmg, owner_id)
 			if fx_on:
-				host_hit_effects(id, owner_id, bdir)
+				if pierced:
+					host_hit_effects(id, owner_id, bdir)  # щит останавливает и лёд, и огонь
 				if float(os.get("chain", 0.0)) > 0.0:
 					_host_chain(id, owner_id, pos, dmg)
 			if explode > 0.0:
@@ -1855,8 +1860,7 @@ func _host_chain(first: int, owner_id: int, from: Vector2, dmg: float) -> void:
 		hit.append(best)
 		var to: Vector2 = tanks[best].position
 		rpc_chain_fx.rpc(p, to)
-		host_damage(best, dmg * float(s["chain"]), owner_id)
-		if int(s.get("chain_jumps", 1)) > 1:
+		if host_damage(best, dmg * float(s["chain"]), owner_id) and int(s.get("chain_jumps", 1)) > 1:
 			host_hit_effects(best, owner_id, (to - p).normalized())
 		p = to
 
@@ -2058,14 +2062,14 @@ func host_explosion(pos: Vector2, owner_id: int, dmg: float, radius: float, excl
 		if id == exclude or tanks[id].dead or same_team(id, owner_id) or (id == owner_id and not hurts_owner):
 			continue
 		if tanks[id].position.distance_to(pos) < radius + tanks[id].radius:
-			host_damage(id, dmg, owner_id)
-			if stats.has(owner_id) and int(stats[owner_id].get("aoe_status", 0)) > 0:
+			if host_damage(id, dmg, owner_id) and stats.has(owner_id) and int(stats[owner_id].get("aoe_status", 0)) > 0:
 				host_hit_effects(id, owner_id, (tanks[id].position - pos).normalized())
 
 
 ## Эффекты карточек при попадании: лёд, огонь, отбрасывание (решает хост).
 var _burns: Dictionary = {}      # id -> [осталось, урон/с, кто поджёг]
-var _last_hit: Dictionary = {}   # id -> мс последнего урона (для ремдрона)
+var _last_hit: Dictionary = {}   # id -> когда был последний урон, по _fx_clock (для ремдрона)
+var _fx_clock := 0.0             # игровое время хоста, с: не зависит от просадок и ускорения
 var _regen_acc: Dictionary = {}
 var _burn_acc := 0.0
 
@@ -2129,19 +2133,21 @@ func _host_tick_effects(delta: float) -> void:
 	if _burn_acc >= 0.5:
 		_burn_acc = 0.0
 		for id in _burns.keys():
+			if not _burns.has(id):
+				continue  # урон другому горящему закончил раунд, огонь уже сброшен
 			var b: Array = _burns[id]
 			b[0] -= 0.5
 			if not tanks.has(id) or tanks[id].dead or b[0] < 0.0:
 				_burns.erase(id)
 				continue
-			host_damage(id, float(b[1]) * 0.5, int(b[2]))
-	var now := Time.get_ticks_msec()
+			host_damage(id, float(b[1]) * 0.5, int(b[2]), true)
+	_fx_clock += delta
 	for id in tanks:
 		var t: Node2D = tanks[id]
 		var regen := float(t.st.get("regen", 0.0))
 		if regen <= 0.0 or t.dead or t.hp >= float(t.st["max_hp"]):
 			continue
-		if now - int(_last_hit.get(id, 0)) < 3000:
+		if _fx_clock - float(_last_hit.get(id, -10.0)) < 3.0:
 			continue
 		_regen_acc[id] = float(_regen_acc.get(id, 0.0)) + delta
 		if _regen_acc[id] >= 0.5:
@@ -2149,29 +2155,30 @@ func _host_tick_effects(delta: float) -> void:
 			rpc_set_hp.rpc(id, minf(t.hp + regen * 0.5, float(t.st["max_hp"])), t.shield_left, false)
 
 
-func host_damage(victim: int, dmg: float, attacker: int) -> void:
+## Возвращает true, если урон дошёл до брони (не остановлен щитом, «Блоком» или защитой после появления).
+## dot — урон со временем (горение): щит им не снимается, а ответный залп «Ежа» не вызывается.
+func host_damage(victim: int, dmg: float, attacker: int, dot: bool = false) -> bool:
 	var t: Node2D = tanks.get(victim)
 	if t == null or t.dead:
-		return
+		return false
 	if t.protect_left > 0.0:
-		return
+		return false
 	if tutorial.on and not tutorial.can_hurt(victim):
-		return
+		return false
 	if debug_god and victim > 0:
-		return  # отладка: игроки бессмертны
+		return false  # отладка: игроки бессмертны
 	if t.block_left > 0.0 and attacker != victim:
-		return  # способность «Блок»
+		return false  # способность «Блок»
 	if t.boosting and int(t.st.get("phase_boost", 0)) > 0 and attacker != victim:
-		return  # Призрак: во время ускорения неуязвим
-	_last_hit[victim] = Time.get_ticks_msec()
-	if int(t.st.get("spikes", 0)) > 0 and attacker != victim:
-		var now := Time.get_ticks_msec()
-		if now - int(_hedgehog_cd.get(victim, -10000)) > 400:
-			_hedgehog_cd[victim] = now
+		return false  # Призрак: во время ускорения неуязвим
+	_last_hit[victim] = _fx_clock
+	if int(t.st.get("spikes", 0)) > 0 and attacker != victim and not dot:
+		if _fx_clock - float(_hedgehog_cd.get(victim, -10.0)) > 0.4:
+			_hedgehog_cd[victim] = _fx_clock
 			rpc_hedgehog.rpc(victim, randi())
-	if t.shield_left > 0:
+	if t.shield_left > 0 and not dot:
 		rpc_set_hp.rpc(victim, t.hp, t.shield_left - 1, true)
-		return
+		return false
 	var new_hp: float = t.hp - dmg
 	recap.on_damage(attacker, victim, minf(dmg, maxf(0.0, t.hp)))
 	rpc_set_hp.rpc(victim, new_hp, t.shield_left, true)
@@ -2203,6 +2210,7 @@ func host_damage(victim: int, dmg: float, attacker: int) -> void:
 			race.host_on_death(victim)
 		else:
 			_host_check_round_end()
+	return true
 
 
 var _hedgehog_cd: Dictionary = {}
@@ -2247,11 +2255,13 @@ func _physics_process(delta: float) -> void:
 		var regen := float(t.st.get("shield_regen", 0.0))
 		if regen <= 0.0 or t.dead:
 			continue
+		if t.shield_left >= int(t.st["shield"]):
+			_shield_timers[id] = 0.0  # отсчёт идёт с момента, когда щит сбили
+			continue
 		_shield_timers[id] = float(_shield_timers.get(id, 0.0)) + delta
 		if _shield_timers[id] >= regen:
 			_shield_timers[id] = 0.0
-			if t.shield_left < int(t.st["shield"]):
-				rpc_set_hp.rpc(id, t.hp, t.shield_left + 1, false)
+			rpc_set_hp.rpc(id, t.hp, t.shield_left + 1, false)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -2570,6 +2580,7 @@ func show_arena_over(order: Array) -> void:
 		print("[autotest] ARENA OVER ", lines)
 		for id in order:
 			print("[arenastat] %s %d %d" % [stats.get(id, {}).get("class", "-"), arena.score[id], arena.kills[id]])
+			print("[arenacards] ", JSON.stringify({"place": order.find(id), "kills": arena.kills[id], "lvl": arena.level.get(id, 0), "cards": cards_taken.get(id, [])}))
 		_autotest_end()
 
 
@@ -2926,7 +2937,7 @@ const OPT_CAPTIONS := {"bots": "Боты", "allies": "Боты-союзники"
 	"format": "Формат", "poly_teams": "Команды", "siege_solo": "Базы"}
 const MODE_NOTES := [
 	"2–3 игрока, боты добирают до 3. Последний выживший берёт раунд, остальные — карточку.",
-	"До 8 танков на большой карте. Энергия → уровни → карточки, на 5-м уровне класс.",
+	"До 6 танков на большой карте. Энергия → уровни → карточки, на 5-м уровне класс.",
 	"Все вместе против волн. Каждая 5-я волна — босс.",
 	"Ровно 2 игрока, до 5 побед. Проигравший раунд берёт карточку.",
 	"Две команды по двое; если людей меньше — боты в пару.",
@@ -3091,7 +3102,8 @@ func _lobby_start_teams() -> void:
 
 func _lobby_start_arena() -> void:
 	var humans := _lobby_humans()
-	var bots := bots_to_add(arena.TOTAL_TANKS - humans.size())
+	# «авто» — добиваем до ARENA_TANKS, как и в игре с ботами; вручную можно поставить больше
+	var bots := bots_to_add((arena.ARENA_TANKS if bot_setting < 0 else arena.TOTAL_TANKS) - humans.size())
 	if humans.size() + bots < 2:
 		lobby_status.text = "На арене нужно хотя бы двое: позовите друга или включите ботов."
 		return
@@ -4204,6 +4216,8 @@ func _build_ui() -> void:
 	score_label = _make_label(18)
 	score_label.position = Vector2(340, 0)
 	score_label.size = Vector2(600, 22)
+	score_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	score_label.add_theme_constant_override("outline_size", 5)
 	hud.add_child(score_label)
 	center_label = _make_label(42)
 	center_label.set_anchors_preset(Control.PRESET_FULL_RECT)
