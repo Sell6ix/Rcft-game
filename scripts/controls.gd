@@ -13,8 +13,11 @@ const ACTIONS := {
 	"boost": ["Ускорение", KEY_SHIFT, []],
 	"cards": ["Таблица (держать) / карточки", KEY_TAB, []],
 	"ping": ["Метка (и колёсико)", KEY_G, []],
+	"emote": ["Фразы (держать)", KEY_T, []],
 }
-const PAD_HINT := "Геймпад: стики — езда и прицел, RT — огонь, LT — способность, A — ускорение, X — перезарядка, Y — карточки, держать Y — таблица матча, Start — пауза, R3 — метка, Back — таблица сети. В меню: крестовина или левый стик — выбор, A — нажать, B — назад, LB/RB — вкладки, правый стик — прокрутка."
+const PAD_HINT := "Геймпад: стики — езда и прицел, RT — огонь, LT — способность, A — ускорение, X — перезарядка, Y — карточки, держать Y — таблица матча, Start — пауза, R3 — метка, B — фразы и смайлики, Back — таблица сети. В меню: крестовина или левый стик — выбор, A — нажать, B — назад, LB/RB — вкладки, правый стик — прокрутка, X — фразы."
+
+const SPARE_KEYS := [KEY_Y, KEY_H, KEY_V, KEY_B, KEY_N, KEY_J]
 
 static var _primary: Dictionary = {}   # действие -> клавиша, что сейчас стоит основной
 
@@ -87,6 +90,12 @@ static func _add_button(action: String, b: int) -> void:
 static func apply_binds() -> void:
 	for action in ACTIONS:
 		var want: int = int(Profile.binds.get(action, ACTIONS[action][1]))
+		# действие появилось в новой версии, а его клавишу игрок уже занял другим — берём свободную
+		if not Profile.binds.has(action) and want in Profile.binds.values():
+			for k in SPARE_KEYS:
+				if not k in Profile.binds.values():
+					want = k
+					break
 		set_primary(action, want)
 
 
@@ -127,11 +136,12 @@ static func reset() -> void:
 
 ## Правый стик геймпада: направление прицела (или Vector2.ZERO, если стик отпущен).
 static func pad_aim() -> Vector2:
-	return pad_stick if pad_stick.length() > 0.35 else Vector2.ZERO
+	return pad_stick if pad_stick.length() > 0.35 and not pad_wheel else Vector2.ZERO
 
 
 static var pad := false                  # играют с геймпада (последним трогали его); ведёт pad_nav.gd
 static var pad_stick := Vector2.ZERO     # правый стик
+static var pad_wheel := false            # стиком выбирают фразу — прицел стоит
 
 ## Подсказки написаны про клавиатуру и мышь; для геймпада меняем названия кнопок (по порядку).
 const PAD_WORDS := {
@@ -158,6 +168,7 @@ const PAD_WORDS := {
 		["«Канонада»: зажмите левую кнопку мыши и тяните от танка — направление и сила выстрела. Пробел — огонь.\nСтрелки — точная наводка, A / D — проехать немного в свой ход, колёсико или 1–9 — снаряд. Ветер сносит снаряды, взрывы роют холмы, упасть с высоты больно. Набор оружия каждый раунд новый.",
 			"«Канонада»: правый стик — направление, левый стик вверх и вниз — сила, RT — огонь.\nКрестовина — точная наводка, левый стик вбок — проехать немного в свой ход, LB / RB — снаряд. Ветер сносит снаряды, взрывы роют холмы, упасть с высоты больно. Набор оружия каждый раунд новый."],
 		["Пробел", "RT"],
+		["Нажмите на звёздочку на карточке режима", "Нажмите Y на карточке режима"],
 	],
 	"en": [
 		["WASD — drive · mouse — aim · LMB/space — fire · RMB/E — ability · R — reload · Shift — boost (arena) · Tab — scoreboard",
@@ -182,6 +193,7 @@ const PAD_WORDS := {
 		["«Cannonade»: hold the left mouse button and drag away from the tank: direction and power. Space — fire.\nArrows — fine aim, A / D — drive a little on your turn, wheel or 1–9 — shell. Wind pushes shells, blasts dig the hills, and falling hurts. The set of weapons is new every round.",
 			"«Cannonade»: right stick — direction, left stick up and down — power, RT — fire.\nD-pad — fine aim, left stick sideways — drive a little on your turn, LB / RB — shell. Wind pushes shells, blasts dig the hills, and falling hurts. The set of weapons is new every round."],
 		["Space", "RT"],
+		["Click the star on a mode card", "Press Y on a mode card"],
 	],
 }
 

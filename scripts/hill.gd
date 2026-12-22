@@ -23,6 +23,8 @@ var score: Dictionary = {}    # команда → очки (у клиентов
 var holder := NOBODY          # кто держит: команда, NOBODY или CONTESTED
 var _sent: Dictionary = {}
 var _overtime := false
+var _my_pts := 0              # сколько своих очков уже засчитано заданиям
+var _my_hold := 0.0           # сколько держу гору без перерыва
 
 
 func mode_name() -> String:
@@ -43,6 +45,8 @@ func reset_round() -> void:
 	_sent.clear()
 	holder = NOBODY
 	_overtime = false
+	_my_pts = 0
+	_my_hold = 0.0
 
 
 func build_round(rnum: int, seed: int) -> void:
@@ -93,6 +97,7 @@ func _physics_process(delta: float) -> void:
 	if not live():
 		return
 	tick(delta)
+	_track_hold(delta)
 	if not is_host() or game.round_over_sent:
 		return
 	var here := {}
@@ -150,6 +155,19 @@ func rpc_hill(h: int, s: Dictionary) -> void:
 	holder = h
 	if not is_host():
 		score = s
+	var now := int(s.get(mine, 0))
+	if now > _my_pts:
+		game.progress.event("hill", mini(now - _my_pts, 2))   # вернувшемуся в матч не отдаём всё набранное разом
+		_my_pts = now
+
+
+## Рекорд: сколько секунд подряд гора была только моей.
+func _track_hold(delta: float) -> void:
+	if holder < 0 or holder != int(game.teams.get(multiplayer.get_unique_id(), NOBODY)):
+		_my_hold = 0.0
+		return
+	_my_hold += delta
+	game.progress.record("best_hold", int(_my_hold))
 
 
 # ---------- Боты ----------

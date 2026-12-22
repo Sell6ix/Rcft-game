@@ -5,6 +5,12 @@ var orbs: Dictionary = {}  # id -> [Vector2, value]
 var crates: Dictionary = {}  # id -> [Vector2, type]
 var t := 0.0
 var arena: Node
+var _view := Rect2()
+
+
+## Рисуем только то, что на экране: на большой карте это десятая часть орбов.
+func _seen(p: Vector2) -> bool:
+	return arena == null or _view.has_point(p)
 
 
 func _process(delta: float) -> void:
@@ -13,6 +19,8 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
+	if arena:
+		_view = arena.game.view.grow(-110.0)
 	if arena:
 		for id in arena.meteors:
 			var m: Array = arena.meteors[id]
@@ -33,6 +41,8 @@ func _draw() -> void:
 		return
 	for id in orbs:
 		var o: Array = orbs[id]
+		if not _seen(o[0]):
+			continue
 		var p: Vector2 = o[0]
 		var v: int = o[1]
 		var r := 4.0 + v * 1.5
@@ -59,14 +69,29 @@ func _draw() -> void:
 
 
 func _draw_sprites() -> void:
+	# орбов на экране около сотни: части спрайтов ищем один раз, а сначала все свечения, потом все орбы —
+	# так видеокарта рисует их одной командой на картинку
+	var seen: Array = []
 	for id in orbs:
 		var o: Array = orbs[id]
-		var big: bool = o[1] > 1
-		var pulse := 1.0 + 0.12 * sin(t * 4.0 + float(id))
-		var gc := Color("ff5ad1") if big else Color("ffd84a")
-		gc.a = 0.35
-		Art.draw_part(self, "glow", o[0], 0.0, 0.45 * pulse, Color.WHITE, 0.0, false, gc)
-		Art.draw_part(self, "orb_big" if big else "orb_small", o[0], 0.0, pulse, Color.WHITE, 0.0)
+		if _seen(o[0]):
+			seen.append([o[0], o[1] > 1, 1.0 + 0.12 * sin(t * 4.0 + float(id))])
+	var glow := Art.tex("glow")
+	if glow:
+		var gs := glow.get_size() * Art.scale_of("glow") * 0.45
+		var gp: Vector2 = Art.pivot("glow") * Art.scale_of("glow") * 0.45
+		for o in seen:
+			draw_texture_rect(glow, Rect2(o[0] - gp * o[2], gs * o[2]), false, Color(1.0, 0.353, 0.82, 0.35) if o[1] else Color(1.0, 0.847, 0.29, 0.35))
+	for big in [false, true]:
+		var part := "orb_big" if big else "orb_small"
+		var tx := Art.tex(part)
+		if tx == null:
+			continue
+		var sz := tx.get_size() * Art.scale_of(part)
+		var pv: Vector2 = Art.pivot(part) * Art.scale_of(part)
+		for o in seen:
+			if o[1] == big:
+				draw_texture_rect(tx, Rect2(o[0] - pv * o[2], sz * o[2]), false)
 	for id in crates:
 		var p: Vector2 = crates[id][0] + Vector2(0, sin(t * 3.0 + float(id)) * 2.0)
 		var heal: bool = crates[id][1] == "repair"
@@ -81,11 +106,15 @@ func _draw_coins() -> void:
 	if Art.enabled() and Art.has_part("coin"):
 		for id in orbs:
 			var cp: Vector2 = orbs[id][0]
+			if not _seen(cp):
+				continue
 			draw_circle(cp, 12.0, Color(1, 0.85, 0.3, 0.15))
 			Art.draw_frame(self, "coin", cp, 0.0, 1.0, int(t * 10.0 + float(id)))
 		return
 	for id in orbs:
 		var p: Vector2 = orbs[id][0]
+		if not _seen(p):
+			continue
 		var sx := absf(cos(t * 3.0 + float(id) * 0.7)) * 0.85 + 0.15
 		draw_circle(p, 13.0, Color(1, 0.85, 0.3, 0.18))
 		draw_set_transform(p, 0.0, Vector2(sx, 1.0))

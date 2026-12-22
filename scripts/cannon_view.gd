@@ -493,6 +493,8 @@ func _draw_fire(f: Dictionary) -> void:
 		for lay in [[1.0, INK, 3.0], [1.0, Color("ff6a1f"), 0.0], [0.62, Color("ffd23f"), -1.0]]:
 			var hh: float = hgt * lay[0] + lay[2]
 			var ww: float = 10.0 * lay[0] + lay[2]
+			if hh < 6.0:
+				continue   # едва занялся или догорает: рисовать нечего
 			var lean := sin(t * 11.0 + i) * 4.0
 			_over.draw_colored_polygon(PackedVector2Array([base + Vector2(-ww, 0), base + Vector2(-ww * 0.7, -hh * 0.45),
 				base + Vector2(lean, -hh - lay[2]), base + Vector2(ww * 0.7, -hh * 0.45), base + Vector2(ww, 0)]), lay[1])

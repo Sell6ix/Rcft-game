@@ -235,6 +235,14 @@ const CARDS := [
 	{"id": "cn_repair", "cannon": true, "name": "Ремонт на ходу", "desc": "+8 здоровья в начале\nкаждого своего хода", "color": Color("7affc4")},
 	{"id": "cn_twice", "cannon": true, "name": "Дуплет", "desc": "«Болванка» стреляет\nдважды: второй снаряд\nвдогонку, 60% урона", "color": Color("e8c07a")},
 	{"id": "cn_last", "cannon": true, "name": "Последнее слово", "desc": "при гибели танк\nвзрывается: 45 урона\nвсем рядом", "color": Color("ff4d6d")},
+	{"id": "rr_titan", "rare": true, "name": "Колосс", "desc": "+75 здоровья\n−10% скорости", "color": Color("ff9d5c")},
+	{"id": "rr_storm", "rare": true, "name": "Стальной дождь", "desc": "+3 снаряда за выстрел\n−40% урона", "color": Color("8fd0ff")},
+	{"id": "rr_gauss", "rare": true, "name": "Гаусс-пушка", "desc": "+50% урона\n+60% скорости снаряда\nпробивает танки насквозь", "color": Color("7af0e0")},
+	{"id": "rr_leech", "rare": true, "name": "Кровопийца", "desc": "лечит 60% нанесённого\nурона\n+25 здоровья", "color": Color("ff5a7a")},
+	{"id": "rr_ricochet", "rare": true, "name": "Вечный рикошет", "desc": "+5 рикошетов, +40% урона\n+25% урона за каждый\nсвои снаряды не ранят", "color": Color("b6ff5a")},
+	{"id": "rr_reactor", "rare": true, "name": "Реактор", "desc": "способность (ПКМ)\nв 2.5 раза чаще\n+20 здоровья", "color": Color("ffe45a")},
+	{"id": "rr_aegis", "rare": true, "name": "Эгида", "desc": "+2 щита\nщиты возвращаются\nчерез 12 с", "color": Color("6fb8ff")},
+	{"id": "rr_nuke", "rare": true, "name": "Боеголовка", "desc": "огромный взрыв\n+40% урона\n−20% темпа перезарядки", "color": Color("ff7a4a")},
 	{"id": "homing", "name": "Самонаведение", "desc": "Снаряды доворачивают\nк противнику\n−25% урона", "color": Color("a3ff6b")},
 ]
 
@@ -371,6 +379,24 @@ func available_synergies(owned: Array) -> Array:
 	return out
 
 
+const RARE_CHANCE := 0.07   # на одно место: из 5 карточек редкая есть примерно в трети случаев
+
+
+func is_rare(id: String) -> bool:
+	return id.begins_with("rr_")
+
+
+## Синергия, до которой игроку не хватает только этой карточки: [синергия, вторая карточка пары] или [].
+func synergy_step(card_id: String, owned: Array) -> Array:
+	if owned.has(card_id):
+		return []
+	for s in SYNERGIES:
+		var k: int = s["needs"].find(card_id)
+		if k >= 0 and owned.has(s["needs"][1 - k]) and not owned.has(s["id"]) and not off.has(s["id"]):
+			return [s["id"], s["needs"][1 - k]]
+	return []
+
+
 ## owned — карточки игрока: если собрана пара, с шансом 70% одна из опций станет синергией.
 ## Карточки для вагончиков есть только там, где у танков вагончики (арена, оборона).
 var arena_cards := false
@@ -378,7 +404,8 @@ var race_cards := false   # «Гонки»: предлагаются тольк�
 var cannon_cards := false # «Канонада»: только её карточки
 
 
-func random_options(count: int, rng: RandomNumberGenerator, owned: Array = [], pool: Array = []) -> Array:
+## rare — шанс редкой карточки на каждое место; в одном выборе она не больше одной.
+func random_options(count: int, rng: RandomNumberGenerator, owned: Array = [], pool: Array = [], rare: float = 0.0) -> Array:
 	var ids: Array = pool.duplicate()
 	if ids.is_empty():
 		for c in CARDS:
@@ -403,7 +430,7 @@ func random_options(count: int, rng: RandomNumberGenerator, owned: Array = [], p
 		while out0.size() < count and pool0.size() > 0:
 			out0.append(pool0.pop_at(rng.randi_range(0, pool0.size() - 1)))
 		return out0
-	ids = ids.filter(func(x): return not get_card(str(x)).get("race", false) and not get_card(str(x)).get("cannon", false))
+	ids = ids.filter(func(x): return not get_card(str(x)).get("race", false) and not get_card(str(x)).get("cannon", false) and not is_rare(str(x)))
 	ids = _enabled_or_fill(ids, count, rng)
 	# меньше повторов: уже взятые карточки не предлагаем, пока есть из чего выбирать
 	var fresh: Array = ids.filter(func(x): return not owned.has(x))
@@ -421,6 +448,10 @@ func random_options(count: int, rng: RandomNumberGenerator, owned: Array = [], p
 	var syn := available_synergies(owned)
 	if syn.size() > 0 and rng.randf() < 0.7:
 		out.append(syn[rng.randi_range(0, syn.size() - 1)])
+	if rng.randf() < 1.0 - pow(1.0 - rare, count - out.size()):
+		var rares: Array = CARDS.map(func(c): return c["id"]).filter(func(x): return is_rare(x) and not owned.has(x) and not off.has(x))
+		if not rares.is_empty():
+			out.append(rares[rng.randi_range(0, rares.size() - 1)])
 	while out.size() < count and ids.size() > 0:
 		var i := rng.randi_range(0, ids.size() - 1)
 		out.append(ids[i])
@@ -797,6 +828,34 @@ func apply(s: Dictionary, card_id: String) -> void:
 			s["cn_twice"] += 1
 		"cn_last":
 			s["cn_last"] += 45.0
+		"rr_titan":
+			s["max_hp"] += 75.0
+			s["speed"] *= 0.9
+		"rr_storm":
+			s["shots"] += 3
+			s["damage"] *= 0.6
+		"rr_gauss":
+			s["damage"] *= 1.5
+			s["bullet_speed"] *= 1.6
+			s["pierce"] = maxi(1, int(s["pierce"]))
+		"rr_leech":
+			s["lifesteal"] += 0.6
+			s["max_hp"] += 25.0
+		"rr_ricochet":
+			s["bounces"] += 5
+			s["bounce_dmg"] += 0.25
+			s["damage"] *= 1.4
+			s["no_self"] = 1
+		"rr_reactor":
+			s["ab_cd_mult"] *= 0.4
+			s["max_hp"] += 20.0
+		"rr_aegis":
+			s["shield"] += 2
+			s["shield_regen"] = _faster_regen(s, 12.0)
+		"rr_nuke":
+			s["explode"] += 130.0
+			s["damage"] *= 1.4
+			s["reload"] *= 1.25
 		"homing":
 			s["homing"] += 0.55
 			s["damage"] *= 0.75

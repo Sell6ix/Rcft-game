@@ -2,7 +2,7 @@ extends Node
 
 ## Версия игры: у всех игроков в лобби должна совпадать (иначе хост не пустит).
 ## Повышать при каждой новой сборке: X.Y.Z — Y для новых режимов/механик, Z для правок.
-const GAME_VERSION := "0.18.0"
+const GAME_VERSION := "0.19.0"
 const BUILD_DATE := "22.12.2026"
 var sent_version := GAME_VERSION   # отладка: --fake-version=X
 
@@ -72,7 +72,7 @@ var binds: Dictionary = {}       # действие -> physical_keycode осно
 var hints_on := true
 var tutorial_done := false
 var mutator_on := true
-var rules := {"wins": {}, "time": {}, "waves": {}, "laps": {}, "pts": {}, "turn": {}, "hp": {}, "off": []}   # свои правила в лобби, см. rules.gd
+var rules := {"wins": {}, "time": {}, "waves": {}, "laps": {}, "pts": {}, "turn": {}, "picks": {}, "zone": {}, "hp": {}, "off": []}   # свои правила в лобби, см. rules.gd
 var lang := "ru"            # ru | en
 var fps_cap := 0            # 0 — без ограничения
 var vsync := true
@@ -80,6 +80,7 @@ var fx_low := false         # упрощённые эффекты (для сла
 var shake_on := true
 var show_fps := false
 var killcam_on := true
+var emotes_on := true       # показывать фразы и смайлики других игроков
 var colorblind := false     # режим для дальтоников: палитра Окабэ–Ито + значки-фигуры над танками
 var ui_scale := 1.0         # размер игрового интерфейса (HUD, ники над танками), 0.8–1.3
 var rating := 1000.0        # рейтинг Эло (матчи против живых игроков)
@@ -93,6 +94,8 @@ var quest_day := ""
 var reroll_day := ""
 var persist := true
 var tour := {}                 # настройки турнира, см. tournament.gd
+var fav_modes: Array = []       # любимые режимы (номера main.MENU_MODES), в порядке добавления
+var random_favs := false        # «Случайный режим» выбирает только из любимых
 var uid := ""                  # тайная метка: по ней хост узнаёт вернувшегося в матч (другим игрокам не показываем)
 var last_result: Dictionary = {}  # последний засчитанный матч: {id, xp} — продолжение не считается вторым матчем
 var last_match: Dictionary = {}   # куда вернуться после обрыва (см. rejoin.gd)
@@ -126,6 +129,7 @@ func _ready() -> void:
 		shake_on = bool(cfg.get_value("s", "shake_on", true))
 		show_fps = bool(cfg.get_value("s", "show_fps", false))
 		killcam_on = bool(cfg.get_value("s", "killcam_on", true))
+		emotes_on = bool(cfg.get_value("s", "emotes_on", true))
 		colorblind = bool(cfg.get_value("s", "colorblind", false))
 		ui_scale = clampf(float(cfg.get_value("s", "ui_scale", default_ui_scale())), 0.8, 1.3)
 		rating = float(cfg.get_value("s", "rating", 1000.0))
@@ -137,6 +141,8 @@ func _ready() -> void:
 		quest_day = cfg.get_value("q", "quest_day", "")
 		reroll_day = cfg.get_value("q", "reroll_day", "")
 		tour = load("res://scripts/tournament.gd").clean_cfg(cfg.get_value("s", "tour", {}))
+		fav_modes = cfg.get_value("s", "fav_modes", [])   # чистит main: там известно, сколько режимов
+		random_favs = bool(cfg.get_value("s", "random_favs", false))
 		uid = str(cfg.get_value("n", "uid", ""))
 		last_result = cfg.get_value("n", "last_result", {})
 		last_match = cfg.get_value("n", "last_match", {})
@@ -192,7 +198,9 @@ func save() -> void:
 	cfg.set_value("s", "mutator_on", mutator_on)
 	cfg.set_value("s", "rules", rules)
 	cfg.set_value("s", "tour", tour)
-	for k in ["lang", "fps_cap", "vsync", "fx_low", "shake_on", "show_fps", "killcam_on", "colorblind", "ui_scale"]:
+	cfg.set_value("s", "fav_modes", fav_modes)
+	cfg.set_value("s", "random_favs", random_favs)
+	for k in ["lang", "fps_cap", "vsync", "fx_low", "shake_on", "show_fps", "killcam_on", "emotes_on", "colorblind", "ui_scale"]:
 		cfg.set_value("s", k, get(k))
 	cfg.set_value("s", "rating", rating)
 	cfg.set_value("s", "friends", friends)

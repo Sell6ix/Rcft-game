@@ -14,6 +14,7 @@ const CUT := 110.0                        # срез углов: мяч не з�
 const BR := 26.0                          # радиус мяча
 const MAX_V := 950.0
 const POST_R := 9.0
+const SAVE_WAIT := 0.5                    # мяч отбит, если через столько уже не летит в ворота
 const SEND_EVERY := 2                     # 30 раз в секунду
 
 var bpos := Vector2.ZERO
@@ -25,6 +26,11 @@ var _last_seq := -1
 var _hold := 0.0                 # клиент: столько не слушаем хост после своего удара
 var _rot := Basis()              # как повёрнут мяч (рисунок катится вместе с ним)
 var last_touch := 0              # кто коснулся последним
+var by_shot := false             # хост: последнее касание — снаряд или взрыв, а не корпус
+var _touch_x := 0.0              # хост: где был мяч при последнем касании
+var _save: Array = []            # хост: [кто закрыл ворота, когда засчитать]
+var _row := 0                    # свои голы подряд в этом матче
+var _row_match := 0
 var _touch_team: Dictionary = {} # команда → кто из неё коснулся последним
 var _tick_n := 0
 var _goal_t := -1.0              # сколько секунд назад забили (для вспышки сетки)
@@ -64,6 +70,8 @@ func reset_round() -> void:
 	_last_seq = -1   # новый матч может вести другой хост, со своей нумерацией
 	_hold = 0.0
 	last_touch = 0
+	by_shot = false
+	_save = []
 	_touch_team.clear()
 	_goal_t = -1.0
 	_result = ""
@@ -177,6 +185,10 @@ func _host_ball() -> void:
 		_send_ball()
 	if not live() or game.round_over_sent:
 		return
+	if not _save.is_empty() and clock >= float(_save[1]):
+		if not _threat(side_of(int(game.teams.get(_save[0], -1)))):
+			game.progress.give(_save[0], "save")
+		_save = []
 	var side := -1
 	if bpos.x < FIELD.position.x - BR * 0.6:
 		side = 0
@@ -191,6 +203,11 @@ func _host_ball() -> void:
 			print("[football] гол за %.0f с, сторона %d, касался %d, команда %d" % [clock, side, last_touch, scored])
 		if int(game.teams.get(last_touch, -1)) == scored:
 			game.recap.on_objective(last_touch)   # автогол никому не засчитываем
+			game.progress.give(last_touch, "goal")
+			if not by_shot:
+				game.progress.give(last_touch, "goal_push")
+			elif absf(_touch_x - goal_pos(side).x) > FIELD.size.x / 2.0:
+				game.progress.give(last_touch, "goal_far")
 		rpc_goal.rpc(side, scored, last_touch)
 		game._host_finish_round(scored)
 	elif clock >= TIME:
@@ -250,10 +267,10 @@ func _hit_tanks() -> void:
 		bpos = t.position + n * need
 		var tv: Vector2 = t.get_real_velocity() if t.is_local() else t._target_vel
 		var rel := (tv - bvel).dot(n)
+		_touched(id, false)     # до удара: важно, куда мяч летел
 		if rel > 0.0:
 			bvel = (bvel + n * rel * 1.5).limit_length(MAX_V)
 			_thud(rel)
-		_touched(id)
 		# прижат к борту: выскальзывает вдоль него, а не застревает под танком
 		var was := bpos
 		_hit_field()
@@ -336,9 +353,25 @@ func _hit_props() -> void:
 		_bounce(n, maxf(0.0, BR - (bpos - (r["point"] as Vector2)).dot(n)))
 
 
-func _touched(id: int) -> void:
+## Вызывать до того, как мяч получит новую скорость.
+func _touched(id: int, shot: bool) -> void:
+	var team := int(game.teams.get(id, -1))
+	if is_host() and last_touch != 0 and int(game.teams.get(last_touch, -1)) != team and _threat(side_of(team)):
+		_save = [id, clock + SAVE_WAIT]
 	last_touch = id
-	_touch_team[int(game.teams.get(id, -1))] = id
+	by_shot = shot
+	_touch_x = bpos.x
+	_touch_team[team] = id
+
+
+## Летит ли мяч в ворота этой стороны (без помех долетит за секунду с небольшим).
+func _threat(side: int) -> bool:
+	var g := goal_pos(side)
+	var dir := -1.0 if side == 0 else 1.0
+	if bvel.x * dir < 120.0:
+		return false
+	var t := (g.x - bpos.x) / bvel.x
+	return t < 1.2 and absf(bpos.y + bvel.y * t - g.y) < MOUTH
 
 
 ## Снаряд долетел до мяча? true — снаряд израсходован. Решает хост; стрелок-клиент видит
@@ -351,13 +384,14 @@ func bullet_touch(b: Node2D) -> bool:
 		return false
 	var n: Vector2 = (bpos - b.position).normalized()
 	var dir: Vector2 = (b.dir * 0.7 + n * 0.3).normalized()
+	if host:
+		_touched(b.owner_id, true)
 	bvel = (bvel + dir * clampf(110.0 + float(b.damage) * 5.0, 140.0, 620.0)).limit_length(MAX_V)
 	_thud(400.0)
 	if not host:
 		b.visible = false   # сам снаряд уберёт хост
 		_hold = minf(0.35, Net.latency_from(1) * 2.0 + 0.05)
 		return false
-	_touched(b.owner_id)
 	var pos: Vector2 = b.position
 	var owner_id: int = b.owner_id
 	var boom: float = b.explode
@@ -376,8 +410,8 @@ func host_blast(pos: Vector2, owner_id: int, power: float, radius: float) -> voi
 	if not live() or not is_host() or d.length() > radius + BR:
 		return
 	var n := d.normalized() if d.length() > 0.1 else Vector2.UP
+	_touched(owner_id, true)
 	bvel = (bvel + n * power * clampf(1.2 - d.length() / (radius + BR), 0.2, 1.0)).limit_length(MAX_V)
-	_touched(owner_id)
 	_send_ball()
 
 
@@ -387,6 +421,11 @@ func rpc_goal(side: int, team: int, scorer: int) -> void:
 	_goal_side = side
 	var own: bool = game.teams.has(scorer) and int(game.teams[scorer]) != team
 	var who: String = game._player_name(scorer) if game.teams.has(scorer) else ""
+	if _row_match != game.rules.match_id:
+		_row_match = game.rules.match_id
+		_row = 0
+	_row = _row + 1 if scorer == multiplayer.get_unique_id() and not own else 0
+	game.progress.record("best_goal_row", _row)
 	_result = tr("ГОЛ!")
 	if who != "":
 		_result += "  " + (tr("Автогол: %s") % who if own else who)

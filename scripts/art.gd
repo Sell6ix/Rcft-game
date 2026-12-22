@@ -10,6 +10,8 @@ const SHADOW := Vector2(4, 5)
 var style := "cartoon"
 var manifest: Dictionary = {}
 var _cache: Dictionary = {}
+var _parts: Dictionary = {}   # часть -> [основа, тень, краска, масштаб, центр]: рисуем их сотни раз за кадр
+var _queue: Array = []        # что ещё подгрузить заранее, чтобы первый босс или новая карточка не дёргали картинку
 
 
 func _ready() -> void:
@@ -28,9 +30,29 @@ func enabled() -> bool:
 func set_style(s: String) -> void:
 	style = s if (s == "classic" or manifest.has(s)) else "classic"
 	_cache.clear()
+	_parts.clear()
+	_queue = manifest.get(style, {}).keys()
+	set_process(not _queue.is_empty())
 	var vp := get_tree().root
 	vp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST if style == "pixel" else Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_LINEAR
 	style_changed.emit()
+
+
+## Понемногу, не дольше полутора миллисекунд за кадр.
+func _process(_delta: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	while not _queue.is_empty() and Time.get_ticks_usec() - t0 < 1500:
+		_part(_queue.pop_back())
+	if _queue.is_empty():
+		set_process(false)
+
+
+func _part(part: String) -> Array:
+	var p = _parts.get(part)
+	if p == null:
+		p = [tex(part), tex(part, "shadow"), tex(part, "paint"), scale_of(part), pivot(part)]
+		_parts[part] = p
+	return p
 
 
 func info(part: String) -> Dictionary:
@@ -65,21 +87,18 @@ func scale_of(part: String) -> float:
 ## нужен, чтобы тень всегда падала вправо-вниз на экране.
 func draw_part(ci: CanvasItem, part: String, pos: Vector2, rot: float, k: float, paint: Color = Color.WHITE,
 		frame_rot: float = 0.0, shadow: bool = true, modulate: Color = Color.WHITE) -> void:
-	var base := tex(part)
-	if base == null:
+	var pt := _part(part)
+	if pt[0] == null:
 		return
-	var s := scale_of(part) * k
-	var pv := pivot(part)
-	if shadow:
-		var sh := tex(part, "shadow")
-		if sh:
-			ci.draw_set_transform(pos + (SHADOW * k).rotated(-frame_rot), rot, Vector2(s, s))
-			ci.draw_texture(sh, -pv, Color(0, 0, 0, 0.33 * modulate.a))
+	var s: float = pt[3] * k
+	var pv: Vector2 = pt[4]
+	if shadow and pt[1]:
+		ci.draw_set_transform(pos + (SHADOW * k).rotated(-frame_rot), rot, Vector2(s, s))
+		ci.draw_texture(pt[1], -pv, Color(0, 0, 0, 0.33 * modulate.a))
 	ci.draw_set_transform(pos, rot, Vector2(s, s))
-	ci.draw_texture(base, -pv, modulate)
-	var pt := tex(part, "paint")
-	if pt:
-		ci.draw_texture(pt, -pv, paint * modulate)
+	ci.draw_texture(pt[0], -pv, modulate)
+	if pt[2]:
+		ci.draw_texture(pt[2], -pv, paint * modulate)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 

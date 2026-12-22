@@ -29,6 +29,7 @@ const STATE := {
 	"football": ["clock", "respawn_at", "bpos", "bvel", "last_touch"],
 	"hill": ["clock", "respawn_at", "score", "holder"],
 	"cannon": ["clock", "wind", "turn_no", "active", "ready_ids", "left", "aim", "ammo", "start_x", "script_now", "play_t", "ev_i", "stage", "bombs", "stuck", "h"],
+	"zone": ["clock"],
 	"live": ["clock"],  # живая карта: стены и порталы целиком зависят от этих часов
 }
 
@@ -246,7 +247,7 @@ func rpc_wait(p_names: Dictionary, p_profiles: Dictionary, p_mode: String, rules
 # ---------- Снимок матча ----------
 
 func _nodes() -> Dictionary:
-	return {"main": game, "recap": game.recap, "arena": game.arena, "siege": game.arena.siege, "poly": game.arena.poly, "race": game.race, "live": game.live,
+	return {"main": game, "recap": game.recap, "arena": game.arena, "siege": game.arena.siege, "poly": game.arena.poly, "race": game.race, "live": game.live, "zone": game.zone,
 		"football": game.football, "hill": game.hill, "cannon": game.cannon}
 
 
@@ -266,7 +267,7 @@ func snapshot(s: int) -> Dictionary:
 			used.append(arena.submode)
 	elif game.race.on:
 		used.append("race")
-	for k in ["live", "football", "hill", "cannon"]:
+	for k in ["live", "zone", "football", "hill", "cannon"]:
 		if _nodes()[k].on:
 			used.append(k)
 	var nodes := _nodes()
@@ -432,6 +433,9 @@ func summary() -> Dictionary:
 	var out := {"mode": game.mode, "round": game.round_num, "phase": game.phase, "wins": game.wins, "teams": game.teams,
 		"cards": game.cards_taken, "players": game.players, "tanks": hp, "props": game.props.size(), "stats": game.stats.hash(),
 		"kd": [game.recap.kills, game.recap.deaths, game.recap.obj]}
+	if game.mode == "duel" and game.zone.on:
+		out["zone"] = int(game.zone.clock)
+		out["zone_c"] = game.zone.center
 	if game.mode == "arena":
 		out.merge({"lvl": a.level, "score": a.score, "kills": a.kills, "wave": a.wave, "lives": a.lives, "perm": a.perm,
 			"orbs": a.orbs_node.orbs.size() if is_instance_valid(a.orbs_node) else 0, "round_no": a.round_no, "coins": a.siege.coins, "structs": a.siege.structs.size(),

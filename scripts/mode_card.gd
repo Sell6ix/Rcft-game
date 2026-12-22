@@ -12,6 +12,8 @@ var k := 1.0
 var _hover := false
 var wide := Vector2.ZERO   # лежачая карточка такого размера: иконка слева, текст справа
 var selected := false   # выбранный режим в лобби — золотая рамка
+var _star: Button        # звёздочка «в любимые» на углу карточки
+var _fav := false
 
 
 func setup(p_title: String, p_desc: String, p_icon: String, p_tint: Color, p_footer: String, p_k: float = 1.0, p_wide: Vector2 = Vector2.ZERO) -> void:
@@ -43,12 +45,53 @@ func setup(p_title: String, p_desc: String, p_icon: String, p_tint: Color, p_foo
 	pressed.connect(func() -> void: Sfx.play("ui_click", null, -6.0))
 
 
+## Звёздочка на правом верхнем углу; с геймпада — Y на карточке (метка pad_alt).
+func add_star(cb: Callable) -> void:
+	_star = Button.new()
+	_star.focus_mode = Control.FOCUS_NONE
+	_star.set_meta("pad_skip", true)
+	for s in ["normal", "hover", "pressed", "disabled", "focus"]:
+		_star.add_theme_stylebox_override(s, StyleBoxEmpty.new())
+	_star.size = Vector2(32, 32)
+	_star.position = Vector2(custom_minimum_size.x - 25, -8)
+	_star.pressed.connect(func() -> void:
+		Sfx.play("ui_click", null, -6.0)
+		cb.call())
+	_star.mouse_entered.connect(_star.queue_redraw)
+	_star.mouse_exited.connect(_star.queue_redraw)
+	_star.draw.connect(_draw_star)
+	add_child(_star)
+	set_meta("pad_alt", cb)
+	set_fav(false)
+
+
+func set_fav(on: bool) -> void:
+	_fav = on
+	if _star:
+		_star.tooltip_text = "Убрать из любимых" if on else "В любимые"
+		_star.queue_redraw()
+	queue_redraw()
+
+
+func _draw_star() -> void:
+	var c := _star.size / 2.0
+	var hot := _star.is_hovered()
+	_star.draw_circle(c, 13.0, Color("1c1814"))
+	var pts := PackedVector2Array()
+	for i in 11:
+		pts.append(c + Vector2.UP.rotated(i * PI / 5.0) * (9.5 if i % 2 == 0 else 4.3))
+	if _fav:
+		_star.draw_colored_polygon(pts.slice(0, 10), Color(1, 0.78, 0.25))
+	_star.draw_polyline(pts, Color(1, 0.9, 0.5) if hot or _fav else Color(1, 1, 1, 0.55), 1.5, true)
+
+
 ## Лежачая карточка: когда режимов много, они встают в два ряда. В низкой (лобби) — без описания.
 func _draw_wide() -> void:
 	var r := Rect2(Vector2.ZERO, wide)
 	var mod := Color(0.55, 0.55, 0.55) if disabled else Color.WHITE
 	if selected:
-		draw_rect(r.grow(5), Color(1, 0.78, 0.25), false, 6.0)
+		var slim := wide.y < 50.0
+		draw_rect(r.grow(2 if slim else 5), Color(1, 0.78, 0.25), false, 4.0 if slim else 6.0)
 	elif _hover and not disabled:
 		draw_rect(r.grow(4), Color(1, 0.9, 0.4, 0.8), false, 4.0)
 	draw_rect(Rect2(r.position + Vector2(3, 5), r.size), Color(0, 0, 0, 0.35))
@@ -63,6 +106,8 @@ func _draw_wide() -> void:
 		draw_texture_rect(ic, Rect2(10, 6, head - 6.0, head - 6.0) if full else Rect2(9, 7, head - 6.0, head - 6.0), false, mod)
 	var f := ThemeDB.fallback_font
 	var tw := wide.x - head - 22.0
+	if tw < 40.0:
+		return   # от карточки осталась одна иконка (много любимых)
 	var fs := 23
 	while fs > 13 and f.get_string_size(tr(title), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > tw:
 		fs -= 1

@@ -3,49 +3,105 @@ const UiFit := preload("res://scripts/ui_fit.gd")
 ## Задания дня, достижения и статистика игрока (хранятся локально в профиле).
 ## Другие скрипты сообщают события: game.progress.event("kill"), record("best_wave", 7), match_end(won).
 
-## [id, текст, событие, цель, опыт]
+## [id, текст, событие, цель, опыт, режим]. Режим "" — задание выполняется почти в любом режиме.
+## В тройку дня попадает хотя бы одно такое и не больше одного задания на режим, см. _roll.
 const QUESTS := [
-	["q_kills", "Уничтожьте %d танков", "kill", 12, 60],
-	["q_matches", "Сыграйте %d матча", "match", 3, 50],
-	["q_win", "Победите в матче", "win", 1, 70],
-	["q_cards", "Возьмите %d карточек", "card", 8, 50],
-	["q_waves", "Отбейте %d волн в «Обороне»", "wave", 5, 60],
-	["q_flag", "Доставьте флаг в «Штурме»", "flag", 1, 80],
-	["q_build", "Поставьте %d построек в «Штурме»", "build", 10, 50],
-	["q_coins", "Соберите %d монет в «Штурме»", "coin", 40, 50],
-	["q_shapes", "Разбейте %d фигур в «Полигоне»", "shape", 60, 50],
-	["q_ability", "Используйте способность %d раз", "ability", 15, 40],
+	["q_kills", "Уничтожьте %d танков", "kill", 12, 60, ""],
+	["q_matches", "Сыграйте %d матча", "match", 3, 50, ""],
+	["q_win", "Победите в матче", "win", 1, 70, ""],
+	["q_cards", "Возьмите %d карточек", "card", 8, 50, ""],
+	["q_ability", "Используйте способность %d раз", "ability", 15, 40, ""],
+	["q_waves", "Отбейте %d волн в «Обороне»", "wave", 5, 60, "coop"],
+	["q_flag", "Доставьте флаг в «Штурме»", "flag", 1, 80, "siege"],
+	["q_build", "Поставьте %d построек в «Штурме»", "build", 10, 50, "siege"],
+	["q_coins", "Соберите %d монет в «Штурме»", "coin", 40, 50, "siege"],
+	["q_shapes", "Разбейте %d фигур в «Полигоне»", "shape", 60, 50, "poly"],
+	["q_goal", "Забейте %d гола в «Футболе»", "goal", 3, 60, "football"],
+	["q_goal_push", "«Футбол»: закатите гол корпусом, а не выстрелом", "goal_push", 1, 60, "football"],
+	["q_save", "«Футбол»: отбейте %d мяча, летящих в ваши ворота", "save", 3, 60, "football"],
+	["q_hill", "«Царь горы»: наберите %d очков на горе", "hill", 40, 60, "hill"],
+	["q_hill_kill", "«Царь горы»: уничтожьте %d врагов, пока они на горе", "hill_kill", 12, 60, "hill"],
+	["q_cn_hit", "Попадите по врагу %d раз в «Канонаде»", "cn_hit", 8, 60, "cannon"],
+	["q_cn_behind", "«Канонада»: попадите %d раза по врагу, спрятанному за высоким холмом", "cn_behind", 3, 70, "cannon"],
+	["q_race", "Выиграйте %d заезда в «Гонках»", "race_win", 2, 60, "race"],
+	["q_race_hit", "«Гонки»: оглушите соперников предметами %d раз", "race_hit", 6, 60, "race"],
+	["q_tour", "Доиграйте до конца турнир из трёх или более матчей", "tour", 1, 90, "tour"],
 ]
-## [id, название, описание, статистика, цель]
+## Картинка режима в списке заданий.
+const QUEST_ICONS := {"": "deadeye", "coop": "barrier", "siege": "cls_mortar", "poly": "cls_buckshot", "football": "mode_football", "hill": "mode_hill",
+	"cannon": "mode_cannon", "race": "turbo", "tour": "ach_tour"}
+## [id, название, описание, статистика, цель, картинка]
 const ACHIEVEMENTS := [
-	["a_win1", "Первая победа", "Выиграйте любой матч", "win", 1],
-	["a_win10", "Ветеран", "10 побед в матчах", "win", 10],
-	["a_kill50", "Охотник", "Уничтожьте 50 танков", "kill", 50],
-	["a_kill300", "Гроза полей", "Уничтожьте 300 танков", "kill", 300],
-	["a_match25", "Завсегдатай", "Сыграйте 25 матчей", "match", 25],
-	["a_cards50", "Коллекционер", "Возьмите 50 карточек", "card", 50],
-	["a_syn", "Синергия", "Возьмите карточку со ★", "synergy", 1],
-	["a_wave10", "Стена", "Доживите до 10-й волны в «Обороне»", "best_wave", 10],
-	["a_wave20", "Несокрушимые", "Доживите до 20-й волны", "best_wave", 20],
-	["a_poly30", "Эволюция", "30 уровень в «Полигоне»", "best_poly", 30],
-	["a_poly45", "Вершина", "45 уровень в «Полигоне»", "best_poly", 45],
-	["a_flag1", "Похититель", "Доставьте флаг в «Штурме»", "flag", 1],
-	["a_flag10", "Мастер штурма", "Доставьте 10 флагов", "flag", 10],
-	["a_build50", "Строитель", "Поставьте 50 построек", "build", 50],
-	["a_modes", "Всё перепробовал", "Сыграйте в 7 разных режимов", "modes", 7],
+	["a_win1", "Первая победа", "Выиграйте любой матч", "win", 1, "ach_win1"],
+	["a_win10", "Ветеран", "10 побед в матчах", "win", 10, "ach_win10"],
+	["a_kill50", "Охотник", "Уничтожьте 50 танков", "kill", 50, "deadeye"],
+	["a_kill300", "Гроза полей", "Уничтожьте 300 танков", "kill", 300, "execute"],
+	["a_match25", "Завсегдатай", "Сыграйте 25 матчей", "match", 25, "ach_match25"],
+	["a_cards50", "Коллекционер", "Возьмите 50 карточек", "card", 50, "ach_cards50"],
+	["a_syn", "Синергия", "Возьмите карточку со ★", "synergy", 1, "ach_syn"],
+	["a_modes", "Всё перепробовал", "Сыграйте в 7 разных режимов", "modes", 7, "ach_modes"],
+	["a_modes_all", "Мастер на все руки", "Сыграйте во все 11 режимов", "modes", 11, "ach_modes_all"],
+	["a_goal10", "Бомбардир", "Забейте 10 голов в «Футболе»", "goal", 10, "ach_goal"],
+	["a_goal_far", "Пушечный удар", "Забейте 3 гола выстрелом со своей половины поля", "goal_far", 3, "ach_goal_far"],
+	["a_hat", "Хет-трик", "Забейте три гола подряд, пока никто другой не забил", "best_goal_row", 3, "ach_hat"],
+	["a_save", "Вратарь", "Отбейте 25 мячей, летящих в ваши ворота", "save", 25, "ach_save"],
+	["a_hill", "Хозяин горы", "Наберите 500 очков в «Царе горы»", "hill", 500, "ach_hill"],
+	["a_hold", "Не сдвинуть", "Продержитесь на горе одни 10 секунд подряд", "best_hold", 10, "ach_hold"],
+	["a_hill_kill", "Долой с трона", "Уничтожьте 100 врагов, пока они на горе", "hill_kill", 100, "ach_hill_kill"],
+	["a_cn_behind", "Из-за бугра", "«Канонада»: 30 раз попадите по врагу за высоким холмом", "cn_behind", 30, "ach_cn_behind"],
+	["a_cn_kinds", "Весь арсенал", "«Канонада»: раньте врагов 15 разными видами оружия", "cn_kinds", 15, "ach_cn_kinds"],
+	["a_cn_fall", "Земля ушла из-под ног", "«Канонада»: 10 раз раньте врага падением", "cn_fall", 10, "ach_cn_fall"],
+	["a_race10", "Гонщик", "Выиграйте 10 заездов", "race_win", 10, "ach_race"],
+	["a_race_tail", "Из хвоста в чемпионы", "Уйдите на последний круг последним и выиграйте заезд", "race_tail", 1, "ach_race_tail"],
+	["a_tour", "Кубок ваш", "Победите в турнире из трёх или более матчей", "tour_win", 1, "ach_tour"],
+	["a_tour_clean", "Без осечек", "Будьте первым в каждом матче турнира", "tour_clean", 1, "ach_tour_clean"],
+	["a_wave10", "Стена", "Доживите до 10-й волны в «Обороне»", "best_wave", 10, "armor"],
+	["a_wave20", "Несокрушимые", "Доживите до 20-й волны", "best_wave", 20, "barrier"],
+	["a_poly30", "Эволюция", "30 уровень в «Полигоне»", "best_poly", 30, "pc_star"],
+	["a_poly45", "Вершина", "45 уровень в «Полигоне»", "best_poly", 45, "pc_titan"],
+	["a_flag1", "Похититель", "Доставьте флаг в «Штурме»", "flag", 1, "ach_flag1"],
+	["a_flag10", "Мастер штурма", "Доставьте 10 флагов", "flag", 10, "ach_flag10"],
+	["a_build50", "Строитель", "Поставьте 50 построек", "build", 50, "ab_wall"],
 ]
 const ACH_XP := 40
-const MODE_NAMES := {"duel": "Дуэль", "teams": "2 на 2", "ffa": "Раунды", "arena": "Арена", "coop": "Оборона", "poly": "Полигон", "siege": "Штурм", "football": "Футбол", "hill": "Царь горы", "cannon": "Канонада"}
+const MODE_NAMES := {"duel": "Дуэль", "teams": "2 на 2", "ffa": "Раунды", "arena": "Арена", "coop": "Оборона", "poly": "Полигон", "siege": "Штурм", "race": "Гонки", "football": "Футбол", "hill": "Царь горы", "cannon": "Канонада"}
+
+const SAVE_EVERY := 3.0
 
 var game: Node
+var _save_in := 0.0
 var panel: ColorRect
 var _quest_box: VBoxContainer
 var _ach_box: VBoxContainer
+var _ach_head: Label
 var _stats_label: Label
 
 
 func _ready() -> void:
 	ensure_quests()
+
+
+func _process(delta: float) -> void:
+	if _save_in > 0.0:
+		_save_in -= delta
+		if _save_in <= 0.0:
+			Profile.save()
+
+
+func _exit_tree() -> void:
+	_flush()
+
+
+## Очки на горе, монеты и фигуры капают каждую секунду: пишем файл не чаще раза в SAVE_EVERY.
+func _save_soon() -> void:
+	if _save_in <= 0.0:
+		_save_in = SAVE_EVERY
+
+
+func _flush() -> void:
+	if _save_in > 0.0:
+		_save_in = 0.0
+		Profile.save()
 
 
 func today() -> String:
@@ -60,13 +116,27 @@ func ensure_quests() -> void:
 	Profile.save()
 
 
-func _roll(n: int, exclude: Array) -> Array:
+## n новых заданий к уже имеющимся keep. exclude — эти id не выдавать.
+func _roll(n: int, exclude: Array, keep: Array = []) -> Array:
 	var pool: Array = QUESTS.filter(func(q): return not exclude.has(q[0]))
 	pool.shuffle()
+	var modes: Array = keep.map(func(q): return _quest_mode(q["id"]))
 	var out: Array = []
-	for q in pool.slice(0, n):
-		out.append({"id": q[0], "progress": 0, "done": false})
+	while out.size() < n:
+		# последнее место — для общего задания, если его ещё нет: иначе день целиком из режимов, которые сегодня не играют
+		var general: bool = out.size() == n - 1 and not modes.has("")
+		var fit: Array = pool.filter(func(q): return q[5] == "" if general else (q[5] == "" or not modes.has(q[5])))
+		if fit.is_empty():
+			break
+		pool.erase(fit[0])
+		modes.append(fit[0][5])
+		out.append({"id": fit[0][0], "progress": 0, "done": false})
 	return out
+
+
+func _quest_mode(id: String) -> String:
+	var d := _quest_def(id)
+	return "" if d.is_empty() else str(d[5])
 
 
 func _quest_def(id: String) -> Array:
@@ -99,7 +169,32 @@ func event(kind: String, amount: int = 1) -> void:
 			Profile.add_xp(int(d[4]))
 			_toast(tr("Задание выполнено: %s  (+%d опыта)") % [quest_text(q), int(d[4])])
 	_check_achievements()
-	Profile.save()
+	_save_soon()
+
+
+## Хост: событие, которое может решить только он, достаётся игроку id (ботам и вышедшим — нет).
+func give(id: int, kind: String) -> void:
+	if not multiplayer.has_multiplayer_peer() or not multiplayer.is_server() or game.takeover.has(id):
+		return
+	if id == multiplayer.get_unique_id():
+		event(kind)
+	elif multiplayer.get_peers().has(id):
+		rpc_give.rpc_id(id, kind)
+
+
+@rpc("authority", "call_remote", "reliable")
+func rpc_give(kind: String) -> void:
+	event(kind)
+
+
+## Коллекция: сколько разных what набралось за всё время.
+func collect(kind: String, what: String) -> void:
+	var got: Array = Profile.stats.get(kind + "_list", [])
+	if got.has(what):
+		return
+	got.append(what)
+	Profile.stats[kind + "_list"] = got
+	record(kind, got.size())
 
 
 ## Рекорд (максимум): лучшая волна, лучший уровень и т. п.
@@ -107,7 +202,7 @@ func record(kind: String, value: int) -> void:
 	if value > int(Profile.stats.get(kind, 0)):
 		Profile.stats[kind] = value
 		_check_achievements()
-		Profile.save()
+		_save_soon()
 
 
 ## rated = false — ничья или матч без соперников: рейтинг не меняется.
@@ -122,7 +217,10 @@ func match_end(won: bool, rated: bool = true) -> void:
 	Profile.stats["modes"] = played.size()
 	if rated:
 		_rate_match(won)
+	if game.autotest:
+		print("[progress] статистика ", Profile.stats)
 	_check_achievements()
+	_save_in = 0.0
 	Profile.save()
 
 
@@ -203,6 +301,8 @@ func mode_key() -> String:
 		return "hill"
 	if game.cannon.on:
 		return "cannon"
+	if game.race.on:
+		return "race"
 	if game.is_ffa():
 		return "ffa"
 	return "teams" if game.players.size() > 2 else "duel"
@@ -257,9 +357,18 @@ func _build() -> void:
 	title.position = Vector2(0, 20)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	panel.add_child(title)
-	_quest_box = _column(Vector2(40, 90), 380, "Задания дня")
-	_ach_box = _column(Vector2(450, 90), 420, "Достижения")
-	var sbox := _column(Vector2(900, 90), 340, "Статистика")
+	_quest_box = _column(Vector2(40, 90), 360, "Задания дня")
+	_ach_head = _column(Vector2(430, 90), 470, "").get_child(0)
+	var sc := ScrollContainer.new()
+	sc.position = Vector2(430, 126)
+	sc.size = Vector2(480, 508)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(sc)
+	_ach_box = VBoxContainer.new()
+	_ach_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ach_box.add_theme_constant_override("separation", 6)
+	sc.add_child(_ach_box)
+	var sbox := _column(Vector2(940, 90), 310, "Статистика")
 	_stats_label = Label.new()
 	_stats_label.add_theme_font_size_override("font_size", 14)
 	sbox.add_child(_stats_label)
@@ -275,7 +384,7 @@ func _build() -> void:
 	panel.add_child(close)
 	var fr := Button.new()
 	fr.text = "Рейтинг друзей"
-	fr.position = Vector2(900, 650)
+	fr.position = Vector2(940, 650)
 	fr.size = Vector2(240, 48)
 	fr.focus_mode = Control.FOCUS_NONE
 	fr.add_theme_font_size_override("font_size", 20)
@@ -361,6 +470,36 @@ func _cell(text: String, fs: int, col: Color) -> Label:
 	return l
 
 
+## Картинка слева, содержимое справа. В «классике» картинок нет.
+func _with_icon(icon: String, size: int, body: Control) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	var pic := TextureRect.new()
+	pic.texture = Art.icon(icon)
+	pic.visible = pic.texture != null
+	pic.custom_minimum_size = Vector2(size, size)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(pic)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(body)
+	return row
+
+
+func _bar(value: float, top: float, w: float) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.max_value = top
+	bar.value = value
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(w, 8)
+	return bar
+
+
+func _got_count() -> int:
+	return ACHIEVEMENTS.filter(func(a): return Profile.achievements.has(a[0])).size()
+
+
 func _column(pos: Vector2, w: float, head: String) -> VBoxContainer:
 	var box := VBoxContainer.new()
 	box.position = pos
@@ -376,11 +515,9 @@ func _column(pos: Vector2, w: float, head: String) -> VBoxContainer:
 
 
 func _refresh() -> void:
-	for box in [_quest_box, _ach_box]:
-		for i in range(box.get_child_count() - 1, 0, -1):
-			var c: Node = box.get_child(i)
-			box.remove_child(c)
-			c.queue_free()
+	for c in _quest_box.get_children().slice(1) + _ach_box.get_children():
+		c.get_parent().remove_child(c)
+		c.queue_free()
 	for q in Profile.quests:
 		var d := _quest_def(q["id"])
 		if d.is_empty():
@@ -388,14 +525,10 @@ func _refresh() -> void:
 		var l := Label.new()
 		l.text = tr("%s %s\n   %d / %d   · награда %d опыта") % ["✓" if q["done"] else "•", quest_text(q), int(q["progress"]), int(d[3]), int(d[4])]
 		l.add_theme_font_size_override("font_size", 16)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.modulate = Color(0.6, 1, 0.6) if q["done"] else Color.WHITE
-		_quest_box.add_child(l)
-		var bar := ProgressBar.new()
-		bar.max_value = float(d[3])
-		bar.value = float(q["progress"])
-		bar.show_percentage = false
-		bar.custom_minimum_size = Vector2(360, 8)
-		_quest_box.add_child(bar)
+		_quest_box.add_child(_with_icon(QUEST_ICONS[d[5]], 40, l))
+		_quest_box.add_child(_bar(float(q["progress"]), float(d[3]), 360))
 	var rr := Button.new()
 	rr.text = "Заменить невыполненные (раз в день)"
 	rr.focus_mode = Control.FOCUS_NONE
@@ -403,7 +536,7 @@ func _refresh() -> void:
 	rr.pressed.connect(func() -> void:
 		var keep: Array = Profile.quests.filter(func(q): return q["done"])
 		var ids: Array = Profile.quests.map(func(q): return q["id"])
-		Profile.quests = keep + _roll(3 - keep.size(), ids)
+		Profile.quests = keep + _roll(3 - keep.size(), ids, keep)
 		Profile.reroll_day = today()
 		Profile.save()
 		_refresh())
@@ -412,14 +545,22 @@ func _refresh() -> void:
 	note.text = "Новые задания — каждый день."
 	note.modulate = Color(1, 1, 1, 0.55)
 	_quest_box.add_child(note)
+	_ach_head.text = tr("Достижений: %d из %d") % [_got_count(), ACHIEVEMENTS.size()]
 	for a in ACHIEVEMENTS:
 		var got: bool = Profile.achievements.has(a[0])
-		var l2 := Label.new()
 		var cur: int = mini(int(Profile.stats.get(a[3], 0)), int(a[4]))
-		l2.text = "%s %s — %s%s" % ["★" if got else "☆", tr(a[1]), tr(a[2]), "" if got else "  (%d/%d)" % [cur, int(a[4])]]
-		l2.add_theme_font_size_override("font_size", 15)
-		l2.modulate = Color(1, 0.9, 0.4) if got else Color(1, 1, 1, 0.6)
-		_ach_box.add_child(l2)
+		var info := VBoxContainer.new()
+		info.add_theme_constant_override("separation", 0)
+		var name_l := _cell(("★ " if got else "") + tr(a[1]) + ("" if got or int(a[4]) == 1 else "   %d / %d" % [cur, int(a[4])]), 17, Color(1, 0.9, 0.4) if got else Color(1, 1, 1, 0.85))
+		info.add_child(name_l)
+		var desc := _cell(tr(a[2]), 13, Color(1, 1, 1, 0.75 if got else 0.55))
+		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		info.add_child(desc)
+		if not got and int(a[4]) > 1 and cur > 0:
+			info.add_child(_bar(cur, a[4], 200))
+		var row := _with_icon(a[5], 44, info)
+		row.get_child(0).modulate = Color(1, 0.85, 0.35) if got else Color(1, 1, 1, 0.35)
+		_ach_box.add_child(row)
 	var s: Dictionary = Profile.stats
 	var kills := int(s.get("kill", 0))
 	var deaths := int(s.get("death", 0))
@@ -435,10 +576,10 @@ func _refresh() -> void:
 		tr("Лучшая волна: %d") % int(s.get("best_wave", 0)),
 		tr("Лучший уровень в «Полигоне»: %d") % int(s.get("best_poly", 0)),
 		tr("Флагов доставлено: %d") % int(s.get("flag", 0)),
-		tr("Построек: %d") % int(s.get("build", 0)),
-		tr("Монет собрано: %d") % int(s.get("coin", 0)),
-		"",
-		"Сыграно по режимам:",
+		tr("Построек: %d") % int(s.get("build", 0)) + "   ·   " + tr("Монет собрано: %d") % int(s.get("coin", 0)),
+		tr("Голов: %d   ·   заездов выиграно: %d") % [int(s.get("goal", 0)), int(s.get("race_win", 0))],
+		tr("Турниров: %d, из них выиграно: %d") % [int(s.get("tour", 0)), int(s.get("tour_win", 0))],
+		tr("Сыграно по режимам:"),
 	]
 	var bm: Dictionary = s.get("by_mode", {})
 	# режимы — по два в строке, чтобы колонка влезала в 720 px по высоте
@@ -448,5 +589,4 @@ func _refresh() -> void:
 		for k in ks.slice(i, i + 2):
 			part.append("%s — %d" % [tr(MODE_NAMES[k]), int(bm.get(k, 0))])
 		lines.append("  " + "   ·   ".join(part))
-	lines.insert(0, tr("Достижений: %d из %d") % [Profile.achievements.size(), ACHIEVEMENTS.size()])
 	_stats_label.text = "\n".join(lines)

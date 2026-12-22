@@ -14,6 +14,7 @@ const TURN := 15                   # секунд на ход (правило х
 const REST := 0.55                 # пауза между ходами
 const FUEL := 130.0                # сколько можно проехать за ход
 const DRIVE := 85.0
+const HIDE := 90.0
 const MAX_WIND := 10
 const CALM_LAPS := 6               # после стольких кругов ходов урон растёт, чтобы раунд не тянулся
 const LAP_GROW := 0.25
@@ -55,6 +56,10 @@ var _sent_aim: Array = []
 var _drag := false
 var _tick := 0
 var _last_words: Array = []        # хост: кто погиб с карточкой «Последнее слово»
+var _my_shot := ""                 # задания: чем я выстрелил в этом сценарии
+var _behind: Array = []            # кого в момент моего выстрела закрывал холм
+var _counted: Dictionary = {}      # что из этого залпа уже засчитано
+var _shook: Dictionary = {}        # чей взрыв последним тронул землю под танком
 var last_trace: Dictionary = {}    # свой прошлый выстрел — подсказка для поправки
 var debug_shape := -1
 
@@ -458,6 +463,7 @@ func rpc_script(d: Dictionary, used: Dictionary) -> void:
 	ev_i = 0
 	stage = "fly"
 	_drag = false
+	_note_shot(str(used.get(me(), "")))
 	if not used.is_empty():
 		for b in bombs:
 			b["left"] -= 1
@@ -505,7 +511,60 @@ func _finish_script() -> void:
 	ev_i = 0
 
 
+## Запомнить для заданий свой выстрел и врагов, которых в этот момент закрывал холм.
+func _note_shot(k: String) -> void:
+	_my_shot = k
+	_behind = []
+	_counted = {}
+	_shook = {}
+	var t := my_tank()
+	if k == "" or t == null:
+		return
+	for id in alive():
+		if _foe(me(), id) and hidden(pivot(t), pivot(game.tanks[id])):
+			_behind.append(id)
+
+
+## Спрятан ли b от a за настоящим холмом: он поднимается над прямой между ними хотя бы на HIDE.
+## Мелкие бугры закрывают врага почти всегда, поэтому не в счёт.
+func hidden(a: Vector2, b: Vector2) -> bool:
+	var n := maxi(1, int(a.distance_to(b) / 8.0))
+	for i in n:
+		var p := a.lerp(b, float(i) / n)
+		if p.y - Sim.ground(h, p.x) > HIDE:
+			return true
+	return false
+
+
+## Задания и достижения: что мой снаряд сделал врагам.
+func _credit(e: Array) -> void:
+	if e[1] in ["boom", "push"]:
+		for id in game.tanks:
+			if absf(game.tanks[id].position.x - e[2].x) < float(e[4]) + 20.0:
+				_shook[id] = e[3]
+	if e[1] == "fall":
+		if int(_shook.get(e[2], 0)) == me() and _foe(me(), e[2]):
+			game.progress.event("cn_fall")
+		return
+	var dmg := Sim.hurt_of(e)
+	if dmg.is_empty() or int(e[3]) != me():
+		return
+	var foes: Array = dmg.keys().filter(func(id): return _foe(me(), id) and game.tanks.has(id) and not game.tanks[id].dead)
+	var clock_bomb: bool = e.size() > 6 and str(e[6]) == "clock"      # «Будильник» взрывается позже, в чужом сценарии
+	var k := "clock" if clock_bomb else _my_shot
+	if foes.is_empty() or k == "":
+		return
+	if not _counted.has(k):
+		_counted[k] = true
+		game.progress.event("cn_hit")
+		game.progress.collect("cn_kinds", k)
+	if not clock_bomb and not _counted.has("behind") and foes.any(func(id): return _behind.has(id)):
+		_counted["behind"] = true
+		game.progress.event("cn_behind")
+
+
 func _apply(e: Array) -> void:
+	_credit(e)
 	match e[1]:
 		"boom":
 			Sim.carve(h, Vector2i(e[2]), e[4])

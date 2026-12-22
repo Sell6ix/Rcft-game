@@ -11,6 +11,8 @@ var _hints_btn: Button
 var _info: Label
 var _gfx: Dictionary = {}   # ключ → кнопка
 var _pages: Array = []
+var _tabs: Dictionary = {}  # название страницы → вкладка
+var _mute_box: VBoxContainer
 const UI_STEPS := [0.8, 0.9, 1.0, 1.1, 1.2, 1.3]
 const FPS_STEPS := [0, 30, 60, 120, 144, 240]
 
@@ -76,6 +78,7 @@ func _ready() -> void:
 					p2.visible = p2 == pg
 				scroll.scroll_vertical = 0)
 		tabs.add_child(tb)
+		_tabs[name] = tb
 		_pages.append(pg)
 		return pg
 	# --- Звук ---
@@ -192,6 +195,14 @@ func _ready() -> void:
 	for b2 in [_gfx["lang"], _hints_btn, misc.get_child(misc.get_child_count() - 1)]:
 		(b2 as Button).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		(b2 as Button).custom_minimum_size = Vector2(360, 42)
+	# --- Фразы ---
+	var say: VBoxContainer = add_page.call("Фразы")
+	_head(say, "Фразы и смайлики других игроков")
+	gb.call(say, "emotes", func() -> void: Profile.emotes_on = not Profile.emotes_on)
+	(_gfx["emotes"] as Button).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_mute_box = VBoxContainer.new()
+	_mute_box.add_theme_constant_override("separation", 8)
+	say.add_child(_mute_box)
 	# --- низ: сообщение и «Готово» ---
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 16)
@@ -226,18 +237,22 @@ func _btn(box: Control, t: String, cb: Callable) -> Button:
 	b.custom_minimum_size = Vector2(360, 38)
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size", 17)
-	b.pressed.connect(cb)
+	if cb.is_valid():
+		b.pressed.connect(cb)
 	box.add_child(b)
 	return b
 
 
-func open() -> void:
+func open(tab := "") -> void:
+	if tab != "":
+		_tabs[tab].button_pressed = true
 	_waiting = ""
 	_info.text = ""
 	for key in _sliders:
 		_sliders[key].set_value_no_signal(float(Profile.get(key)))
 	visible = true
 	_refresh()
+	_fill_mutes()
 
 
 func _refresh() -> void:
@@ -254,6 +269,7 @@ func _refresh() -> void:
 	_gfx["shake"].text = tr("Тряска экрана: %s") % on.call(Profile.shake_on)
 	_gfx["showfps"].text = tr("Счётчик FPS: %s") % on.call(Profile.show_fps)
 	_gfx["killcam"].text = tr("Повтор гибели: %s") % on.call(Profile.killcam_on)
+	_gfx["emotes"].text = tr("Показывать фразы: %s") % on.call(Profile.emotes_on)
 	_gfx["cb"].text = tr("Для дальтоников: %s") % on.call(Profile.colorblind)
 	_gfx["cb"].tooltip_text = tr("Цвета, различимые при любом типе дальтонизма, значки-фигуры над танками\nи обводка у вражеских снарядов")
 	_gfx["uiscale"].text = tr("Размер интерфейса: %d%%") % int(round(Profile.ui_scale * 100.0))
@@ -261,6 +277,39 @@ func _refresh() -> void:
 	for action in _bind_btns:
 		var b: Button = _bind_btns[action]
 		b.text = "… нажмите клавишу" if _waiting == action else C.key_name(C.primary(action))
+
+
+## Кого из тех, кто сейчас в игре, не слышно. Действует до выхода в меню.
+func _fill_mutes() -> void:
+	for c in _mute_box.get_children():
+		_mute_box.remove_child(c)
+		c.queue_free()
+	_head(_mute_box, "Заглушить на эту игру")
+	var ids: Array = game.emotes.others()
+	if game.phase != game.Phase.MENU:
+		ids.append(game.emotes.BOTS)
+	if ids.is_empty():
+		var l := Label.new()
+		l.text = "Здесь появятся игроки, когда вы зайдёте в лобби или матч."
+		l.modulate = Color(1, 1, 1, 0.75)
+		_mute_box.add_child(l)
+	for id in ids:
+		var row := HBoxContainer.new()
+		_mute_box.add_child(row)
+		var l2 := Label.new()
+		l2.text = tr("Боты") if id == game.emotes.BOTS else str(game.names[id])
+		l2.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		l2.custom_minimum_size = Vector2(260, 0)
+		l2.clip_text = true
+		l2.add_theme_font_size_override("font_size", 18)
+		row.add_child(l2)
+		var b := _btn(row, "", Callable())
+		var show := func() -> void: b.text = "Заглушён" if game.emotes.muted.has(id) else "Слышно"
+		b.custom_minimum_size = Vector2(180, 38)
+		b.pressed.connect(func() -> void:
+			game.emotes.set_muted(id, not game.emotes.muted.has(id))
+			show.call())
+		show.call()
 
 
 ## Геймпад: отменить ожидание клавиши. true — если ждали.

@@ -60,6 +60,25 @@ func _ready() -> void:
 	Cards.race_cards = false
 
 	_off([])
+	var every: Array = _ids(Cards.CARDS)
+	var rares := 0
+	var one := true
+	for i in 2000:
+		var o: Array = Cards.random_options(5, rng, [], every, Cards.RARE_CHANCE)
+		var n: int = o.filter(Cards.is_rare).size()
+		rares += n
+		one = one and n <= 1 and o.size() == 5
+	_check("редкая — не больше одной и примерно в трети выборов из 5 (%d из 2000)" % rares, one and rares > 450 and rares < 800)
+	var none := true
+	for i in 500:
+		none = none and not Cards.random_options(3, rng, [], every).any(Cards.is_rare)
+	_check("без шанса редкие не выпадают (враги, «Штурм»)", none)
+	_off(RulesScript.cards_in("rare"))
+	none = true
+	for i in 500:
+		none = none and not Cards.random_options(5, rng, [], every, 1.0).any(Cards.is_rare)
+	_check("раздел «Редкие» выключается", none)
+	_off([])
 	_check("синергия доступна", Cards.available_synergies(["poison", "fire"]).has("syn_toxblast"))
 	_off(["syn_toxblast"])
 	_check("выключенная синергия не выпадает", not Cards.available_synergies(["poison", "fire"]).has("syn_toxblast"))
@@ -83,7 +102,7 @@ func _ready() -> void:
 	Cards.hp_k = 1.0
 
 	var c: Dictionary = RulesScript.clean({"wins": {"duel": 3, "нет": 9, "race": "x"}, "waves": {"coop": 10}, "hp": 5, "off": ["twin", "twin", "мусор", 7]})
-	_check("мусор в профиле отбрасывается", c == {"wins": {"duel": 3}, "time": {}, "waves": {"coop": 10}, "laps": {}, "pts": {}, "turn": {}, "hp": {}, "off": ["twin"]})
+	_check("мусор в профиле отбрасывается", c == {"wins": {"duel": 3}, "time": {}, "waves": {"coop": 10}, "laps": {}, "pts": {}, "turn": {}, "picks": {}, "zone": {}, "hp": {}, "off": ["twin"]})
 
 	for g in RulesScript.GROUPS:
 		for key in RulesScript.GROUPS[g]["limits"]:

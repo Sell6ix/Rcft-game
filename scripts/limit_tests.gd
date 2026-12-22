@@ -89,6 +89,10 @@ func shots() -> void:
 
 
 func run() -> void:
+	# награды за задания и достижения сбивали бы проверку опыта
+	Profile.quest_day = game.progress.today()
+	Profile.quests = ["q_kills", "q_win", "q_cards"].map(func(q): return {"id": q, "progress": 0, "done": true})
+	Profile.achievements = game.progress.ACHIEVEMENTS.map(func(a): return a[0])
 	await wait(0.6)
 	if only == "shots":
 		await shots()
@@ -518,10 +522,14 @@ func test_many() -> void:
 	var n := 0
 	var bullets := 0
 	for r in 4:
+		# за время замера раунд мог кончиться сам — ждём следующего боя
+		await until(func(): return game.phase == game.Phase.FIGHT and not game.round_over_sent, 60.0)
 		game._host_finish_round(foe())
 		await pick("карточек %d, раунд %d" % [count, r + 1])
 		await fight()
 		for i in 240:
+			for t2 in game.tanks.values():
+				t2.hp = 1.0e6   # раунд заканчивает проверка, а не удачный залп
 			var t0 := Time.get_ticks_usec()   # с --fixed-fps кадры идут без пауз: время между ними и есть расчёт
 			await get_tree().physics_frame
 			var t := (Time.get_ticks_usec() - t0) / 1000.0

@@ -4,9 +4,13 @@ extends Node2D
 ## остальные берут гоночную карточку. Предметы и чекпоинты считает хост.
 
 var game: Node
-var on := false
+var on := false:
+	set(v):
+		on = v
+		queue_redraw()             # заезд кончился — стереть трассу, иначе она остаётся в других режимах
 var laps := 2
 const WINS := 3
+const STUN_SAFE := 1.5   # секунд защиты после оглушения
 const REACH := 190.0        # радиус засчёта чекпоинта
 const SPEED_K := 1.3         # на трассе всё быстрее
 const BOX_R := 38.0
@@ -94,6 +98,7 @@ var ai_idx: Dictionary = {}     # бот → номер точки пути
 var boxes_on: Array = []        # капсула доступна?
 var drones: Dictionary = {}     # имя → {pos, owner, target, life}
 var mines: Dictionary = {}      # имя → {pos, owner}
+var _tail: Dictionary = {}      # хост: id → на последний круг ушёл последним
 var _t0 := 0.0
 var _counter := 0
 var _used: Dictionary = {}      # автотест: id → предметы, применённые за заезд
@@ -139,6 +144,7 @@ func build_round(rnum: int, p_track: int) -> void:
 	drones.clear()
 	mines.clear()
 	_used.clear()
+	_tail.clear()
 	boxes_on.clear()
 	for b in t["boxes"]:
 		boxes_on.append(true)
@@ -201,6 +207,9 @@ func _physics_process(delta: float) -> void:
 				if int(lap[id]) >= laps:
 					_host_finish(id)
 					return
+				if int(lap[id]) == laps - 1:
+					var st := standing()
+					_tail[id] = st.size() > 1 and st[-1] == id
 			else:
 				rpc_race_cp.rpc(id, (n + 1) % c.size(), lap[id])
 		# капсулы
@@ -226,7 +235,7 @@ func _physics_process(delta: float) -> void:
 			rpc_drone_end.rpc(k, d["pos"])
 		elif tg.position.distance_to(d["pos"]) < 34.0:
 			rpc_drone_end.rpc(k, d["pos"])
-			_host_stun(d["target"], 1.3)
+			_host_stun(d["target"], 1.3, d["owner"])
 	for k in mines.keys():
 		var m: Dictionary = mines[k]
 		for id in game.tanks:
@@ -234,7 +243,7 @@ func _physics_process(delta: float) -> void:
 				continue
 			if game.tanks[id].position.distance_to(m["pos"]) < 40.0:
 				rpc_mine_end.rpc(k, m["pos"])
-				_host_stun(id, 1.3)
+				_host_stun(id, 1.3, m["owner"])
 				break
 
 
@@ -327,14 +336,14 @@ func rpc_use_item(id: int) -> void:
 				if oid == id or o.dead or o.position.distance_to(t.position) > 260.0:
 					continue
 				game.rpc_status.rpc(oid, 0.0, 0.0, 0.0, (o.position - t.position).normalized() * 700.0)
-				_host_stun(oid, 0.7)
+				_host_stun(oid, 0.7, id)
 		"shield":
 			rpc_shield.rpc(id, 4.0)
 		"storm":
 			var st2 := standing()
 			for k in st2.find(id):
 				rpc_pulse_fx.rpc(game.tanks[st2[k]].position, 70.0, ITEMS[it][1])
-				_host_stun(st2[k], 1.0)
+				_host_stun(st2[k], 1.0, id)
 		"warp":
 			var n: int = next_cp.get(id, 1)
 			var nxt: Vector2 = cp_pos(n)
@@ -344,13 +353,17 @@ func rpc_use_item(id: int) -> void:
 			ai_idx[id] = cps()[n]
 
 
-func _host_stun(id: int, dur: float) -> void:
+## После оглушения танк недолго неуязвим (мигает кольцо): иначе две капсулы подряд держат на месте.
+func _host_stun(id: int, dur: float, by: int) -> void:
 	if not game.tanks.has(id):
 		return
 	var t: Node2D = game.tanks[id]
+	if t.protect_left > 0.0:
+		return
 	if t.block_left > 0.0:
 		game.rpc_float.rpc(t.position + Vector2(0, -40), "щит!", Color(0.6, 0.9, 1.0))
 		return
+	game.progress.give(by, "race_hit")
 	rpc_stun.rpc(id, dur * (1.0 - float(t.st.get("stun_res", 0.0))))
 
 
@@ -358,6 +371,7 @@ func _host_stun(id: int, dur: float) -> void:
 func rpc_stun(id: int, dur: float) -> void:
 	if game.tanks.has(id):
 		game.tanks[id].spin_left = dur
+		game.tanks[id].protect_left = dur + STUN_SAFE
 		game.tanks[id].nitro_left = 0.0
 		game.spawn_fx(game.tanks[id].position, 40.0, Color(1, 0.9, 0.4), 0.3, false)
 		Sfx.play("hit", game.tanks[id].position, -4.0)
@@ -445,6 +459,9 @@ func _host_finish(id: int) -> void:
 			print("[racestat] ", JSON.stringify({"track": track, "place": i, "grid": _grid.get(st[i], -1), "cards": game.cards_taken.get(st[i], []), "used": _used.get(st[i], [])}))
 		print(tr("[race] %s финиш %d за %.1f с  %s") % [cur()["name"], id, _t0, " ".join(info)])
 	game.rpc_float.rpc(game.tanks[id].position + Vector2(0, -40), "ФИНИШ!", Color(1, 0.9, 0.3))
+	game.progress.give(id, "race_win")
+	if _tail.get(id, false):
+		game.progress.give(id, "race_tail")
 	game._host_finish_round(int(game.teams[id]))
 
 

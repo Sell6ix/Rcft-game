@@ -12,6 +12,10 @@ var selected := false
 const K_DEFAULT := 1.3   # масштаб карточки на экране выбора
 var K := K_DEFAULT       # меньше, когда вариантов много (выбор класса)
 var key_hint := ""
+const RARE_COL := Color("9a4dff")
+var ribbon := ""         # ленточка над карточкой: шаг к синергии, замена способности
+var ribbon_col := Color("ffd84a")
+var view_only := false   # чужой выбор: карточку показываем, но нажать нельзя
 
 
 func setup(id: String, hint: String = "", k: float = K_DEFAULT) -> void:
@@ -23,11 +27,15 @@ func setup(id: String, hint: String = "", k: float = K_DEFAULT) -> void:
 	pivot_offset = custom_minimum_size / 2.0
 	focus_mode = Control.FOCUS_NONE
 	if not Art.enabled():
-		text = "%s%s%s\n\n%s" % [("[%s] " % hint) if hint != "" else "", tr(card["name"]), tr("\nредкая синергия") if id.begins_with("syn_") else "", ControlsScript.kt(card["desc"])]
+		text = "%s%s%s\n\n%s" % [("[%s] " % hint) if hint != "" else "", tr(card["name"]), tr("\nредкая синергия") if id.begins_with("syn_") else ("\n" + tr("★ РЕДКАЯ ★") if Cards.is_rare(id) else ""), ControlsScript.kt(card["desc"])]
 		autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		add_theme_font_size_override("font_size", int(22.0 * K / K_DEFAULT))
 		add_theme_color_override("font_color", card["color"])
 		add_theme_color_override("font_hover_color", Color.WHITE)
+		if ribbon != "":
+			text = ribbon + "\n\n" + text
+		if view_only:
+			add_theme_color_override("font_disabled_color", card["color"])
 		return
 	text = ""
 	flat = true
@@ -70,7 +78,7 @@ func _draw() -> void:
 	var frame := Art.tex("card_frame")
 	var paint := Art.tex("card_frame", "paint")
 	var rect := Rect2(Vector2.ZERO, Vector2(220, 300))
-	var mod := Color(0.55, 0.55, 0.55) if disabled else Color.WHITE
+	var mod := Color(0.55, 0.55, 0.55) if disabled and not view_only else Color.WHITE
 	if selected:
 		draw_rect(rect.grow(7), Color(0.35, 1.0, 0.4), false, 7.0)
 	elif _hover and not disabled:
@@ -79,6 +87,10 @@ func _draw() -> void:
 		draw_texture_rect(frame, rect, false, mod)
 	if paint:
 		draw_texture_rect(paint, rect, false, Color(card["color"]) * mod)
+	if Cards.is_rare(card_id):
+		# редкая: рамка и подпись — узнаётся не только по цвету
+		draw_rect(rect.grow(-3), RARE_COL * mod, false, 5.0)
+		draw_string(ThemeDB.fallback_font, Vector2(10, 262), tr("★ РЕДКАЯ ★"), HORIZONTAL_ALIGNMENT_CENTER, 200, 14, RARE_COL.darkened(0.25) * mod)
 	var ic := Art.icon(card_id)
 	if ic:
 		var isz := Vector2(96, 96)
@@ -99,5 +111,10 @@ func _draw() -> void:
 	for line in lines:
 		draw_string(font, Vector2(12, y), line, HORIZONTAL_ALIGNMENT_CENTER, 196, dsize, line_color(line) * mod)
 		y += step
+	if ribbon != "":
+		var rr := Rect2(4, -15, 212, 26)
+		draw_rect(rr, Color("1b1f27"))
+		draw_rect(rr, ribbon_col, false, 2.0)
+		draw_string(font, Vector2(8, 3), ribbon, HORIZONTAL_ALIGNMENT_CENTER, 204, fit_size([ribbon], 200.0, 14), ribbon_col)
 	if key_hint != "" and not ControlsScript.pad:
 		draw_string(font, Vector2(10, 280), tr("клавиша %s") % key_hint, HORIZONTAL_ALIGNMENT_CENTER, 200, 13, Color(0.4, 0.37, 0.33) * mod)
