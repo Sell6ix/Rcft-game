@@ -72,6 +72,7 @@ var binds: Dictionary = {}       # действие -> physical_keycode осно
 var hints_on := true
 var tutorial_done := false
 var mutator_on := true
+var rules := {"wins": {}, "hp": {}, "off": []}   # свои правила в лобби, см. rules.gd
 var lang := "ru"            # ru | en
 var fps_cap := 0            # 0 — без ограничения
 var vsync := true
@@ -113,6 +114,7 @@ func _ready() -> void:
 		hints_on = cfg.get_value("s", "hints_on", true)
 		tutorial_done = cfg.get_value("s", "tutorial_done", false)
 		mutator_on = cfg.get_value("s", "mutator_on", true)
+		rules = load("res://scripts/rules.gd").clean(cfg.get_value("s", "rules", {}))
 		lang = str(cfg.get_value("s", "lang", "ru"))
 		fps_cap = int(cfg.get_value("s", "fps_cap", 0))
 		vsync = bool(cfg.get_value("s", "vsync", true))
@@ -176,6 +178,7 @@ func save() -> void:
 	cfg.set_value("s", "hints_on", hints_on)
 	cfg.set_value("s", "tutorial_done", tutorial_done)
 	cfg.set_value("s", "mutator_on", mutator_on)
+	cfg.set_value("s", "rules", rules)
 	for k in ["lang", "fps_cap", "vsync", "fx_low", "shake_on", "show_fps", "killcam_on", "colorblind", "ui_scale"]:
 		cfg.set_value("s", k, get(k))
 	cfg.set_value("s", "rating", rating)

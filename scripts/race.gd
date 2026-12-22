@@ -557,7 +557,7 @@ func hud_text() -> String:
 	for t in game.team_ids():
 		parts.append("%s %d" % [game._team_name(t), int(game.wins.get(t, 0))])
 	var head: String = tr("%s · круг %d/%d · место %d/%d") % [cur()["name"], mini(int(lap.get(me, 0)) + 1, laps), laps, place, st.size()] if place > 0 else cur()["name"]
-	return head + "     победы: " + ", ".join(parts) + tr(" (до %d)") % WINS
+	return head + "     победы: " + ", ".join(parts) + tr(" (до %d)") % game.wins_to_win()
 
 
 ## Подпись к предмету, который сработает следующим.

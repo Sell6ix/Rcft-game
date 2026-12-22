@@ -30,13 +30,14 @@ const MENU_MODES := [
 	["Раунды", "каждый сам за себя,\nкарточки после\nкаждого раунда", "cls_sniper", Color("ff8a3d"), "_start_bot_ffa", "_lobby_start_ffa"],
 	["Арена", "растите, собирайте\nвагоны и уровни,\nсобытия и босс", "cls_hive", Color("a3ff6b"), "_start_bot_arena", "_lobby_start_arena"],
 	["Оборона", "вместе против волн\nврагов и боссов", "barrier", Color("5ad1ff"), "_start_bot_coop", "_lobby_start_coop"],
-	["Дуэль", "1 на 1\nдо 5 побед", "twin", Color("ff6b6b"), "_start_bot_match", "_lobby_start_duel"],
+	["Дуэль", "1 на 1,\nпроигравший раунд\nберёт карточку", "twin", Color("ff6b6b"), "_start_bot_match", "_lobby_start_duel"],
 	["2 на 2", "командные раунды,\nботы добирают\nсостав", "armor", Color("c9a0ff"), "_start_bot_teams", "_lobby_start_teams"],
 	["Полигон", "стреляйте по фигурам,\nкачайте танк\nи классы до 45 ур.", "cls_buckshot", Color("ffd84a"), "_start_bot_poly", "_lobby_start_poly"],
 	["Штурм", "стройте базу,\nукрадите флаг врага,\nкачайте танк", "cls_mortar", Color("7ee081"), "_start_bot_siege", "_lobby_start_siege"],
 	["Гонки", "трасса и круги,\nпредметы из капсул,\nкарточки после заезда", "turbo", Color("ffb000"), "_start_bot_race", "_lobby_start_race"],
 ]
 const RaceScript := preload("res://scripts/race.gd")
+const RulesScript := preload("res://scripts/rules.gd")
 const UiFit := preload("res://scripts/ui_fit.gd")
 const UiTheme := preload("res://scripts/ui_theme.gd")
 const UpdaterScript = preload("res://scripts/updater.gd")
@@ -206,6 +207,7 @@ const ARENA_LIVES := [0, 0, 1, 3, 5]
 var lobby_cards: HBoxContainer
 var lobby_mode := 0            # режим, выбранный хостом в лобби (индекс MENU_MODES)
 var lobby_opts: Dictionary = {}
+var rules: Node               # свои правила хоста: победы, здоровье, карточки
 var lobby_start_btn: Button
 var setup_panel: Control       # окно «Режим» в меню
 var setup_mode := 0
@@ -272,6 +274,10 @@ func _ready() -> void:
 	pad_nav = PadNavScript.new()
 	pad_nav.name = "PadNav"
 	pad_nav.game = self
+	rules = RulesScript.new()
+	rules.name = "Rules"
+	rules.game = self
+	add_child(rules)
 	_build_ui()
 	add_child(pad_nav)
 	pad_nav.device_changed.connect(func(_pad: bool) -> void: refresh_key_hints())
@@ -626,6 +632,28 @@ func _handle_cmdline() -> void:
 		elif a.begins_with("--lobby-mode="):
 			lobby_mode = int(a.substr(13))
 			call_deferred("_refresh_settings")
+		elif a.begins_with("--rules="):
+			# отладка: --rules=победы:здоровье:карточка,карточка (для всех режимов, в профиль не пишется)
+			Profile.persist = false
+			var rp := a.substr(8).split(":")
+			for g in RulesScript.GROUPS:
+				Profile.rules["wins"][g] = int(rp[0])
+				Profile.rules["hp"][g] = int(rp[1])
+			Profile.rules["off"] = RulesScript.clean_off(Array(rp[2].split(","))) if rp.size() > 2 else []
+			call_deferred("_refresh_settings")
+		elif a == "--rules-test":
+			autotest = true
+			Profile.persist = false
+			call_deferred("add_child", load("res://scripts/rules_tests.gd").new())
+		elif a == "--rules-click-test":
+			# отладка: лобби → победы, здоровье, карточки настоящими кликами → старт дуэли (нужен --test-host=duel:9 и гость)
+			Profile.persist = false
+			get_tree().create_timer(4.0).timeout.connect(_rules_click_test)
+		elif a.begins_with("--open-rules="):
+			Profile.persist = false
+			var rm := int(a.substr(13))
+			get_tree().create_timer(1.0).timeout.connect(func() -> void:
+				rules._show_cards(RulesScript.group_of(rm), Profile.rules["off"], false))
 		elif a.begins_with("--win="):
 			# отладка: размер окна для скриншотов на разных разрешениях
 			var wh := a.substr(6).split("x")
@@ -647,13 +675,28 @@ func my_name() -> String:
 	return Profile.nickname
 
 
+func _rules_click_test() -> void:
+	var b: Dictionary = lobby_opts["rules"]["btns"]
+	await _click_at(_vp_pos(b["wins"]))
+	await _click_at(_vp_pos(b["hp"]))
+	await _click_at(_vp_pos(b["cards"]))
+	await get_tree().create_timer(0.3).timeout
+	var chips: Dictionary = rules._section_ui["gun"]["chips"]
+	for id in ["twin", "heavy", "mag", "heavy"]:
+		await _click_at(_vp_pos(chips[id]))
+	print("[rules-click] ", Profile.rules)
+	await get_tree().create_timer(1.0).timeout
+	rules.close()
+	await _click_at(_vp_pos(lobby_start_btn))
+
+
 func card_pool_for(id: int) -> Array:
 	return profiles.get(id, {}).get("cards", [])
 
 
 func class_pool_for(id: int) -> Array:
 	var p: Array = profiles.get(id, {}).get("classes", [])
-	return p if not p.is_empty() else Cards.class_ids()
+	return Cards.enabled(p if not p.is_empty() else Cards.class_ids())  # пусто — хост выключил все классы
 
 
 func is_bot(id: int) -> bool:
@@ -1525,6 +1568,7 @@ func _make_teams(humans: Array, want_2v2: bool) -> Array:
 
 func _start_duel(p_players: Array, p_teams: Dictionary, p_race: bool = false) -> void:
 	host_sync_mutator(not p_race and not tutorial.on)
+	rules.host_apply("race" if p_race else "duel", not tutorial.on and not quick)
 	rpc_duel_init.rpc(p_players, names, p_teams, p_race)
 	_host_next_round()
 
@@ -1561,6 +1605,8 @@ func _lobby_start_race() -> void:
 func wins_to_win() -> int:
 	if tutorial.on:
 		return tutorial.wins_needed()
+	if rules.match_wins > 0:
+		return rules.match_wins
 	return race.WINS if race.on else WINS_TO_WIN
 
 
@@ -3545,7 +3591,7 @@ const MODE_NOTES := [
 	"2–3 игрока, боты добирают до 3. Последний выживший берёт раунд, остальные — карточку.",
 	"До 6 танков на большой карте. Энергия → уровни → карточки, на 5-м уровне класс.",
 	"Все вместе против волн. Каждая 5-я волна — босс.",
-	"Ровно 2 игрока, до 5 побед. Проигравший раунд берёт карточку.",
+	"Ровно 2 игрока. Проигравший раунд берёт карточку.",
 	"Две команды по двое; если людей меньше — боты в пару.",
 	"Фигуры дают опыт, 8 характеристик и дерево классов до 45 уровня.",
 	"Стройка базы между раундами, в бою — украсть флаг врага.",
@@ -3597,7 +3643,9 @@ func _build_mode_opts(parent: Control, solo: bool) -> Dictionary:
 		if key == "map":
 			b.set_meta("short", true)
 			map_btns.append(b)
-	return {"panel": panel, "head": head, "note": note, "tiles": tiles, "btns": btns, "solo": solo}
+	var rule_tiles: Dictionary = rules.build_tiles(box, _refresh_settings, func() -> int: return setup_mode if solo else lobby_mode)
+	box.move_child(note, -1)
+	return {"panel": panel, "head": head, "note": note, "rules": rule_tiles, "tiles": tiles, "btns": btns, "solo": solo}
 
 
 func _cycle_opt(key: String, solo: bool) -> void:
@@ -3641,6 +3689,7 @@ func _refresh_settings() -> void:
 		set["note"].text = MODE_NOTES[mi]
 		for key in set["tiles"]:
 			set["tiles"][key].visible = keys.has(key)
+		rules.refresh_tiles(set["rules"], mi)
 		var bt: Dictionary = set["btns"]
 		var bots := bot_setting
 		if solo and bots == 0 and mi != 2:
@@ -3659,6 +3708,7 @@ func _refresh_settings() -> void:
 	if lobby_start_btn:
 		lobby_start_btn.text = tr("Начать: %s") % tr(MENU_MODES[lobby_mode][0])
 	_refresh_map_btns()
+	rules.broadcast()
 
 
 func _open_mode_setup(mi: int) -> void:
@@ -4187,6 +4237,7 @@ func _show_menu(msg: String) -> void:
 	quick_waiting = false
 	quick_queue.clear()
 	quick_profiles.clear()
+	rules.reset()
 	Sfx.play_music("menu")
 	status_label.text = msg
 	_refresh_map_btns()
@@ -4212,19 +4263,21 @@ func _show_lobby(is_host: bool) -> void:
 
 
 func _refresh_lobby() -> void:
-	var lines: Array = [tr("Игроки (%d/%d):") % [names.size(), MAX_PLAYERS]]
+	var who: Array = []
 	var ids: Array = names.keys()
 	ids.sort()
 	for id in ids:
 		var prt: String = tr(" · рейтинг %d") % int(profiles[id].get("rt", 1000)) if profiles.has(id) and profiles[id].has("rt") else ""
-		lines.append(("★ " if id == 1 else "• ") + str(names[id]) + prt)
+		who.append(("★ " if id == 1 else "• ") + str(names[id]) + prt)
+	# в одну строку: под карточками режимов нужно место для правил
+	var lines: Array = [tr("Игроки (%d/%d):") % [names.size(), MAX_PLAYERS] + "  " + "    ".join(who)]
 	var wm: Dictionary = Cards.week_mutator()
-	lines.append("")
 	if multiplayer.is_server():
 		lines.append(tr("Мутатор недели: «%s» — %s (переключается в меню)") % [tr(wm["name"]), tr("вкл" if Profile.mutator_on else tr("выкл"))])
 	else:
 		lines.append(tr("Мутатор недели: «%s» — включает хост") % tr(wm["name"]))
 	lobby_label.text = "\n".join(lines)
+	rules.broadcast()
 
 
 func _update_duel_hud() -> void:
@@ -4744,6 +4797,7 @@ func _build_ui() -> void:
 	lobby_wait_label.text = "Хост выбирает режим…"
 	lobby_wait_label.modulate = Color(1, 1, 1, 0.7)
 	lbox.add_child(lobby_wait_label)
+	rules.build_guest_box(lbox)
 	lobby_cards = HBoxContainer.new()
 	lobby_cards.alignment = BoxContainer.ALIGNMENT_CENTER
 	lobby_cards.add_theme_constant_override("separation", 12)
@@ -5093,7 +5147,7 @@ func _build_ui() -> void:
 
 
 const HINTS := {
-	"duel": "Дуэль 1 на 1. WASD — езда, мышь — прицел, ЛКМ — огонь, ПКМ или E — способность (щит).\nСнаряды отскакивают от стен. Проигравший раунд берёт карточку-улучшение. Игра до 5 побед.",
+	"duel": "Дуэль 1 на 1. WASD — езда, мышь — прицел, ЛКМ — огонь, ПКМ или E — способность (щит).\nСнаряды отскакивают от стен. Проигравший раунд берёт карточку-улучшение.",
 	"ffa": "«Раунды»: каждый сам за себя. Последний выживший выигрывает раунд, остальные берут карточку.\nКарточки копятся — ищите сочетания (★ синергии). ПКМ или E — способность.",
 	"teams": "2 на 2: союзники не ранят друг друга. Проигравшая команда берёт карточки.\nДержитесь вместе и прикрывайте напарника. Колёсико мыши (G) — метка: нажать — «Сюда/Враг», держать — меню.",
 	"ffa_arena": "«Арена»: собирайте жёлтую энергию — растёт уровень, за уровни копятся карточки (выбор — Tab или после гибели).\nНа 5-м уровне — класс. Shift — ускорение за энергию. У лидера корона: за него больше очков.",
@@ -5386,7 +5440,7 @@ func _rematch() -> void:
 		if not ai_driven(id) and not humans.has(id):
 			_back_to_menu("Игрок отключился.")
 			return
-	_start_duel(players.duplicate(), teams.duplicate())
+	_start_duel(players.duplicate(), teams.duplicate(), race.on)
 
 
 ## Отладка: `--ability-test` — по очереди применяет каждую способность и проверяет результат.
