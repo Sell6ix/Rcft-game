@@ -16,6 +16,13 @@ const SPEED_K := 1.3         # на трассе всё быстрее
 const BOX_R := 38.0
 const BOX_BACK := 4.0
 const NITRO_T := 2.2
+const MINE_R := 40.0         # ближе центр танка — мина срабатывает
+## Боты и чужие мины. Заметит ли бот мину — случай, один раз на пару «бот — мина» (по сложности: лёгкие, обычные,
+## сложные). Попадаются все, даже сложные: так решил Иван.
+const MINE_DODGE := [0.35, 0.6, 0.85]
+const MINE_SEE := 340.0      # с какого расстояния бот объезжает
+const BOT_R := 16.0          # полуширина танка для проверки пути: чуть уже корпуса, вдоль стены ехать можно
+const MINE_GAP := 24.0       # запас сверх радиуса срабатывания
 
 ## Предметы: имя, цвет. Свои, без отсылок к другим играм.
 const ITEMS := {
@@ -98,6 +105,7 @@ var ai_idx: Dictionary = {}     # бот → номер точки пути
 var boxes_on: Array = []        # капсула доступна?
 var drones: Dictionary = {}     # имя → {pos, owner, target, life}
 var mines: Dictionary = {}      # имя → {pos, owner}
+var _dodge: Dictionary = {}     # бот → {имя мины → сторона объезда: 1 или -1, 0 — не заметил и едет прямо}
 var _tail: Dictionary = {}      # хост: id → на последний круг ушёл последним
 var _t0 := 0.0
 var _counter := 0
@@ -143,6 +151,7 @@ func build_round(rnum: int, p_track: int) -> void:
 	ai_idx.clear()
 	drones.clear()
 	mines.clear()
+	_dodge.clear()
 	_used.clear()
 	_tail.clear()
 	boxes_on.clear()
@@ -241,7 +250,9 @@ func _physics_process(delta: float) -> void:
 		for id in game.tanks:
 			if id == m["owner"] or game.tanks[id].dead:
 				continue
-			if game.tanks[id].position.distance_to(m["pos"]) < 40.0:
+			if game.tanks[id].position.distance_to(m["pos"]) < MINE_R:
+				if game.autotest:
+					print("[racemine] подрыв %d" % id)
 				rpc_mine_end.rpc(k, m["pos"])
 				_host_stun(id, 1.3, m["owner"])
 				break
@@ -533,9 +544,88 @@ func ai_target(id: int, from: Vector2) -> Vector2:
 		i = (i + 1) % w.size()
 		ai_idx[id] = i
 	var p: Vector2 = w[i]
+	if not _open_way(from, p, BOT_R):
+		# сбился с пути (объезд, толчок, ЭМИ), и впереди ограждение: возвращаемся на трассу к самой дальней видимой точке
+		var prev: Vector2 = w[(i - 1 + w.size()) % w.size()]
+		for k in range(1, 11):
+			var q := p.lerp(prev, k / 10.0)
+			if _open_way(from, q, BOT_R):
+				return q
 	if from.distance_to(p) < REACH * 1.4:
 		p += (w[(i + 1) % w.size()] - p).normalized() * 50.0  # заранее доворачиваем к следующей точке
 	return p
+
+
+## Точка, через которую бот объедет ближайшую замеченную мину на пути к goal. Мин на пути нет — сама goal.
+func ai_avoid(t: Node2D, goal: Vector2) -> Vector2:
+	var to := goal - t.position
+	var dir := to.normalized()
+	var best := goal
+	var near := INF
+	for k in mines:
+		var m: Dictionary = mines[k]
+		var rel: Vector2 = m["pos"] - t.position
+		var ahead := rel.dot(dir)
+		if m["owner"] == t.peer_id or ahead < 0.0 or ahead > minf(MINE_SEE, to.length() + MINE_R) or ahead > near:
+			continue
+		if absf(rel.cross(dir)) > MINE_R + MINE_GAP:
+			continue
+		var side := _dodge_side(t, k, m["pos"], dir, goal)
+		if side != 0:
+			near = ahead
+			best = _mine_side(m["pos"], dir, side)
+	return best
+
+
+func _mine_side(p: Vector2, dir: Vector2, side: int) -> Vector2:
+	return p + dir.orthogonal() * side * (MINE_R + MINE_GAP + 6.0)
+
+
+## Сторона объезда. Бросок и выбор стороны — один раз на мину, иначе бот передумывал бы каждый кадр.
+func _dodge_side(t: Node2D, key: String, p: Vector2, dir: Vector2, goal: Vector2) -> int:
+	if not _dodge.has(t.peer_id):
+		_dodge[t.peer_id] = {}
+	var known: Dictionary = _dodge[t.peer_id]
+	if not known.has(key):
+		var side := 0
+		if randf() < MINE_DODGE[clampi(game.bot_skill, 0, 2)]:
+			var near := 1 if (t.position - p).dot(dir.orthogonal()) >= 0.0 else -1
+			for s in [near, -near]:
+				var via := _mine_side(p, dir, s)
+				if _room_at(via, t.radius, key) and _open_way(t.position, via, t.radius) and _open_way(via, goal, t.radius):
+					side = s
+					break
+		known[key] = side
+	return known[key]
+
+
+## Помещается ли танк в этой точке: не в ограждении, не за краем и не на другой мине.
+func _room_at(p: Vector2, r: float, but: String) -> bool:
+	if not Rect2(Vector2.ZERO, cur()["size"]).grow(-game.WALL - r - 4.0).has_point(p):
+		return false
+	for w in cur()["walls"]:
+		if w.grow(r + 4.0).has_point(p):
+			return false
+	for k in mines:
+		if k != but and mines[k]["pos"].distance_to(p) < MINE_R + 6.0:
+			return false
+	return true
+
+
+## Нет ли ограждений между точками: иначе объезд уводит за стену, и бот упирается в неё по пути к цели.
+func _open_way(a: Vector2, b: Vector2, r: float) -> bool:
+	var n := maxi(1, int(a.distance_to(b) / 25.0))
+	for i in range(1, n):   # сами точки не проверяем: танк и путь могут идти впритирку к стене
+		for w in cur()["walls"]:
+			if w.grow(r).has_point(a.lerp(b, float(i) / n)):
+				return false
+	return true
+
+
+## Бот упёрся, пока объезжал: эти мины больше не объезжает, иначе застрянет.
+func ai_give_up(id: int) -> void:
+	for k in _dodge.get(id, {}):
+		_dodge[id][k] = 0
 
 
 ## Бот решает, применить ли предмет.

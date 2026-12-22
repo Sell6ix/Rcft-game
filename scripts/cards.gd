@@ -362,11 +362,15 @@ const POLY_TREE := {
 const POLY_FINAL := ["pc_star", "pc_titan"]
 
 
+var _by_id: Dictionary = {}   # id → карточка: поиск перебором делал каждый выбор карточек заметным рывком
+
+
 func get_card(card_id: String) -> Dictionary:
-	for c in CARDS + CLASSES + SYNERGIES + POLY_CLASSES:
-		if c["id"] == card_id:
-			return c
-	return {}
+	if _by_id.is_empty():
+		for c in CARDS + CLASSES + SYNERGIES + POLY_CLASSES:
+			if not _by_id.has(c["id"]):
+				_by_id[c["id"]] = c
+	return _by_id.get(card_id, {})
 
 
 func available_synergies(owned: Array) -> Array:
