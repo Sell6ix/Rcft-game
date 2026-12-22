@@ -234,6 +234,20 @@ func test_menus() -> void:
 	await press(game.lobby_cards.get_child(3))
 	ok("режим в лобби", game.lobby_mode == 3)
 	await screen("лобби дуэль")
+	# правила лобби: победы, здоровье, выключенные карточки
+	var rb: Dictionary = game.lobby_opts["rules"]["btns"]
+	var w0: int = game.rules.wins_for("duel")
+	await press(rb["wins"])
+	ok("победы меняются", game.rules.wins_for("duel") != w0)
+	await press(rb["hp"])
+	await press(rb["cards"])
+	await screen("какие карточки")
+	var chips: Dictionary = game.rules._section_ui["effect"]["chips"]
+	await press(chips["poison"])
+	ok("карточка выключена", Profile.rules["off"].has("poison") and game.rules._info.text.contains("Яд"), game.rules._info.text)
+	await btn(JOY_BUTTON_B)
+	ok("B закрывает карточки", not game.rules._win.visible and game.lobby_panel.visible)
+	await screen("лобби с правилами")
 	await btn(JOY_BUTTON_B)
 	ok("B в лобби только переводит на «Выйти»", game.lobby_panel.visible and _name(nav().focus) == "Выйти из лобби")
 	await btn(JOY_BUTTON_A)

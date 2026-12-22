@@ -309,9 +309,9 @@ func _set_focus(c: Control, by_user := true) -> void:
 			Sfx.play("ui_hover", null, -14.0)
 
 
-## Карточки сами рисуют «наведение» по сигналам мыши — используем их же.
+## Карточки и подписи к кнопкам живут на сигналах наведения мыши — подсветка шлёт их же.
 func _hover(c: Variant, on: bool) -> void:
-	if not is_instance_valid(c) or not ("_hover" in c):
+	if not is_instance_valid(c):
 		return
 	if on:
 		c.mouse_entered.emit()
