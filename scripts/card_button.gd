@@ -53,6 +53,13 @@ static func line_color(line: String) -> Color:
 	return Color(0.15, 0.13, 0.12)
 
 
+## Размер шрифта, при котором самая длинная строка помещается в ширину карточки (раньше длинные обрезались).
+static func fit_size(lines: PackedStringArray, width: float, size: int) -> int:
+	while size > 9 and Array(lines).any(func(l): return ThemeDB.fallback_font.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > width):
+		size -= 1
+	return size
+
+
 func _draw() -> void:
 	if not Art.enabled() or card_id == "":
 		return
@@ -81,13 +88,14 @@ func _draw() -> void:
 		draw_string(ThemeDB.fallback_font, cc + Vector2(-38, 15), tr(str(card["name"])).trim_prefix("★ ").substr(0, 1), HORIZONTAL_ALIGNMENT_CENTER, 76, 44, Color.WHITE * mod)
 	var font := ThemeDB.fallback_font
 	var title: String = tr(str(card["name"]))
-	var tsize := 19 if title.length() <= 18 else 16
+	var tsize := fit_size([title], 200.0, 19 if title.length() <= 18 else 16)
 	draw_string(font, Vector2(10, 157), title, HORIZONTAL_ALIGNMENT_CENTER, 200, tsize, (Color("a8740a") if card_id.begins_with("syn_") else Color(0.1, 0.09, 0.08)) * mod)
 	var lines: PackedStringArray = tr(str(card["desc"])).split("\n")
 	var y := 192.0
+	var dsize := fit_size(lines, 196.0, 14)
 	var step := 19.0 if lines.size() <= 4 else 16.0
 	for line in lines:
-		draw_string(font, Vector2(12, y), line, HORIZONTAL_ALIGNMENT_CENTER, 196, 14, line_color(line) * mod)
+		draw_string(font, Vector2(12, y), line, HORIZONTAL_ALIGNMENT_CENTER, 196, dsize, line_color(line) * mod)
 		y += step
 	if key_hint != "":
 		draw_string(font, Vector2(10, 280), tr("клавиша %s") % key_hint, HORIZONTAL_ALIGNMENT_CENTER, 200, 12, Color(0.4, 0.37, 0.33) * mod)

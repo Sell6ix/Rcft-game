@@ -6,10 +6,6 @@ var color := Color.WHITE
 var age := 0.0   # игровое время с момента установки
 
 
-func _ready() -> void:
-	z_index = -1
-
-
 func is_armed() -> bool:
 	return age > 0.6
 

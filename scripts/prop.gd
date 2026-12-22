@@ -25,6 +25,23 @@ func setup(p_game: Node, id: int, p_kind: String, pos: Vector2, rot: float) -> v
 	name = "Prop_%d" % id
 
 
+## «Стена»: временное укрытие, повёрнутое поперёк прицела; снаряды от него отскакивают.
+const WALL_SIZE := Vector2(16, 110)
+
+
+func setup_wall(p_game: Node, id: int, pos: Vector2, rot: float, col: Color) -> void:
+	game = p_game
+	prop_id = id
+	kind = "wall"
+	bsize = WALL_SIZE
+	position = pos
+	rotation = rot
+	shape_col = col
+	max_hp = 220.0
+	hp = max_hp
+	name = "Prop_%d" % id
+
+
 func setup_brick(p_game: Node, id: int, r: Rect2) -> void:
 	game = p_game
 	prop_id = id
@@ -81,6 +98,10 @@ func _ready() -> void:
 			w.position = -bsize / 2
 			w.show_behind_parent = true
 			add_child(w)
+	elif kind == "wall":
+		var rw := RectangleShape2D.new()
+		rw.size = bsize
+		cs.shape = rw
 	elif kind == "box":
 		var r := RectangleShape2D.new()
 		r.size = Vector2.ONE * BOX_SIZE
@@ -115,6 +136,9 @@ func _draw() -> void:
 	if kind == "brick":
 		_draw_brick(dmg)
 		return
+	if kind == "wall":
+		_draw_temp_wall(dmg)
+		return
 	if Art.enabled():
 		var mod := Color(1.5, 1.5, 1.5) if _hit_flash > 0.0 else Color.WHITE.lerp(Color(0.6, 0.55, 0.5), dmg * 0.6)
 		if kind == "box":
@@ -143,6 +167,18 @@ func _draw() -> void:
 		# значок опасности
 		draw_colored_polygon(PackedVector2Array([Vector2(0, -6), Vector2(6, 5), Vector2(-6, 5)]), Color("ffd84a"))
 		draw_line(Vector2(0, -2), Vector2(0, 2), Color.BLACK, 1.5)
+
+
+func _draw_temp_wall(dmg: float) -> void:
+	var r := Rect2(-bsize / 2, bsize)
+	draw_rect(Rect2(r.position + Vector2(4, 6).rotated(-rotation), r.size), Color(0, 0, 0, 0.3))
+	var base := Color("8d8f9a").darkened(dmg * 0.45) if _hit_flash <= 0.0 else Color.WHITE
+	draw_rect(r.grow(2), Color(0.09, 0.08, 0.1))
+	draw_rect(r, base)
+	for i in 4:
+		var y := r.position.y + bsize.y * (i + 0.5) / 4.0
+		draw_line(Vector2(r.position.x + 1, y + 7), Vector2(r.end.x - 1, y - 7), shape_col, 5.0)
+	draw_rect(Rect2(r.position, Vector2(3, bsize.y)), base.lightened(0.35))
 
 
 ## Блок стены: в стиле Art — текстура стены + трещины, в «классике» — кирпичная кладка.

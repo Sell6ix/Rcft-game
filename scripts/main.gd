@@ -10,6 +10,8 @@ const TankScript := preload("res://scripts/tank.gd")
 const BulletScript := preload("res://scripts/bullet.gd")
 const FxScript := preload("res://scripts/fx.gd")
 const MineScript := preload("res://scripts/mine.gd")
+const CloudScript := preload("res://scripts/cloud.gd")
+const BombScript := preload("res://scripts/bomb.gd")
 const MINE_RADIUS := 75.0
 const MINE_DAMAGE := 55.0
 var debug_god := false
@@ -117,6 +119,7 @@ var wall_layer: Node2D
 var tank_layer: Node2D
 var bullet_layer: Node2D
 var fx_layer: Node2D
+var cloud_layer: Node2D   # ядовитые облака и мины: на земле, под танками и ящиками
 var tracks: Node2D
 var prop_layer: Node2D
 var props: Dictionary = {}
@@ -484,6 +487,21 @@ func _handle_cmdline() -> void:
 			debug_god = true
 			Profile.persist = false
 			call_deferred("_ability_test")
+		elif a == "--poison-demo":
+			# отладка: отравленный, горящий и замёрзший танки, своё и чужое облако (для скриншота)
+			Profile.persist = false
+			get_tree().create_timer(0.5).timeout.connect(_poison_demo)
+		elif a in ["--cards-test", "--cards-demo"]:
+			autotest = true
+			Profile.persist = false
+			var ct: Node = load("res://scripts/card_tests.gd").new()
+			ct.game = self
+			add_child(ct)
+			ct.call_deferred("run" if a == "--cards-test" else "demo")
+		elif a == "--poison-test":
+			autotest = true
+			Profile.persist = false
+			call_deferred("_poison_test")
 		elif a == "--no-relay":
 			# воспроизводит старый баг Steam: хост не пересылает пакеты между клиентами
 			(multiplayer as SceneMultiplayer).server_relay = false
@@ -616,6 +634,9 @@ func _build_world() -> void:
 	tracks = TracksScript.new()
 	tracks.name = "Tracks"
 	world.add_child(tracks)
+	cloud_layer = Node2D.new()
+	cloud_layer.name = "Clouds"
+	world.add_child(cloud_layer)
 	prop_layer = Node2D.new()
 	prop_layer.name = "Props"
 	world.add_child(prop_layer)
@@ -654,11 +675,14 @@ func _clear_world() -> void:
 	if killcam:
 		killcam.reset()
 	for c in world.get_children():
-		if c not in [wall_layer, tank_layer, bullet_layer, fx_layer, tracks, prop_layer, race] and c.name != "KillcamGhosts":
+		if c not in [wall_layer, tank_layer, bullet_layer, fx_layer, cloud_layer, tracks, prop_layer, race] and c.name != "KillcamGhosts":
 			world.remove_child(c)
 			c.queue_free()
 	props.clear()
-	for layer in [wall_layer, tank_layer, bullet_layer, fx_layer, prop_layer]:
+	clouds.clear()
+	bombs.clear()
+	temp_walls.clear()
+	for layer in [wall_layer, tank_layer, bullet_layer, fx_layer, cloud_layer, prop_layer]:
 		for c in layer.get_children():
 			layer.remove_child(c)
 			c.queue_free()
@@ -856,7 +880,8 @@ func rpc_prop_destroyed(id: int, attacker: int) -> void:
 		if multiplayer.is_server():
 			# цепная реакция: взрыв задевает танки и соседние ящики/бочки
 			host_explosion(pos, attacker, BARREL_DMG, BARREL_RADIUS, -1, true)
-	elif pr.kind == "brick":
+	elif pr.kind in ["brick", "wall"]:
+		temp_walls.erase(id)
 		spawn_fx(pos, 34.0, Color("9a9a9a"), 0.4, true)
 		spawn_fx(pos, 22.0, Color("5a5a5a"), 0.5, true)
 		Sfx.play("hit", pos, 0.0)
@@ -968,16 +993,21 @@ func float_text(pos: Vector2, text: String, color: Color) -> void:
 ## при гибели, возрождении и в новом раунде, чтобы ничего не «переезжало» в новую жизнь.
 func clear_effects(id: int) -> void:
 	_burns.erase(id)
+	_poisons.erase(id)
 	_regen_acc.erase(id)
 	_shield_timers.erase(id)
 	_last_hit.erase(id)
 	if tanks.has(id) and is_instance_valid(tanks[id]):
 		var t: Node2D = tanks[id]
 		t.burn_left = 0.0
+		t.set_poison(0.0, 0.0)
 		t.slow_left = 0.0
 		t.push = Vector2.ZERO
 		t.overdrive_left = 0.0
 		t.block_left = 0.0
+		t.reflect_left = 0.0
+		t.charge = 0.0
+		t.run_t = 0.0
 		t.adren_left = 0.0
 
 
@@ -985,6 +1015,7 @@ func spawn_tank(id: int, pos: Vector2, rot: float) -> void:
 	if killcam and id == multiplayer.get_unique_id():
 		killcam.stop()
 	_burns.erase(id)
+	_poisons.erase(id)
 	_regen_acc.erase(id)
 	_shield_timers.erase(id)
 	_last_hit.erase(id)
@@ -1006,6 +1037,7 @@ func begin_mode(p_mode: String, p_players: Array, p_names: Dictionary) -> void:
 	Cards.arena_cards = false
 	Cards.race_cards = false
 	_burns.clear()
+	_poisons.clear()
 	_shield_timers.clear()
 	players = p_players.duplicate()  # копия: постройки/враги дописываются в players, а исходный список хост переиспользует
 	recap.reset(players)
@@ -1041,6 +1073,9 @@ func begin_mode(p_mode: String, p_players: Array, p_names: Dictionary) -> void:
 func start_countdown(t: float) -> void:
 	phase = Phase.COUNTDOWN
 	_clear_mines()
+	_clear_clouds()
+	_clear_bombs()
+	_clear_temp_walls()
 	countdown = t
 
 
@@ -1653,10 +1688,10 @@ func rpc_start_round(layout: int, rnum: int, s: Dictionary, w: Dictionary, seed:
 
 ## Через Main, а не через узел танка: если танк уже удалён или ещё не создан, пакет тихо пропускаем.
 @rpc("any_peer", "call_remote", "unreliable", 1)
-func rpc_tank_sync(id: int, seq: int, p: Vector2, r: float, ta: float, boost: bool, v: Vector2) -> void:
+func rpc_tank_sync(id: int, seq: int, p: Vector2, r: float, ta: float, boost: bool, v: Vector2, ch: float = 0.0) -> void:
 	var t: Node2D = tanks.get(id)
 	if t != null and is_instance_valid(t) and not t.is_queued_for_deletion():
-		t.sync_state(seq, p, r, ta, boost, v)
+		t.sync_state(seq, p, r, ta, boost, v, ch)
 
 
 # ---------- Стрельба ----------
@@ -1684,13 +1719,13 @@ func _mode_bullet_rules(b: Node2D) -> void:
 			b.max_life = minf(b.max_life, POLY_BULLET_RANGE / 560.0 * (1.0 + (b.speed / 560.0 - 1.0) * 0.6))
 
 ## wagon = -1 для основного орудия, иначе номер вагона-турели.
-func local_fire(t: Node2D, wagon: int, pos: Vector2, angle: float) -> void:
+func local_fire(t: Node2D, wagon: int, pos: Vector2, angle: float, power: float = 1.0) -> void:
 	shot_counter += 1
-	rpc_spawn_shot.rpc(t.peer_id, pos, angle, shot_counter, wagon)
+	rpc_spawn_shot.rpc(t.peer_id, pos, angle, shot_counter, wagon, power)
 
 
 @rpc("any_peer", "call_local", "reliable")
-func rpc_spawn_shot(owner_id: int, pos: Vector2, angle: float, shot_id: int, wagon: int) -> void:
+func rpc_spawn_shot(owner_id: int, pos: Vector2, angle: float, shot_id: int, wagon: int, power: float = 1.0) -> void:
 	var sender := multiplayer.get_remote_sender_id()
 	if sender == 0:
 		sender = multiplayer.get_unique_id()
@@ -1704,6 +1739,9 @@ func rpc_spawn_shot(owner_id: int, pos: Vector2, angle: float, shot_id: int, wag
 	var s: Dictionary = stats[owner_id]
 	if wagon < 0:
 		tanks[owner_id].protect_left = 0.0  # выстрелил — защита после появления снимается
+		power = clampf(power, 1.0, float(s.get("last_shot", 1.0)) * (1.0 + float(s.get("charge", 0.0))))
+	else:
+		power = 1.0
 	var n := 1 if wagon >= 0 else int(s["shots"])
 	var color: Color = tanks[owner_id].color.lightened(0.3)
 	var angles: Array = []
@@ -1731,6 +1769,13 @@ func rpc_spawn_shot(owner_id: int, pos: Vector2, angle: float, shot_id: int, wag
 		b.bounces_left = 0 if wagon >= 0 else int(s["bounces"])
 		_mode_bullet_rules(b)
 		b.radius = float(s["bullet_size"]) * (0.7 if wagon >= 0 else 1.0)
+		if power > 1.0:
+			b.power = power
+			b.damage *= power
+			b.radius *= minf(1.7, sqrt(power))
+		if wagon < 0:
+			b.phase = int(s.get("phase_walls", 0))
+			b.sticky = float(s.get("sticky", 0.0)) > 0.0
 		b.explode = 0.0 if wagon >= 0 else float(s["explode"])
 		b.homing = float(s["homing"])
 		if wagon < 0 and float(s.get("accel", 0.0)) > 0.0:
@@ -1738,6 +1783,7 @@ func rpc_spawn_shot(owner_id: int, pos: Vector2, angle: float, shot_id: int, wag
 			b.speed_cap = b.speed * 2.6  # из 0.7 базовой до 1.8
 		b.split = int(s.get("split", 0)) if wagon < 0 else 0
 		b.pierce = int(s.get("pierce", 0)) > 0
+		b.venom = b.effects and (float(s.get("poison", 0.0)) > 0.0 or float(s.get("cloud", 0.0)) > 0.0)
 		b.color = color
 		if int(s.get("no_self", 0)) > 0:
 			b.owner_immune = true
@@ -1783,6 +1829,9 @@ func host_check_bullet(b: Node2D) -> void:
 			continue
 		if own and (b.bounces_done == 0 or b.owner_immune):
 			continue  # по себе можно попасть только рикошетом
+		if t.reflect_left > 0.0 and not own and t.position.distance_to(b.position) < 36.0 * t.size_k + b.radius:
+			_host_reflect(b, t)
+			return
 		var hit_mult := 0.0
 		if t.position.distance_to(b.position) < t.radius + b.radius:
 			hit_mult = 1.0
@@ -1814,6 +1863,9 @@ func host_check_bullet(b: Node2D) -> void:
 				mult *= 1.0 + float(os["execute"])
 			if b.effects and float(os.get("range_dmg", 0.0)) > 0.0:
 				mult *= 1.0 + float(os["range_dmg"]) * minf(3.0, b.travel / 300.0)
+			var shatter: bool = b.effects and not own and int(os.get("shatter", 0)) > 0 and t.slow_left > 0.0
+			if shatter:
+				mult *= 1.3
 			if hit_mult >= 1.0 and not own and randf() < float(t.st.get("glance", 0.0)):
 				rpc_remove_bullet.rpc(String(b.name), b.position)
 				rpc_float.rpc(t.position + Vector2(0, -30), "соскользнул", Color(0.75, 0.85, 0.95))
@@ -1828,15 +1880,268 @@ func host_check_bullet(b: Node2D) -> void:
 				b.hit_ids.append(id)  # рельсотрон: летит дальше
 			else:
 				rpc_remove_bullet.rpc(String(b.name), pos)
-			var pierced := host_damage(id, dmg, owner_id)
+			# «Ядовитые снаряды»: сразу наносится только часть урона, остальное — ядом
+			var pierced := host_damage(id, dmg * (float(os.get("direct", 1.0)) if fx_on and not own else 1.0), owner_id)
 			if fx_on:
 				if pierced:
 					host_hit_effects(id, owner_id, bdir)  # щит останавливает и лёд, и огонь
+				if pierced and not own:
+					# после огня: «Токсичный взрыв» подрывает старый яд, а не этот
+					host_poison(id, owner_id, dmg * float(os.get("poison", 0.0)))
+					host_cloud(pos, owner_id)
+					if b.sticky:
+						host_bomb(pos, owner_id, dmg, id)
+					if shatter and tanks.has(id):
+						_cloud_counter += 1
+						rpc_shards.rpc(owner_id, id, tanks[id].position, _cloud_counter)
 				if float(os.get("chain", 0.0)) > 0.0:
 					_host_chain(id, owner_id, pos, dmg)
 			if explode > 0.0:
 				host_explosion(pos, owner_id, dmg * 0.5, explode, id)
 			return
+
+
+# ---------- Отражатель, липкие бомбы, льдинки, временные стены, огненный след ----------
+
+func _host_reflect(b: Node2D, t: Node2D) -> void:
+	var back: Vector2 = -b.dir
+	if tanks.has(b.owner_id) and not tanks[b.owner_id].dead:
+		back = (tanks[b.owner_id].position - t.position).normalized()
+	rpc_reflect.rpc(String(b.name), t.peer_id, t.position + back * (36.0 * t.size_k + b.radius + 2.0), back)
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_reflect(bname: String, new_owner: int, pos: Vector2, dir: Vector2) -> void:
+	var b := bullet_layer.get_node_or_null(bname)
+	if b == null or not tanks.has(new_owner):
+		return
+	b.reflect(new_owner, pos, dir, tanks[new_owner].color.lightened(0.3))
+	spawn_fx(pos, 22.0, Color(0.8, 0.97, 1.0), 0.25, false)
+	Sfx.play("bounce", pos, 0.0)
+
+
+const BOMB_RADIUS := 75.0
+var bombs: Dictionary = {}   # имя -> бомба
+var _bomb_counter := 0
+
+
+## stuck: танк, к которому прилипла бомба, или 0.
+func host_bomb(pos: Vector2, owner_id: int, dmg: float, stuck: int) -> void:
+	if not can_act() or not stats.has(owner_id):
+		return
+	_bomb_counter += 1
+	var off := Vector2.ZERO
+	if tanks.has(stuck):
+		off = (pos - tanks[stuck].position).limit_length(tanks[stuck].radius).rotated(-tanks[stuck].rotation)
+	var key := "K_%d" % _bomb_counter
+	rpc_bomb.rpc(key, owner_id, pos, stuck, off)
+	if bombs.has(key):
+		bombs[key].damage = dmg * float(stats[owner_id].get("sticky", 1.0))
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_bomb(key: String, owner_id: int, pos: Vector2, stuck: int, off: Vector2) -> void:
+	if not can_act():
+		return
+	var m: Node2D = BombScript.new()
+	m.game = self
+	m.owner_id = owner_id
+	m.stuck_to = stuck
+	m.offset = off
+	m.position = pos
+	m.color = tanks[owner_id].color if tanks.has(owner_id) else Color.WHITE
+	bombs[key] = m
+	fx_layer.add_child(m)
+
+
+func _host_bombs() -> void:
+	for k in bombs.keys():
+		if not bombs.has(k):
+			continue
+		var m = bombs[k]
+		if not is_instance_valid(m):
+			bombs.erase(k)
+		elif m.age >= BombScript.FUSE:
+			var pos: Vector2 = m.position
+			var dmg: float = m.damage
+			var by: int = m.owner_id
+			rpc_bomb_boom.rpc(k, pos)
+			host_explosion(pos, by, dmg, BOMB_RADIUS, -1)
+			if not can_act():
+				return
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_bomb_boom(key: String, pos: Vector2) -> void:
+	if bombs.has(key):
+		var m = bombs[key]
+		bombs.erase(key)
+		if is_instance_valid(m):
+			m.queue_free()
+	spawn_fx(pos, BOMB_RADIUS, Color("ff8a4a"), 0.35, true)
+	spawn_fx(pos, BOMB_RADIUS * 1.15, Color.WHITE, 0.25, false)
+	Sfx.play("boom", pos, -3.0)
+	shake(5.0, pos)
+
+
+func _clear_bombs() -> void:
+	for k in bombs:
+		if is_instance_valid(bombs[k]):
+			bombs[k].queue_free()
+	bombs.clear()
+
+
+## «Осколки льда»: льдинки разлетаются от цели и её саму не ранят.
+@rpc("authority", "call_local", "reliable")
+func rpc_shards(owner_id: int, victim: int, pos: Vector2, salt: int) -> void:
+	if not stats.has(owner_id):
+		return
+	for i in 5:
+		var b: Node2D = BulletScript.new()
+		b.name = "S_%d_%d_%d" % [owner_id, salt, i]
+		b.game = self
+		b.owner_id = owner_id
+		b.owner_immune = true
+		b.hit_ids = [victim]
+		b.dir = Vector2.RIGHT.rotated(TAU * i / 5.0 + salt)
+		b.position = pos
+		b.speed = 460.0
+		b.damage = float(stats[owner_id]["damage"]) * 0.3
+		b.bounces_left = 0
+		b.max_life = 0.6
+		b.radius = 4.0
+		b.color = Color("c8f4ff")
+		bullet_layer.add_child(b)
+	spawn_fx(pos, 30.0, Color("c8f4ff"), 0.3, false)
+
+
+## Свободно ли место для танка: внутри карты, не в стене, не в ящике и не в другом танке.
+func spot_free(p: Vector2, r: float, except: RID = RID()) -> bool:
+	if not world_rect.grow(-WALL - r).has_point(p):
+		return false
+	var sh := CircleShape2D.new()
+	sh.radius = r
+	var q := PhysicsShapeQueryParameters2D.new()
+	q.shape = sh
+	q.transform = Transform2D(0.0, p)
+	q.collision_mask = 0xFFFF   # и свои стены «Штурма» тоже: сквозь них ездят, но стоять внутри незачем
+	if except.is_valid():
+		q.exclude = [except]
+	return get_viewport().world_2d.direct_space_state.intersect_shape(q, 1).is_empty()
+
+
+const TEMP_WALL_BASE := 60000
+const TEMP_WALL_TIME := 6.0
+var temp_walls: Dictionary = {}   # id -> сколько секунд осталось (хост)
+var _wall_counter := 0
+
+
+func _host_temp_wall(t: Node2D, aim: float) -> void:
+	_wall_counter += 1
+	var id := TEMP_WALL_BASE + _wall_counter
+	rpc_wall_add.rpc(id, t.position + Vector2.RIGHT.rotated(aim) * (t.radius + 30.0), aim, t.color)
+	temp_walls[id] = TEMP_WALL_TIME
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_wall_add(id: int, pos: Vector2, rot: float, col: Color) -> void:
+	if not can_act():
+		return
+	var pr: StaticBody2D = PropScript.new()
+	pr.setup_wall(self, id, pos, rot, col)
+	prop_layer.add_child(pr)
+	props[id] = pr
+	spawn_fx(pos, 50.0, Color("d8d0c0"), 0.25, false)
+	Sfx.play("crate", pos, -4.0)
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_wall_end(id: int) -> void:
+	temp_walls.erase(id)
+	if props.has(id):
+		var pr: Node2D = props[id]
+		props.erase(id)
+		spawn_fx(pr.position, 30.0, Color("d8d0c0"), 0.3, false)
+		pr.queue_free()
+
+
+func _clear_temp_walls() -> void:
+	temp_walls.clear()
+	for id in props.keys():
+		if id > TEMP_WALL_BASE:
+			props[id].queue_free()
+			props.erase(id)
+
+
+func _host_tick_cards(delta: float) -> void:
+	_host_bombs()
+	for id in temp_walls.keys():
+		temp_walls[id] = float(temp_walls[id]) - delta
+		if temp_walls[id] <= 0.0:
+			rpc_wall_end.rpc(id)
+	if not can_act():
+		return
+	for id in tanks:
+		var t: Node2D = tanks[id]
+		if t.is_blazing() and t.position.distance_to(_fire_last.get(id, Vector2.INF)) > 28.0:
+			_fire_last[id] = t.position
+			_cloud_counter += 1
+			rpc_cloud.rpc("F_%d" % _cloud_counter, id, t.position, "", true)
+
+
+var _fire_last: Dictionary = {}   # id -> где оставлен последний огонёк
+
+
+## «Феникс»: вместо гибели танк оживает на месте. Гибель не засчитывается, раунд продолжается.
+@rpc("authority", "call_local", "reliable")
+func rpc_phoenix(id: int, hp: float) -> void:
+	if not tanks.has(id):
+		return
+	clear_effects(id)
+	var t: Node2D = tanks[id]
+	t.phoenix_used = true
+	t.hp = hp
+	t.protect_left = 1.0
+	spawn_fx(t.position, 70.0, Color("ff8a2a"), 0.5, true)
+	spawn_fx(t.position, 95.0, Color("ffe27a"), 0.6, false)
+	float_text(t.position + Vector2(0, -30), "ФЕНИКС!", Color("ffb03a"))
+	Sfx.play("level", t.position, 0.0)
+	shake(6.0, t.position)
+
+
+## Поджечь (карточка «Зажигалка», огненный след). Огонь подрывает яд, если у стрелка «Токсичный взрыв».
+func host_ignite(victim: int, attacker: int, dps: float, time: float) -> void:
+	var old: Array = _burns.get(victim, [0.0, 0.0, attacker])
+	_burns[victim] = [maxf(time, old[0]), maxf(dps, old[1]), attacker]
+	if int(stats.get(attacker, {}).get("toxblast", 0)) == 0 or not _poisons.has(victim):
+		return
+	var pend := 0.0
+	var rest: Array = []
+	for d in _poisons[victim]:
+		if int(d["by"]) == attacker:
+			pend += float(d["left"]) * float(d["dps"])
+		else:
+			rest.append(d)
+	if pend < 1.0:
+		return
+	_poisons[victim] = rest
+	_send_poison(victim)
+	var pos: Vector2 = tanks[victim].position
+	rpc_toxblast_fx.rpc(pos)
+	host_damage(victim, pend + TOXBLAST_FLAT, attacker)
+	host_explosion(pos, attacker, pend * 0.5 + TOXBLAST_FLAT, TOXBLAST_RADIUS, victim)
+
+
+const TOXBLAST_RADIUS := 110.0
+const TOXBLAST_FLAT := 0.0
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_toxblast_fx(pos: Vector2) -> void:
+	spawn_fx(pos, TOXBLAST_RADIUS, Color(0.75, 0.9, 0.2, 0.8), 0.4, true)
+	spawn_fx(pos, TOXBLAST_RADIUS * 1.1, Color("ff8a2a"), 0.45, false)
+	Sfx.play("boom", pos, -2.0)
+	shake(6.0, pos)
 
 
 ## «Цепная молния»: урон перескакивает на ближайших врагов.
@@ -1914,11 +2219,11 @@ func local_ability(t: Node2D, kind: String) -> void:
 	if t.peer_id == multiplayer.get_unique_id() and not ai_driven(t.peer_id):
 		progress.event("ability")
 	_mine_counter += 1
-	rpc_ability.rpc(t.peer_id, kind, _mine_counter, t.turret_angle)
+	rpc_ability.rpc(t.peer_id, kind, _mine_counter, t.turret_angle, t.position)
 
 
 @rpc("any_peer", "call_local", "reliable")
-func rpc_ability(owner_id: int, kind: String, salt: int, aim: float = 0.0) -> void:
+func rpc_ability(owner_id: int, kind: String, salt: int, aim: float = 0.0, at: Vector2 = Vector2.ZERO) -> void:
 	var sender := multiplayer.get_remote_sender_id()
 	if sender == 0:
 		sender = multiplayer.get_unique_id()
@@ -1948,7 +2253,7 @@ func rpc_ability(owner_id: int, kind: String, salt: int, aim: float = 0.0) -> vo
 			m.owner_id = owner_id
 			m.color = t.color
 			m.position = t.position - Vector2.RIGHT.rotated(t.rotation) * (t.radius + 14.0)
-			bullet_layer.add_child(m)
+			cloud_layer.add_child(m)  # на земле, под танками (раньше мину закрывал пол и её не было видно)
 			mines[String(m.name)] = m
 			var own: Array = []
 			for k in mines:
@@ -1979,6 +2284,21 @@ func rpc_ability(owner_id: int, kind: String, salt: int, aim: float = 0.0) -> vo
 		"volley":
 			rpc_hedgehog(owner_id, salt, 12)
 			Sfx.play("shot", t.position, 0.0)
+		"mirror":
+			t.reflect_left = 1.0 + lag_bonus
+			Sfx.play("card_pick", t.position, -4.0)
+		"wall":
+			if multiplayer.is_server():
+				_host_temp_wall(t, aim)
+		"blink":
+			var from: Vector2 = t.blink_from if t.is_local() else t.position
+			if not t.is_local():
+				if world_rect.has_point(at) and at.distance_to(t.position) < t.BLINK_DIST + 200.0:   # + запас на отставание по сети
+					t.snap_to(at)
+			for fp in [from, t.position]:
+				spawn_fx(fp, 34.0 * t.size_k, Color("d08aff"), 0.35, false)
+				spawn_fx(fp, 22.0 * t.size_k, Color("f0d8ff"), 0.2, true)
+			Sfx.play("boost", t.position, 0.0)
 		"overdrive":
 			t.overdrive_left = 4.0
 			Sfx.play("boost", t.position, 0.0)
@@ -2092,12 +2412,206 @@ func host_hit_effects(victim: int, attacker: int, dir: Vector2) -> void:
 		var heavy0 := 0.35 if arena.bosses.has(victim) else 1.0
 		rpc_status.rpc(victim, 0.0, 0.0, 0.0, to_att * pull * 7.0 * heavy0)
 	if burn > 0.0:
-		_burns[victim] = [3.0, burn, attacker]
+		host_ignite(victim, attacker, burn, 3.0)
+		if not tanks.has(victim) or tanks[victim].dead or not can_act():
+			return  # «Токсичный взрыв» добил
 	if stun_t > 0.0:
 		rpc_status.rpc(victim, slow, stun_t, 3.0 if burn > 0.0 else 0.0, dir * knock * 7.0 * (0.35 if arena.bosses.has(victim) else 1.0))
 	elif slow > 0.0 or knock > 0.0 or burn > 0.0:
 		var heavy := 0.35 if arena.bosses.has(victim) else 1.0  # боссов почти не сдвинуть
 		rpc_status.rpc(victim, slow, 1.5 if slow > 0.0 else 0.0, 3.0 if burn > 0.0 else 0.0, dir * knock * 7.0 * heavy)
+
+
+# ---------- Яд ----------
+# Отличие от огня: дозы складываются, часть здоровья на полоске сразу видна как «обречённая»,
+# а новое попадание не обновляет таймер старых доз. Всё считает хост.
+
+const POISON_TIME := 4.0
+const FIRE_TIME := 1.8            # «Огненный след»
+const FIRE_RADIUS := 16.0
+const FIRE_DPS := 14.0
+const CLOUD_TIME := 3.0
+const CLOUD_RADIUS := 55.0
+const CLOUD_MAX := 4              # облаков на одного стрелка
+const PLAGUE_RADIUS := 170.0
+const PLAGUE_DAMAGE := 40.0
+const POISON_COL := Color("8fe03a")
+var _poisons: Dictionary = {}     # id -> [{left, dps, by, src}]; src "" — попадание, иначе источник, который не складывается сам с собой
+var clouds: Dictionary = {}       # имя -> облако
+var _cloud_counter := 0
+
+
+## Может ли яд этого стрелка подействовать на танк (щиты и защита после появления не пропускают).
+func _poison_ok(victim: int, attacker: int) -> bool:
+	if not can_act() or not stats.has(attacker) or not tanks.has(victim) or victim == attacker or same_team(victim, attacker):
+		return false
+	var t: Node2D = tanks[victim]
+	if t.dead or t.shield_left > 0 or t.protect_left > 0.0 or t.block_left > 0.0:
+		return false
+	return not (t.boosting and int(t.st.get("phase_boost", 0)) > 0)
+
+
+## Отравить: total урона за time секунд.
+func host_poison(victim: int, attacker: int, total: float, time: float = POISON_TIME, src: String = "") -> void:
+	if total <= 0.0 or not _poison_ok(victim, attacker):
+		return
+	if not _poisons.has(victim):
+		_poisons[victim] = []
+	var doses: Array = _poisons[victim]
+	if src != "":
+		for i in range(doses.size() - 1, -1, -1):
+			if doses[i]["src"] == src and int(doses[i]["by"]) == attacker:
+				doses.remove_at(i)
+	doses.append({"left": time, "dps": total / time, "by": attacker, "src": src})
+	_send_poison(victim)
+
+
+func _send_poison(id: int) -> void:
+	var left := 0.0
+	var pend := 0.0
+	for d in _poisons.get(id, []):
+		left = maxf(left, d["left"])
+		pend += float(d["left"]) * float(d["dps"])
+	rpc_poison.rpc(id, left, pend)
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_poison(id: int, left: float, pending: float) -> void:
+	if not tanks.has(id) or tanks[id].dead or not can_act():
+		return
+	tanks[id].set_poison(left, pending)
+
+
+## Раз в полсекунды (вместе с горением): облака травят, дозы наносят урон.
+func _host_tick_poison() -> void:
+	for k in clouds.keys():
+		if not clouds.has(k):
+			continue  # чья-то гибель закончила раунд, мир уже очищен
+		var c: Node2D = clouds[k]
+		if not is_instance_valid(c) or c.age >= c.life:
+			continue
+		if c.fire:
+			for id in tanks.keys():
+				if tanks.has(id) and tanks[id].position.distance_to(c.position) < c.radius + tanks[id].radius * 0.7 and _poison_ok(id, c.owner_id):
+					host_ignite(id, c.owner_id, FIRE_DPS, 1.0)
+					rpc_status.rpc(id, 0.0, 0.0, 1.0, Vector2.ZERO)
+			continue
+		var dps := float(stats.get(c.owner_id, {}).get("cloud", 0.0))
+		for id in tanks:
+			if tanks[id].position.distance_to(c.position) < c.radius + tanks[id].radius * 0.5:
+				host_poison(id, c.owner_id, dps, 1.0, "cloud")  # облака одного стрелка не складываются
+	for id in _poisons.keys():
+		if not _poisons.has(id):
+			continue  # чья-то гибель закончила раунд, яд уже сброшен
+		if not tanks.has(id) or tanks[id].dead:
+			_poisons.erase(id)
+			continue
+		var by := {}
+		var rest: Array = []
+		for d in _poisons[id]:
+			var dt := minf(0.5, d["left"])
+			by[d["by"]] = float(by.get(d["by"], 0.0)) + float(d["dps"]) * dt
+			d["left"] = float(d["left"]) - dt
+			if d["left"] > 0.01:
+				rest.append(d)
+		# дозы убираем после урона: гибель от последней капли тоже считается гибелью отравленного
+		for att in by:
+			if not can_act() or not tanks.has(id) or tanks[id].dead:
+				break
+			var dealt := minf(float(by[att]), tanks[id].hp)
+			if host_damage(id, float(by[att]), int(att), true, true):
+				_host_poison_heal(int(att), dealt)
+		if _poisons.has(id):
+			if rest.is_empty():
+				_poisons.erase(id)
+			else:
+				_poisons[id] = rest
+			_send_poison(id)
+
+
+func _host_poison_heal(attacker: int, dealt: float) -> void:
+	var k := float(stats.get(attacker, {}).get("poison_heal", 0.0))
+	if k <= 0.0 or not tanks.has(attacker) or tanks[attacker].dead:
+		return
+	var a: Node2D = tanks[attacker]
+	var max_hp := float(a.st["max_hp"])
+	if a.hp < max_hp:
+		rpc_set_hp.rpc(attacker, minf(a.hp + dealt * k, max_hp), a.shield_left, false)
+
+
+## «Токсичное облако» на месте попадания (вызывается у хоста).
+func host_cloud(pos: Vector2, owner_id: int) -> void:
+	if not can_act() or float(stats.get(owner_id, {}).get("cloud", 0.0)) <= 0.0:
+		return
+	var own: Array = []
+	for k in clouds:
+		if is_instance_valid(clouds[k]) and clouds[k].owner_id == owner_id and not clouds[k].fire:
+			if clouds[k].position.distance_to(pos) < CLOUD_RADIUS * 0.6:
+				rpc_cloud.rpc(k, owner_id, clouds[k].position, "")  # почти там же — обновляем старое
+				return
+			own.append(k)
+	_cloud_counter += 1
+	rpc_cloud.rpc("C_%d" % _cloud_counter, owner_id, pos, own[0] if own.size() >= CLOUD_MAX else "")
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_cloud(key: String, owner_id: int, pos: Vector2, drop: String, fire: bool = false) -> void:
+	if not can_act():
+		return
+	if drop != "":
+		_remove_cloud(drop)
+	if clouds.has(key) and is_instance_valid(clouds[key]):
+		clouds[key].age = minf(clouds[key].age, 0.25)
+		return
+	var c: Node2D = CloudScript.new()
+	c.game = self
+	c.key = key
+	c.owner_id = owner_id
+	c.fire = fire
+	c.radius = FIRE_RADIUS if fire else CLOUD_RADIUS
+	c.life = FIRE_TIME if fire else CLOUD_TIME
+	c.position = pos
+	clouds[key] = c
+	cloud_layer.add_child(c)
+
+
+func _remove_cloud(key: String) -> void:
+	if clouds.has(key):
+		var c = clouds[key]   # без типа: облако могло уже удалиться вместе с миром
+		clouds.erase(key)
+		if is_instance_valid(c):
+			c.queue_free()
+
+
+func _clear_clouds() -> void:
+	for k in clouds.keys():
+		_remove_cloud(k)
+
+
+## Кто из отравивших этот танк разносит «Эпидемию».
+func _plague_sources(victim: int) -> Array:
+	var out: Array = []
+	for d in _poisons.get(victim, []):
+		var by := int(d["by"])
+		if not out.has(by) and int(stats.get(by, {}).get("plague", 0)) > 0:
+			out.append(by)
+	return out
+
+
+func _host_infect(from: int, pos: Vector2, sources: Array) -> void:
+	if sources.is_empty():
+		return
+	rpc_plague_fx.rpc(pos)
+	for by in sources:
+		for id in tanks:
+			if id != from and tanks[id].position.distance_to(pos) < PLAGUE_RADIUS + tanks[id].radius:
+				host_poison(id, by, PLAGUE_DAMAGE, POISON_TIME, "plague")
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_plague_fx(pos: Vector2) -> void:
+	spawn_fx(pos, PLAGUE_RADIUS, Color(POISON_COL, 0.45), 0.5, true)
+	spawn_fx(pos, PLAGUE_RADIUS, POISON_COL, 0.6, false)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -2129,6 +2643,7 @@ func rpc_status(id: int, slow: float, slow_t: float, burn_t: float, push: Vector
 func _host_tick_effects(delta: float) -> void:
 	if not can_act():
 		_burns.clear()  # вне боя (отсчёт, конец раунда, выбор карт) никто не горит
+		_poisons.clear()
 	_burn_acc += delta
 	if _burn_acc >= 0.5:
 		_burn_acc = 0.0
@@ -2141,6 +2656,7 @@ func _host_tick_effects(delta: float) -> void:
 				_burns.erase(id)
 				continue
 			host_damage(id, float(b[1]) * 0.5, int(b[2]), true)
+		_host_tick_poison()
 	_fx_clock += delta
 	for id in tanks:
 		var t: Node2D = tanks[id]
@@ -2156,8 +2672,9 @@ func _host_tick_effects(delta: float) -> void:
 
 
 ## Возвращает true, если урон дошёл до брони (не остановлен щитом, «Блоком» или защитой после появления).
-## dot — урон со временем (горение): щит им не снимается, а ответный залп «Ежа» не вызывается.
-func host_damage(victim: int, dmg: float, attacker: int, dot: bool = false) -> bool:
+## dot — урон со временем (горение, яд): щит им не снимается, а ответный залп «Ежа» не вызывается.
+## venom — урон ядом: показывается зелёным, без тряски и красной вспышки экрана.
+func host_damage(victim: int, dmg: float, attacker: int, dot: bool = false, venom: bool = false) -> bool:
 	var t: Node2D = tanks.get(victim)
 	if t == null or t.dead:
 		return false
@@ -2181,7 +2698,10 @@ func host_damage(victim: int, dmg: float, attacker: int, dot: bool = false) -> b
 		return false
 	var new_hp: float = t.hp - dmg
 	recap.on_damage(attacker, victim, minf(dmg, maxf(0.0, t.hp)))
-	rpc_set_hp.rpc(victim, new_hp, t.shield_left, true)
+	if new_hp <= 0.0 and int(t.st.get("phoenix", 0)) > 0 and not t.phoenix_used and can_act():
+		rpc_phoenix.rpc(victim, float(t.st["max_hp"]) * 0.3)
+		return true
+	rpc_set_hp.rpc(victim, new_hp, t.shield_left, true, venom)
 	if attacker != victim and tanks.has(attacker) and not tanks[attacker].dead:
 		var ls := float(stats[attacker]["lifesteal"])
 		if ls > 0.0:
@@ -2199,8 +2719,10 @@ func host_damage(victim: int, dmg: float, attacker: int, dot: bool = false) -> b
 				rpc_ability_ready.rpc(attacker)
 		var blast := float(t.st.get("death_blast", 0.0))
 		var blast_pos: Vector2 = t.position
+		var plague := _plague_sources(victim)  # до гибели: она сбрасывает яд
 		recap.on_kill(attacker, victim)
 		rpc_tank_died.rpc(victim, attacker)  # сначала помечаем погибшим, иначе взрывы двух танков бьют друг друга бесконечно
+		_host_infect(victim, blast_pos, plague)
 		if blast > 0.0:
 			rpc_blast_fx.rpc(blast_pos, blast)
 			host_explosion(blast_pos, victim, float(t.st.get("death_dmg", 0.0)), blast, victim)
@@ -2249,6 +2771,7 @@ func _physics_process(delta: float) -> void:
 	if not multiplayer.is_server() or phase != Phase.FIGHT:
 		return
 	_host_tick_effects(delta)
+	_host_tick_cards(delta)
 	_host_mines()
 	for id in tanks:
 		var t: Node2D = tanks[id]
@@ -2281,14 +2804,16 @@ func rpc_ability_ready(id: int) -> void:
 
 
 @rpc("authority", "call_local", "reliable")
-func rpc_set_hp(id: int, hp: float, shield: int, was_hit: bool) -> void:
+func rpc_set_hp(id: int, hp: float, shield: int, was_hit: bool, venom: bool = false) -> void:
 	if not tanks.has(id):
 		return
 	var t: Node2D = tanks[id]
 	var delta_hp: float = hp - t.hp
 	t.hp = hp
 	t.shield_left = shield
-	if was_hit:
+	if venom:
+		float_text(t.position, str(int(round(-delta_hp))), POISON_COL)
+	elif was_hit:
 		t.hit_flash = 0.1
 		Sfx.play("hit", t.position, -3.0)
 		if delta_hp < -0.5:
@@ -4797,6 +5322,9 @@ func _ability_test() -> void:
 			"volley": ok = _volley_seen >= 12
 			"overdrive": ok = me.overdrive_left > 0.0
 			"rocket": ok = rocket_seen
+			"mirror": ok = me.reflect_left > 0.5
+			"wall": ok = temp_walls.size() == 1
+			"blink": ok = me.position.x > 465.0
 		var cd_ok: bool = me.ability_cd > 0.5
 		print(tr("[abtest] %s %s (перезарядка %.1f, в HUD «%s»)") % [kind, "OK" if ok and cd_ok else "FAIL", me.ability_cd, Cards.ABILITIES[kind][0]])
 		if not (ok and cd_ok):
@@ -4815,6 +5343,149 @@ func _ability_test() -> void:
 	if not reset_ok:
 		fails += 1
 	print("[abtest] DONE fails=%d" % fails)
+	get_tree().quit()
+
+
+func _poison_demo() -> void:
+	_start_bot_ffa()
+	while phase != Phase.FIGHT:
+		await get_tree().process_frame
+	var spots := [Vector2(430, 330), Vector2(640, 330), Vector2(850, 330)]
+	var i := 0
+	for id in tanks:
+		var t: Node2D = tanks[id]
+		t.use_ai = false
+		t.position = spots[i % 3]
+		t.rotation = 0.0
+		stats[id]["cloud"] = 12.0
+		i += 1
+	var foe := BOT_ID
+	host_cloud(Vector2(430, 480), 1)
+	host_cloud(Vector2(850, 480), foe)
+	host_poison(1, foe, 45.0)
+	for id in tanks:
+		if id != 1:
+			rpc_status(id, 0.4, 3.0 if id == foe else 0.0, 0.0 if id == foe else 3.0, Vector2.ZERO)
+
+
+## Отладка: `--poison-test` — проверяет правила яда: урон, сложение, щиты, облака, лечение, заражение, сброс.
+func _poison_test() -> void:
+	names = {1: my_name(), BOT_ID: "B", BOT_ID - 1: "C"}
+	_start_duel([1, BOT_ID, BOT_ID - 1], {1: 0, BOT_ID: 1, BOT_ID - 1: 2})
+	var fails := [0]
+	var check := func(what: String, ok: bool, info: String = "") -> void:
+		print("[poison] %s %s %s" % ["OK  " if ok else "FAIL", what, info])
+		if not ok:
+			fails[0] += 1
+	var b := BOT_ID
+	var c := BOT_ID - 1
+	var prep := func(cards: Array) -> void:
+		Cards.mutator = ""  # мутатор недели (например, «поджигает») исказил бы числа
+		_host_next_round()
+		countdown = 0.05
+		while phase != Phase.FIGHT:
+			await get_tree().process_frame
+		for id in tanks:
+			tanks[id].use_ai = false
+			tanks[id].protect_left = 0.0
+			stats[id] = Cards.base_stats()
+			tanks[id].st = stats[id]
+			tanks[id].hp = 100.0
+			tanks[id].shield_left = 0
+			tanks[id].position = {1: Vector2(100, 60), b: Vector2(640, 60), c: Vector2(1180, 660)}[id]
+		for card in cards:
+			Cards.apply(stats[1], card)
+	var hit := func(id: int) -> void:   # попадание снарядом игрока через обычный путь
+		var bl: Node2D = BulletScript.new()
+		bl.game = self
+		bl.owner_id = 1
+		bl.effects = true
+		bl.damage = float(stats[1]["damage"])
+		bl.position = tanks[id].position
+		bullet_layer.add_child(bl)
+		host_check_bullet(bl)
+	var wait := func(t: float) -> void:
+		await get_tree().create_timer(t).timeout
+	var base := float(Cards.BASE_STATS["damage"])
+
+	await prep.call(["poison"])
+	hit.call(b)
+	var instant: float = 100.0 - tanks[b].hp
+	check.call("сразу наносится 30%", absf(instant - base * 0.3) < 0.1, "%.1f" % instant)
+	check.call("обречённое здоровье видно", absf(tanks[b].poison_pending - base * 1.7) < 0.1)
+	await wait.call(5.0)
+	check.call("всего ×2", absf(100.0 - tanks[b].hp - base * 2.0) < 0.2, "%.1f" % (100.0 - tanks[b].hp))
+	check.call("яд закончился", not _poisons.has(b) and tanks[b].poison_left <= 0.0)
+
+	await prep.call(["poison"])
+	hit.call(b)
+	await wait.call(1.0)
+	hit.call(b)
+	tanks[b].hp = 200.0
+	var pend: float = tanks[b].poison_pending
+	await wait.call(5.0)
+	check.call("попадания складываются", _poisons.is_empty() and absf(200.0 - tanks[b].hp - pend) < 0.2 and pend > base * 1.7 * 1.5, "%.1f" % pend)
+
+	await prep.call(["poison", "toxic"])
+	tanks[b].shield_left = 1
+	hit.call(b)
+	check.call("щит не пропускает яд и облако", tanks[b].hp == 100.0 and tanks[b].shield_left == 0 and not _poisons.has(b) and clouds.is_empty())
+	tanks[b].shield_left = 1
+	host_cloud(tanks[b].position, 1)
+	await wait.call(1.2)
+	check.call("щит держит чужое облако", tanks[b].hp == 100.0 and tanks[b].shield_left == 1 and clouds.size() == 1)
+	tanks[b].shield_left = 0
+	tanks[b].block_left = 9.0
+	await wait.call(1.0)
+	check.call("«Блок» держит облако", tanks[b].hp == 100.0)
+
+	await prep.call(["toxic"])
+	host_cloud(tanks[b].position, 1)
+	host_cloud(tanks[b].position + Vector2(40, 0), 1)
+	host_cloud(tanks[1].position, 1)
+	check.call("облака создаются", clouds.size() == 3)
+	await wait.call(2.0)
+	var lost: float = 100.0 - tanks[b].hp
+	check.call("облака одного стрелка не складываются", lost > 11.0 and lost < 31.0, "%.1f за 2 с" % lost)
+	check.call("своё облако не ранит", tanks[1].hp == 100.0)
+	await wait.call(2.5)
+	check.call("облака исчезают", clouds.is_empty() and cloud_layer.get_child_count() == 0)
+	for i in 7:
+		host_cloud(Vector2(150 + i * 120, 400), 1)
+	check.call("не больше %d облаков" % CLOUD_MAX, clouds.size() == CLOUD_MAX)
+	teams[b] = teams[1]
+	host_cloud(tanks[b].position, 1)
+	tanks[b].hp = 100.0
+	_poisons.clear()
+	await wait.call(1.2)
+	check.call("союзника облако не ранит", tanks[b].hp == 100.0)
+	teams[b] = 1
+
+	await prep.call(["parasite"])
+	tanks[1].hp = 50.0
+	hit.call(b)
+	await wait.call(5.0)
+	check.call("паразит лечит на половину", absf(tanks[1].hp - 50.0 - base * 0.35 * 0.5) < 0.2, "+%.1f" % (tanks[1].hp - 50.0))
+
+	await prep.call(["poison", "toxic", "syn_plague"])
+	tanks[c].position = tanks[b].position + Vector2(120, 0)
+	tanks[b].hp = base * 0.3 + 3.0
+	hit.call(b)
+	await wait.call(1.0)
+	check.call("заражение соседа при гибели", tanks[b].dead and _poisons.has(c) and phase == Phase.FIGHT)
+	var c_hp: float = tanks[c].hp
+	await wait.call(1.0)
+	check.call("заражённый теряет здоровье", tanks[c].hp < c_hp)
+
+	hit.call(c)
+	_host_next_round()
+	check.call("новый раунд: яда и облаков нет", _poisons.is_empty() and clouds.is_empty() and tanks[c].poison_left == 0.0)
+	countdown = 0.05
+	for id in tanks:
+		tanks[id].use_ai = false
+	await wait.call(1.5)
+	check.call("после сброса урона нет", tanks[c].hp >= float(tanks[c].st["max_hp"]) - 0.1)
+	print("[poison] DONE fails=%d" % fails[0])
 	get_tree().quit()
 
 

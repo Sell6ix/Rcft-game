@@ -1,0 +1,301 @@
+extends Node
+## Отладка: `--cards-test` — проверяет правила карточек 22.12 (снаряды, способности, Феникс, след, синергии).
+
+const BASE := 37.0
+var game: Node
+var fails := 0
+var _n := 0
+var b := 0   # противник
+var c := 0   # третий танк
+
+
+func check(what: String, ok: bool, info: Variant = "") -> void:
+	print("[cards] %s %s %s" % ["OK  " if ok else "FAIL", what, info])
+	if not ok:
+		fails += 1
+
+
+func wait(t: float) -> void:
+	await get_tree().create_timer(t).timeout
+
+
+## Чистый раунд без стен и ящиков, танки стоят по углам, карточки — у танка 1.
+func prep(cards: Array, bcards: Array = []) -> void:
+	game._host_next_round()
+	Cards.mutator = ""
+	game.countdown = 0.05
+	while game.phase != game.Phase.FIGHT:
+		await get_tree().process_frame
+	game.set_world(game.DUEL_RECT, [])
+	for id in game.props.keys():
+		game.props[id].free()
+	game.props.clear()
+	for id in game.tanks:
+		var t: Node2D = game.tanks[id]
+		game.stats[id] = Cards.base_stats()
+		t.st = game.stats[id]
+		t.use_ai = false
+		t.shield_left = 0
+		t.rotation = 0.0
+		t.turret_angle = 0.0
+		t.position = {1: Vector2(200, 360), b: Vector2(700, 360), c: Vector2(1180, 80)}[id]
+	for x in cards:
+		Cards.apply(game.stats[1], x)
+	for x in bcards:
+		Cards.apply(game.stats[b], x)
+	for id in game.tanks:
+		game.tanks[id].hp = float(game.stats[id]["max_hp"])
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+
+
+func shoot(from: Vector2, ang: float, owner: int = 1) -> Node2D:
+	_n += 1
+	game.rpc_spawn_shot(owner, from, ang, 90000 + _n, -1) if owner == 1 else _bot_shot(owner, from, ang)
+	return game.bullet_layer.get_child(-1)
+
+
+func _bot_shot(owner: int, from: Vector2, ang: float) -> void:
+	game.rpc_spawn_shot(owner, from, ang, 90000 + _n, -1)
+
+
+func brick(r: Rect2) -> void:
+	game._add_brick_wall(r, game.BRICK_BASE + game.props.size())
+
+
+func run() -> void:
+	b = game.BOT_ID
+	c = game.BOT_ID - 1
+	game.names = {1: "A", b: "B", c: "C"}
+	game._start_duel([1, b, c], {1: 0, b: 1, c: 2})
+	var t1: Node2D
+
+	# --- Тексты помещаются на карточке и не мельчают до нечитаемых
+	var small: Array = []
+	var cb := preload("res://scripts/card_button.gd")
+	for lang in ["ru", "en"]:
+		TranslationServer.set_locale(lang)
+		for card in Cards.CARDS + Cards.SYNERGIES + Cards.CLASSES + Cards.POLY_CLASSES:
+			var title := tr(str(card["name"]))
+			if cb.fit_size([title], 200.0, 16) < 14 or cb.fit_size(tr(str(card["desc"])).split("\n"), 196.0, 14) < 12:
+				small.append(title)
+	TranslationServer.set_locale("ru")
+	check("тексты карточек помещаются", small.is_empty(), small)
+
+	# --- Фазовый снаряд
+	await prep(["phase"])
+	brick(Rect2(400, 300, 40, 120))
+	await get_tree().physics_frame
+	shoot(Vector2(250, 360), 0.0)
+	await wait(1.2)
+	check("фазовый снаряд бьёт сквозь стену", game.tanks[b].hp < 100.0, game.tanks[b].hp)
+	await prep(["phase"])
+	brick(Rect2(400, 300, 40, 120))
+	brick(Rect2(520, 300, 40, 120))
+	await get_tree().physics_frame
+	shoot(Vector2(250, 360), 0.0)
+	await wait(1.2)
+	check("вторая стена его останавливает", game.tanks[b].hp == 100.0)
+	await prep(["phase"])
+	var out := false
+	for i in 12:
+		shoot(Vector2(640, 200), TAU * i / 12.0 + 0.1)
+	for k in 100:
+		await get_tree().physics_frame
+		for bl in game.bullet_layer.get_children():
+			if bl.get_script() == game.BulletScript and not game.world_rect.has_point(bl.position):
+				out = true
+	check("за край карты не вылетает", not out)
+
+	# --- Липкая бомба
+	await prep(["sticky"])
+	shoot(Vector2(600, 360), 0.0)
+	await wait(0.4)
+	check("бомба прилипла, сразу 30%", game.bombs.size() == 1 and absf(100.0 - game.tanks[b].hp - BASE * 0.3) < 0.1)
+	game.tanks[b].position += Vector2(0, 120)
+	await wait(1.2)
+	check("едет с танком и взрывается, всего ×1.4", game.bombs.is_empty() and absf(100.0 - game.tanks[b].hp - BASE * 1.4) < 0.1, 100.0 - game.tanks[b].hp)
+	await prep(["sticky"])
+	game.tanks[b].shield_left = 1
+	shoot(Vector2(600, 360), 0.0)
+	await wait(1.6)
+	check("щит не даёт бомбе прилипнуть", game.tanks[b].hp == 100.0 and game.tanks[b].shield_left == 0)
+	await prep(["sticky"])
+	brick(Rect2(645, 300, 20, 120))
+	await get_tree().physics_frame
+	shoot(Vector2(560, 360), 0.0)
+	await wait(1.6)
+	check("бомба на стене бьёт рядом", absf(100.0 - game.tanks[b].hp - BASE * 1.1) < 0.1, 100.0 - game.tanks[b].hp)
+
+	# --- Последний патрон и Заряд (через настоящую кнопку огня)
+	await prep(["lastshot"])
+	t1 = game.tanks[1]
+	game.pad_aiming = true
+	var seen := {}
+	Input.action_press("fire")
+	for k in 90:
+		await get_tree().physics_frame
+		for bl in game.bullet_layer.get_children():
+			if String(bl.name).begins_with("B_1_"):
+				seen[String(bl.name)] = bl.damage
+	Input.action_release("fire")
+	var dm: Array = seen.values()
+	check("последний патрон ×2.5", dm.size() >= 3 and dm[0] == BASE and dm[1] == BASE and absf(dm[2] - BASE * 2.5) < 0.1, dm)
+	await prep(["charge"])
+	seen = {}
+	Input.action_press("fire")
+	for k in 70:
+		await get_tree().physics_frame
+		for bl in game.bullet_layer.get_children():
+			if String(bl.name).begins_with("B_1_"):
+				seen[String(bl.name)] = bl.damage
+	Input.action_release("fire")
+	await get_tree().physics_frame
+	check("удержание стреляет полным зарядом", seen.size() == 1 and absf(seen.values()[0] - BASE * 2.5) < 0.1, seen.values())
+	await prep(["charge"])
+	seen = {}
+	Input.action_press("fire")
+	for k in 3:
+		await get_tree().physics_frame
+	Input.action_release("fire")
+	for k in 4:
+		await get_tree().physics_frame
+	for bl in game.bullet_layer.get_children():
+		if String(bl.name).begins_with("B_1_"):
+			seen[String(bl.name)] = bl.damage
+	check("клик стреляет обычным", seen.size() == 1 and seen.values()[0] < BASE * 1.25, seen.values())
+
+	# --- Отражатель
+	await prep([], ["ab_mirror"])
+	game.tanks[b]._use_ability()
+	shoot(Vector2(560, 360), 0.0)
+	await wait(1.6)
+	check("отражатель возвращает снаряд стрелку", game.tanks[b].hp == 100.0 and absf(100.0 - game.tanks[1].hp - BASE) < 0.1, game.tanks[1].hp)
+
+	# --- Стена
+	await prep(["ab_wall"], [])
+	game.tanks[1]._use_ability()
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var bl2 := shoot(Vector2(600, 360), PI, b)
+	await wait(0.8)
+	check("снаряд отскакивает от стены", game.tanks[1].hp == 100.0 and is_instance_valid(bl2) and bl2.dir.x > 0.0 and game.temp_walls.size() == 1)
+	await wait(6.0)
+	check("стена исчезает через 6 с", game.temp_walls.is_empty() and game.props.is_empty())
+	game.tanks[1].ability_cd = 0.0
+	game.tanks[1]._use_ability()
+	game._host_next_round()
+	check("новый раунд убирает стену", game.temp_walls.is_empty() and not game.props.keys().any(func(k): return k > game.TEMP_WALL_BASE))
+
+	# --- Телепорт
+	await prep(["ab_blink"])
+	brick(Rect2(300, 280, 40, 160))
+	await get_tree().physics_frame
+	game.tanks[1]._use_ability()
+	check("телепорт сквозь стену", game.tanks[1].position.x > 360.0, game.tanks[1].position)
+	for r in [Rect2(300, 150, 60, 420), Rect2(600, 100, 200, 60), Rect2(900, 300, 80, 300)]:
+		brick(r)
+	await get_tree().physics_frame
+	var bad := 0
+	for k in 300:
+		var t: Node2D = game.tanks[1]
+		t.turret_angle = randf() * TAU
+		t.ability_cd = 0.0
+		var was: Vector2 = t.position
+		t._blink()
+		if t.position != was and not game.spot_free(t.position, t.radius, t.get_rid()):
+			bad += 1
+		if k % 10 == 0:
+			await get_tree().physics_frame
+	check("300 прыжков: ни разу в стену или за карту", bad == 0, bad)
+
+	# --- Феникс
+	await prep([], ["phoenix"])
+	game.tanks[c].position = Vector2(1180, 80)
+	check("феникс: −30 здоровья", game.tanks[b].hp == 70.0)
+	game.host_poison(b, 1, 60.0)
+	game.host_damage(b, 500.0, 1)
+	check("оживает с 30%, раунд идёт, яд сброшен", not game.tanks[b].dead and absf(game.tanks[b].hp - 21.0) < 0.1 and game.phase == game.Phase.FIGHT and game._poisons.is_empty())
+	game.host_damage(b, 500.0, 1)
+	check("секунда защиты", not game.tanks[b].dead)
+	await wait(1.1)
+	game.host_damage(b, 500.0, 1)
+	check("второй раз гибнет", game.tanks[b].dead)
+	await prep([], ["phoenix"])
+	game.host_damage(c, 500.0, 1)
+	game.host_damage(b, 500.0, 1)
+	await wait(0.3)
+	check("последний враг: раунд не закончен до гибели", game.phase == game.Phase.FIGHT and not game.tanks[b].phoenix_used == false)
+
+	# --- Огненный след
+	await prep(["firetrail"])
+	game.tanks[1].position = Vector2(100, 600)
+	Input.action_press("move_fwd")
+	await wait(2.2)
+	var fires: int = game.clouds.values().filter(func(x): return x.fire).size()
+	Input.action_release("move_fwd")
+	check("за разогнавшимся танком огонь", fires >= 4, fires)
+	# кнопки двигают все танки без ИИ, поэтому расставляем заново
+	var spots: Array = game.clouds.values().map(func(x): return x.position)
+	game.tanks[1].position = spots[-4]
+	game.tanks[b].position = spots[-1]
+	await wait(1.0)
+	check("огонь жжёт врага, но не хозяина", game.tanks[b].hp < 100.0 and game.tanks[1].hp == 100.0, game.tanks[b].hp)
+	await wait(2.5)
+	check("след гаснет", game.clouds.is_empty())
+
+	# --- Токсичный взрыв
+	await prep(["poison", "fire", "syn_toxblast"])
+	game.stats[b]["max_hp"] = 400.0
+	game.tanks[b].hp = 400.0
+	game.tanks[c].position = game.tanks[b].position + Vector2(90, 0)
+	shoot(Vector2(600, 360), 0.0)
+	await wait(0.3)
+	var c0: float = game.tanks[c].hp
+	var pend: float = game.tanks[b].poison_pending
+	var h0: float = game.tanks[b].hp
+	shoot(Vector2(600, 360), 0.0)
+	await wait(0.2)
+	check("первое попадание не взрывает", c0 == 100.0 and pend > 40.0)
+	check("второе подрывает яд", h0 - game.tanks[b].hp > pend * 0.75 and game.tanks[c].hp < 100.0, "%.0f / сосед %.0f" % [h0 - game.tanks[b].hp, 100.0 - game.tanks[c].hp])
+
+	# --- Осколки льда
+	await prep(["frost", "heavy", "syn_shatter"])
+	var d: float = game.stats[1]["damage"]
+	game.stats[b]["max_hp"] = 400.0
+	game.tanks[b].hp = 400.0
+	shoot(Vector2(600, 360), 0.0)
+	await wait(0.3)
+	check("незамедленная цель — обычный урон", absf(400.0 - game.tanks[b].hp - d) < 0.1)
+	shoot(Vector2(600, 360), 0.0)
+	await wait(0.22)
+	var sh: int = game.bullet_layer.get_children().filter(func(x): return String(x.name).begins_with("S_")).size()
+	check("замедленная +30% и 5 льдинок", absf(400.0 - game.tanks[b].hp - d * 2.3) < 0.1 and sh == 5, sh)
+	print("[cards] DONE fails=%d" % fails)
+	get_tree().quit()
+
+
+## `--cards-demo` — сцена для скриншота: отражатель, стена, бомба, заряд, феникс, огненный след.
+func demo() -> void:
+	b = game.BOT_ID
+	c = game.BOT_ID - 1
+	game.names = {1: "Ivan", b: "Бот", c: "Бот 2"}
+	game._start_duel([1, b, c], {1: 0, b: 1, c: 2})
+	await prep(["ab_wall", "phoenix", "lastshot", "phase"], ["phoenix"])
+	game.tanks[1].position = Vector2(400, 300)
+	game.tanks[b].position = Vector2(700, 300)
+	game.tanks[c].position = Vector2(560, 480)
+	game.tanks[1]._use_ability()
+	game.tanks[b].reflect_left = 9.0
+	game.tanks[b].turret_angle = PI
+	game.tanks[c].st["charge"] = 1.5
+	for i in 6:
+		game.rpc_cloud("F_d%d" % i, c, Vector2(520 - i * 28, 480), "", true)
+	var bl := shoot(Vector2(520, 380), 0.0)
+	bl.set_physics_process(false)
+	bl.power = 2.5
+	game.host_bomb(Vector2(414, 288), b, 1.0, 1)
+	await wait(0.25)
+	game.tanks[c].charge = 0.7
+	game.tanks[c].set_physics_process(false)
+	game.tanks[c].queue_redraw()

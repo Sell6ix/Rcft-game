@@ -37,6 +37,14 @@ var spin_left := 0.0         # «Гонки»: оглушён (крутится)
 var _slide := Vector2.ZERO   # скольжение на льду
 var adren_left := 0.0        # «Адреналин»: ускорение после попадания
 var burn_left := 0.0         # горит (для отрисовки; урон считает хост)
+var poison_left := 0.0       # отравлен (для отрисовки; урон считает хост)
+var poison_pending := 0.0    # сколько здоровья яд ещё снимет
+var _poison_t := 0.0
+var reflect_left := 0.0      # «Отражатель»
+var phoenix_used := false    # «Феникс» уже сработал в этом раунде
+var charge := 0.0            # «Заряд»: 0..1
+var run_t := 0.0             # «Огненный след»: сколько секунд едем без остановки
+var _ai_charging := false
 var push := Vector2.ZERO     # отбрасывание
 var stamina := 2.0           # запас ускорения Призрака
 var is_leader := false
@@ -91,6 +99,9 @@ func reset_state(p_stats: Dictionary, pos: Vector2, rot: float) -> void:
 	wagons_lost = 0
 	ability_cd = 0.0
 	block_left = 0.0
+	reflect_left = 0.0
+	charge = 0.0
+	run_t = 0.0
 	hp = st["max_hp"]
 	shield_left = int(st["shield"])
 	ammo = int(st["ammo"])
@@ -105,11 +116,17 @@ func reset_state(p_stats: Dictionary, pos: Vector2, rot: float) -> void:
 	_slide = Vector2.ZERO
 	slow_left = 0.0
 	burn_left = 0.0
+	set_poison(0.0, 0.0)
 	push = Vector2.ZERO
 	protect_left = 4.0 if game.mode == "arena" else 0.0  # снимается первым выстрелом
 	_ai_goal = pos
 	trail = [pos]
 	set_growth(1.0, 0)
+
+
+func set_poison(left: float, pending: float) -> void:
+	poison_left = left
+	poison_pending = pending if left > 0.0 else 0.0
 
 
 func set_growth(k: float, p_wagons: int) -> void:
@@ -151,11 +168,17 @@ func _physics_process(delta: float) -> void:
 	block_left = maxf(0.0, block_left - delta)
 	slow_left = maxf(0.0, slow_left - delta)
 	burn_left = maxf(0.0, burn_left - delta)
+	poison_left = maxf(0.0, poison_left - delta)
+	_poison_t += delta
+	reflect_left = maxf(0.0, reflect_left - delta)
 	if dead:
 		queue_redraw()
 		return
 	if is_local():
 		_local_control(delta)
+	if int(st.get("fire_trail", 0)) > 0:
+		var v: float = (get_real_velocity() if is_local() else _target_vel).length()
+		run_t = minf(1.5, run_t + delta) if v > float(st["speed"]) * 0.6 else maxf(0.0, run_t - delta * 5.0)
 	_record_trail()
 	_record_tracks()
 	queue_redraw()
@@ -305,6 +328,8 @@ func _local_control(delta: float) -> void:
 			spd_mult *= 0.5
 		elif surf == "ice" and rough:
 			turn *= 0.55
+	if not boosting and is_blazing():
+		spd_mult *= 1.2
 	if slow_left > 0.0:
 		spd_mult *= 1.0 - slow_amt
 	rotation += turn * float(st["turn_speed"]) * delta * (1.0 - slow_amt * 0.5 if slow_left > 0.0 else 1.0)
@@ -322,13 +347,33 @@ func _local_control(delta: float) -> void:
 			ammo = int(st["ammo"])
 	elif want_reload and ammo < int(st["ammo"]):
 		reload_left = float(st["reload"]) * od
-	if want_fire and cooldown_left <= 0.0 and ammo > 0 and reload_left <= 0.0:
+	var can_fire := cooldown_left <= 0.0 and ammo > 0 and reload_left <= 0.0
+	var power := 1.0
+	if float(st.get("charge", 0.0)) > 0.0:
+		# «Заряд»: копится, пока держат выстрел; отпустили или накопился полностью — стреляем.
+		# Поэтому обычное удержание по-прежнему стреляет само, просто полными зарядами.
+		_ai_charging = use_ai and can_fire and game.can_act() and (_ai_charging or want_fire)
+		var hold := _ai_charging if use_ai else want_fire
+		want_fire = false
+		if not can_fire or not game.can_act() or (game.pause_open and not use_ai):
+			charge = 0.0
+		elif hold:
+			charge = minf(1.0, charge + delta / (CHARGE_TIME * clampf(float(st["cooldown"]) / 0.3, 0.4, 1.5) * od))
+			want_fire = charge >= 1.0
+		else:
+			want_fire = charge > 0.0
+		power += float(st["charge"]) * charge
+	if want_fire and can_fire:
 		ammo -= 1
+		charge = 0.0
+		_ai_charging = false
+		if ammo == 0 and int(st["ammo"]) >= 2:
+			power *= float(st.get("last_shot", 1.0))
 		var rage_k := 1.0
 		if int(st.get("rage", 0)) > 0:
 			rage_k = 0.4 + 0.6 * clampf(hp / float(st["max_hp"]), 0.0, 1.0)
 		cooldown_left = float(st["cooldown"]) * od * rage_k
-		game.local_fire(self, -1, muzzle_position(), turret_angle)
+		game.local_fire(self, -1, muzzle_position(), turret_angle, power)
 		if ammo <= 0:
 			reload_left = float(st["reload"]) * od
 
@@ -338,7 +383,10 @@ func _local_control(delta: float) -> void:
 	_sync_flip = not _sync_flip
 	if _sync_flip:
 		# номер = время процесса отправителя: растёт всегда, даже если танк пересоздан в новом раунде
-		game.rpc_tank_sync.rpc(peer_id, Time.get_ticks_usec(), position, rotation, turret_angle, boosting, get_real_velocity())  # 30 раз в секунду
+		game.rpc_tank_sync.rpc(peer_id, Time.get_ticks_usec(), position, rotation, turret_angle, boosting, get_real_velocity(), charge)  # 30 раз в секунду
+
+
+const CHARGE_TIME := 0.7
 
 
 func _wagons_fire(delta: float) -> void:
@@ -360,7 +408,7 @@ func _wagons_fire(delta: float) -> void:
 
 # "unreliable" + номер пакета: в Steam "unreliable_ordered" превращается в надёжную доставку,
 # и одна потерянная посылка задерживает все следующие (рывки). Старые пакеты просто отбрасываем.
-func sync_state(seq: int, p: Vector2, r: float, ta: float, boost: bool, v: Vector2) -> void:
+func sync_state(seq: int, p: Vector2, r: float, ta: float, boost: bool, v: Vector2, ch: float) -> void:
 	var expected := 1 if game.ai_driven(peer_id) else peer_id
 	var sender := multiplayer.get_remote_sender_id()
 	if sender != expected:
@@ -380,6 +428,7 @@ func sync_state(seq: int, p: Vector2, r: float, ta: float, boost: bool, v: Vecto
 	_target_rot = r
 	_target_turret = ta
 	boosting = boost
+	charge = ch
 
 
 func muzzle_position() -> Vector2:
@@ -401,6 +450,8 @@ func _ai_think(delta: float) -> Array:
 		var space := get_world_2d().direct_space_state
 		var q := PhysicsRayQueryParameters2D.create(position, enemy.position, 1)  # чужие стены «Штурма» не мешают целиться — бот их пробивает
 		var clear := space.intersect_ray(q).is_empty()
+		if not clear and _ai_fire_delay <= 0.0 and int(st.get("phase_walls", 0)) > 0:
+			clear = _ai_walls_between(enemy.position) <= int(st["phase_walls"])
 		_ai_fire_delay -= delta
 		if clear and absf(wrapf(want - turret_angle, -PI, PI)) < [0.22, 0.12, 0.07][skill] and _ai_fire_delay <= 0.0:
 			fire = true
@@ -453,8 +504,40 @@ func _ai_think(delta: float) -> Array:
 			"repair", "aura": ab = hp < float(st["max_hp"]) * 0.55
 			"pulse", "volley", "mine": ab = d < 230.0
 			"block": ab = d < 320.0 and hp < float(st["max_hp"]) * 0.7
+			"mirror": pass   # ниже: по подлетающему снаряду
+			"wall": ab = d < 450.0 and hp < float(st["max_hp"]) * 0.8
+			"blink": ab = d < 420.0 and (hp < float(st["max_hp"]) * 0.5 or d > 260.0)
 			_: ab = d < 450.0
+	if ability_cd <= 0.0 and str(st.get("ability", "")) == "mirror" and randf() < delta * [2.0, 4.0, 9.0][skill]:
+		ab = _ai_shot_incoming()
 	return [fwd, turn, fire, boost, ab]
+
+
+## Сколько отдельных стен между ботом и точкой (для «Фазового снаряда»).
+func _ai_walls_between(to: Vector2) -> int:
+	var space := get_world_2d().direct_space_state
+	var q := PhysicsPointQueryParameters2D.new()
+	q.collision_mask = 1
+	var n := 0
+	var inside := false
+	var steps := int(position.distance_to(to) / 14.0)
+	for i in range(1, steps):
+		q.position = position.lerp(to, float(i) / steps)
+		var now := not space.intersect_point(q, 1).is_empty()
+		if now and not inside:
+			n += 1
+		inside = now
+	return n
+
+
+func _ai_shot_incoming() -> bool:
+	for b in game.bullet_layer.get_children():
+		if b.get_script() != game.BulletScript or b.dead or b.owner_id == peer_id or game.same_team(b.owner_id, peer_id):
+			continue
+		var to: Vector2 = position - b.position
+		if to.length() < 190.0 and absf(b.dir.angle_to(to)) < 0.35:
+			return true
+	return false
 
 
 ## Объезд стен: ближайшее к цели направление, в котором танк проедет корпусом.
@@ -489,6 +572,10 @@ func _use_ability() -> void:
 	var kind := str(st.get("ability", "block"))
 	if not Cards.ABILITIES.has(kind):
 		return
+	if kind == "blink" and not _blink():
+		if not use_ai:
+			game.float_text(position + Vector2(0, -40), "некуда", Color(1, 0.7, 0.7))
+		return
 	if kind == "repair" and hp >= float(st["max_hp"]) - 0.5:
 		if not use_ai:
 			game.float_text(position + Vector2(0, -40), "здоровье полное", Color(0.7, 1, 0.7))
@@ -497,6 +584,41 @@ func _use_ability() -> void:
 	if kind == "dash":
 		push += Vector2.RIGHT.rotated(rotation) * 900.0
 	game.local_ability(self, kind)
+
+
+## «Телепорт»: самая дальняя свободная точка по прицелу. Ни в стену, ни за край карты попасть нельзя.
+const BLINK_DIST := 220.0
+var blink_from := Vector2.ZERO
+
+
+func _blink() -> bool:
+	var ang := turret_angle
+	if use_ai and hp < float(st["max_hp"]) * 0.5:
+		ang += PI   # бот с малым здоровьем отпрыгивает от врага
+	var d := BLINK_DIST
+	while d >= 70.0:
+		var p := position + Vector2.RIGHT.rotated(ang) * d
+		if game.spot_free(p, radius + 3.0, get_rid()):
+			blink_from = position
+			snap_to(p)
+			return true
+		d -= 15.0
+	return false
+
+
+## Мгновенно переставить танк (без «пролёта» через карту).
+func snap_to(p: Vector2) -> void:
+	position = p
+	_target_pos = p
+	_since_sync = 0.0
+	trail = [p]
+	_last_track = Vector2.INF
+	reset_physics_interpolation()
+
+
+## Разогнался («Огненный след»): за танком остаётся огонь.
+func is_blazing() -> bool:
+	return not dead and int(st.get("fire_trail", 0)) > 0 and (boosting or run_t >= 1.0)
 
 
 # ---------- Отрисовка ----------
@@ -552,6 +674,9 @@ func _draw() -> void:
 		for i in 3:
 			var fp := Vector2(randf_range(-14, 14), randf_range(-14, 8)) * size_k
 			draw_circle(fp, 3.0 + randf() * 3.0, Color(1, 0.45 + randf() * 0.3, 0.1, 0.75))
+	var poisoned: bool = poison_left > 0.0 and game != null and game.can_act()  # после раунда яд уже не действует
+	if poisoned:
+		_draw_poison()
 	if boosting and int(st.get("phase_boost", 0)) > 0:
 		draw_arc(Vector2.ZERO, 30.0 * size_k, 0, TAU, 24, Color(0.75, 0.65, 1.0, 0.6), 3.0)
 	if is_leader:
@@ -559,6 +684,18 @@ func _draw() -> void:
 		draw_colored_polygon(PackedVector2Array([c + Vector2(-9, 6), c + Vector2(-9, -4), c + Vector2(-4, 1), c + Vector2(0, -7), c + Vector2(4, 1), c + Vector2(9, -4), c + Vector2(9, 6)]), Color("ffd84a"))
 	if shield_left > 0:
 		draw_arc(Vector2.ZERO, 30.0 * size_k, 0, TAU, 32, Color(0.4, 0.85, 1.0, 0.8), 3.0)
+	if reflect_left > 0.0:
+		# зеркальные грани, вращаются: видно, что снаряд вернётся, а не просто исчезнет
+		for i in 6:
+			var ra := TAU * i / 6.0 + _poison_t * 5.0
+			var p1 := Vector2.RIGHT.rotated(ra) * 36.0 * size_k
+			var p2 := Vector2.RIGHT.rotated(ra + TAU / 8.0) * 36.0 * size_k
+			draw_line(p1, p2, Color(0.05, 0.1, 0.15, 0.9), 8.0)
+			draw_line(p1, p2, Color(0.8, 0.97, 1.0), 4.5)
+	if charge > 0.05:
+		var ca := turret_angle
+		draw_arc(Vector2.ZERO, 31.0 * size_k, ca - PI * charge, ca + PI * charge, 32, Color(0.05, 0.1, 0.2, 0.7), 6.0)
+		draw_arc(Vector2.ZERO, 31.0 * size_k, ca - PI * charge, ca + PI * charge, 32, Color(0.45, 0.85, 1.0) if charge < 0.98 else Color(1, 0.9, 0.3), 3.0)
 	if block_left > 0.0:
 		draw_circle(Vector2.ZERO, 36.0 * size_k, Color(0.7, 0.95, 1.0, 0.25))
 		draw_arc(Vector2.ZERO, 36.0 * size_k, 0, TAU, 36, Color(0.85, 1.0, 1.0, 0.95), 4.0)
@@ -566,6 +703,20 @@ func _draw() -> void:
 	var w := 46.0
 	draw_rect(Rect2(-w / 2, top, w, 6), Color(0, 0, 0, 0.6))
 	draw_rect(Rect2(-w / 2, top, w * clampf(hp / maxhp, 0, 1), 6), color.lightened(0.1))
+	if poisoned and poison_pending > 0.0:
+		# «обречённое» здоровье: столько ещё снимет яд; полоски видны и без различения цветов
+		var hx := w * clampf(hp / maxhp, 0, 1)
+		var px := w * clampf((hp - poison_pending) / maxhp, 0, 1)
+		draw_rect(Rect2(-w / 2 + px, top, hx - px, 6), Color("5da81e"))
+		var sx := px + 2.0
+		while sx < hx - 1.0:
+			draw_line(Vector2(-w / 2 + sx, top), Vector2(-w / 2 + sx, top + 6), Color(0.05, 0.15, 0.0, 0.8), 1.5)
+			sx += 4.0
+	if int(st.get("phoenix", 0)) > 0 and not phoenix_used:
+		# перо «Феникса»: запасная жизнь ещё не потрачена
+		var fc := Vector2(w / 2 + 9, top + 2)
+		draw_colored_polygon(PackedVector2Array([fc + Vector2(-5, 5), fc + Vector2(-4, -3), fc + Vector2(-1, 0), fc + Vector2(1, -8), fc + Vector2(5, 0), fc + Vector2(4, 5)]), Color("ff7a1a"))
+		draw_circle(fc + Vector2(0, 2.5), 2.2, Color("ffe27a"))
 	if Profile.colorblind and marker >= 0:
 		draw_marker(self, Vector2(-w / 2 - 10, top + 3), marker, color, 6.0 * Profile.ui_scale)
 	if display_name != "":
@@ -577,17 +728,33 @@ func _draw() -> void:
 	for i in n:
 		var x := -float(n - 1) * 4.0 + i * 8.0
 		var filled := i < ammo and reload_left <= 0.0
-		draw_circle(Vector2(x, bottom), 2.5, Color(1, 1, 1, 0.9) if filled else Color(1, 1, 1, 0.2))
+		var strong: bool = i == 0 and n >= 2 and float(st.get("last_shot", 1.0)) > 1.0
+		draw_circle(Vector2(x, bottom), 4.0 if strong else 2.5, (Color(1, 0.8, 0.2) if strong else Color(1, 1, 1, 0.9)) if filled else Color(1, 1, 1, 0.2))
 	# своя способность: название и перезарядка под танком
 	if game != null and not use_ai and peer_id == multiplayer.get_unique_id():
 		var ab := str(st.get("ability", "block"))
 		if Cards.ABILITIES.has(ab):
 			var ready := ability_cd <= 0.0
-			var txt: String = (tr("[ПКМ] %s") % Cards.ABILITIES[ab][0]) if ready else ("%s %.1f" % [Cards.ABILITIES[ab][0], ability_cd])
+			var txt: String = (tr("[ПКМ] %s") % tr(Cards.ABILITIES[ab][0])) if ready else ("%s %.1f" % [tr(Cards.ABILITIES[ab][0]), ability_cd])
 			draw_string(ThemeDB.fallback_font, Vector2(-70, bottom + 16), txt, HORIZONTAL_ALIGNMENT_CENTER, 140, 12, Color(0.7, 1.0, 0.95, 0.95) if ready else Color(1, 1, 1, 0.45))
 	if reload_left > 0.0:
 		var k := 1.0 - reload_left / float(st["reload"])
 		draw_rect(Rect2(-w / 2, bottom + 6, w * k, 3), Color(1, 1, 1, 0.6))
+
+
+## Яд: зелёная дымка и пузыри с тёмным контуром, которые всплывают и лопаются.
+## От огня отличается формой (кольца, а не искры), поэтому читается и без различения цветов.
+func _draw_poison() -> void:
+	var col: Color = game.POISON_COL
+	draw_circle(Vector2.ZERO, 25.0 * size_k, Color(col, 0.28))
+	for i in 5:
+		var k := fposmod(_poison_t * 0.8 + i * 0.37, 1.0)
+		var bp := Vector2(sin(i * 2.4) * 17.0, cos(i * 1.7) * 9.0 + 8.0 - 26.0 * k) * size_k
+		var r := (2.5 + 3.0 * k) * size_k
+		var a := 1.0 - maxf(0.0, k - 0.75) * 4.0
+		draw_circle(bp, r + 1.2, Color(0.05, 0.15, 0.02, 0.85 * a))
+		draw_circle(bp, r, Color(col, 0.95 * a))
+		draw_circle(bp + Vector2(-0.3, -0.35) * r, r * 0.3, Color(1, 1, 1, 0.9 * a))
 
 
 ## Значок-фигура (режим для дальтоников): заливка цветом игрока и тёмная обводка.
