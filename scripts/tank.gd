@@ -288,10 +288,11 @@ func _local_control(delta: float) -> void:
 			game.pad_aiming = true
 		elif not game.pad_aiming:
 			turret_angle = (get_global_mouse_position() - global_position).angle()
-		want_fire = Input.is_action_pressed("fire") and not (game.mode == "arena" and game.arena.submode == "siege" and game.arena.siege.tool != "")
+		var busy: bool = game.emotes.eats_fire()
+		want_fire = Input.is_action_pressed("fire") and not busy and not (game.mode == "arena" and game.arena.submode == "siege" and game.arena.siege.tool != "")
 		want_reload = Input.is_action_just_pressed("reload")
 		want_boost = Input.is_action_pressed("boost")
-		want_ability = Input.is_action_just_pressed("ability") and not game.card_screen_open()
+		want_ability = Input.is_action_just_pressed("ability") and not game.card_screen_open() and not busy
 
 	if not game.can_act():
 		fwd = 0.0
@@ -301,7 +302,7 @@ func _local_control(delta: float) -> void:
 	var racing: bool = game.race.on and game.mode == "duel"
 	if racing:
 		# в гонке нет обычной стрельбы: ЛКМ / E — применить предмет из капсулы
-		var use_item: bool = want_ability or (not use_ai and Input.is_action_just_pressed("fire") and not game.card_screen_open())
+		var use_item: bool = want_ability or (not use_ai and Input.is_action_just_pressed("fire") and not game.card_screen_open() and not game.emotes.eats_fire())
 		if use_ai:
 			use_item = want_fire
 		want_fire = false

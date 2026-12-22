@@ -4,7 +4,10 @@ extends Node2D
 ## остальные берут гоночную карточку. Предметы и чекпоинты считает хост.
 
 var game: Node
-var on := false
+var on := false:
+	set(v):
+		on = v
+		queue_redraw()             # заезд кончился — стереть трассу, иначе она остаётся в других режимах
 var laps := 2
 const WINS := 3
 const STUN_SAFE := 1.5   # секунд защиты после оглушения
