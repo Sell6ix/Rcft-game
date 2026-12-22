@@ -7,6 +7,11 @@ const BUILD_DATE := "22.12.2026"
 var sent_version := GAME_VERSION   # отладка: --fake-version=X
 
 
+## На Steam Deck экран 7 дюймов: интерфейс боя по умолчанию крупнее (Steam ставит эту переменную сам).
+static func default_ui_scale() -> float:
+	return 1.2 if OS.get_environment("SteamDeck") == "1" else 1.0
+
+
 func version_text() -> String:
 	return "v%s (%s)" % [GAME_VERSION, BUILD_DATE]
 
@@ -116,7 +121,7 @@ func _ready() -> void:
 		show_fps = bool(cfg.get_value("s", "show_fps", false))
 		killcam_on = bool(cfg.get_value("s", "killcam_on", true))
 		colorblind = bool(cfg.get_value("s", "colorblind", false))
-		ui_scale = clampf(float(cfg.get_value("s", "ui_scale", 1.0)), 0.8, 1.3)
+		ui_scale = clampf(float(cfg.get_value("s", "ui_scale", default_ui_scale())), 0.8, 1.3)
 		rating = float(cfg.get_value("s", "rating", 1000.0))
 		friends = cfg.get_value("s", "friends", {})
 		hints_seen = cfg.get_value("s", "hints_seen", [])

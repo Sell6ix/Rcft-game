@@ -1,5 +1,6 @@
 extends Control
 ## Плашка способности внизу экрана: «ПКМ / E — Блок» и полоска перезарядки.
+## В «Гонках» — слоты предметов: крупный сработает следующим, мелкие ждут очереди.
 
 var game: Node
 
@@ -15,14 +16,7 @@ func _draw() -> void:
 	if t == null or t.dead or (game.siege_panel != null and game.siege_panel.visible):
 		return
 	if game.race.on and game.mode == "duel":
-		var rr := Rect2(Vector2(-60, 0), size + Vector2(120, 0))
-		var has: bool = not game.race.held.get(t.peer_id, []).is_empty()
-		draw_rect(rr, Color(0, 0, 0, 0.55))
-		draw_rect(rr, Color(1.0, 0.85, 0.4) if has else Color(1, 1, 1, 0.35), false, 2.0)
-		var f0 := ThemeDB.fallback_font
-		var tx: String = game.race.item_text()
-		draw_string_outline(f0, Vector2(-60, 28), tx, HORIZONTAL_ALIGNMENT_CENTER, rr.size.x, 18, 4, Color.BLACK)
-		draw_string(f0, Vector2(-60, 28), tx, HORIZONTAL_ALIGNMENT_CENTER, rr.size.x, 18, Color.WHITE if has else Color(1, 1, 1, 0.6))
+		_draw_race(t)
 		return
 	var ab := str(t.st.get("ability", "block"))
 	if not Cards.ABILITIES.has(ab):
@@ -38,8 +32,42 @@ func _draw() -> void:
 	var ic: Texture2D = Art.icon("ab_" + ab) if Art.enabled() else null
 	if ic:
 		draw_texture_rect(ic, Rect2(-44, 0, 40, 40), false, Color.WHITE if ready else Color(1, 1, 1, 0.5))
-	var txt: String = tr("ПКМ / E — %s") % tr(Cards.ABILITIES[ab][0])
+	var txt: String = game.ControlsScript.kt("ПКМ / E — %s") % tr(Cards.ABILITIES[ab][0])
 	if not ready:
 		txt += "  %.1f" % t.ability_cd
 	draw_string_outline(font, Vector2(0, 28), txt, HORIZONTAL_ALIGNMENT_CENTER, size.x, 18, 4, Color.BLACK)
 	draw_string(font, Vector2(0, 28), txt, HORIZONTAL_ALIGNMENT_CENTER, size.x, 18, Color.WHITE if ready else Color(1, 1, 1, 0.6))
+
+
+func _draw_race(t: Node2D) -> void:
+	var held: Array = game.race.held.get(t.peer_id, [])
+	var slots: int = maxi(1 + int(t.st.get("item_slots", 0)), held.size())
+	var big := 60.0
+	var small := 42.0
+	var gap := 8.0
+	var bottom := size.y
+	var x := (size.x - big - (slots - 1) * (small + gap)) / 2.0
+	for i in slots:
+		var s := big if i == 0 else small
+		_draw_slot(Rect2(x, bottom - s, s, s), str(held[i]) if i < held.size() else "", i == 0)
+		x += s + gap
+	var font := ThemeDB.fallback_font
+	var y := bottom - big - 9.0
+	var tx: String = game.race.item_text()
+	draw_string_outline(font, Vector2(-140, y), tx, HORIZONTAL_ALIGNMENT_CENTER, size.x + 280, 18, 6, Color.BLACK)
+	draw_string(font, Vector2(-140, y), tx, HORIZONTAL_ALIGNMENT_CENTER, size.x + 280, 18, Color(1, 1, 1, 0.75) if held.is_empty() else Color.WHITE)
+
+
+func _draw_slot(r: Rect2, item: String, main_slot: bool) -> void:
+	var col := Color(1, 1, 1, 0.35)
+	if item != "":
+		col = game.race.ITEMS[item][1]
+	draw_rect(r, Color(0, 0, 0, 0.6))
+	if item != "":
+		draw_rect(r, Color(col, 0.22))
+		var ic: Texture2D = Art.icon("item_" + item)
+		if ic:
+			draw_texture_rect(ic, r.grow(-4), false, Color.WHITE if main_slot else Color(1, 1, 1, 0.85))
+		else:
+			draw_circle(r.get_center(), r.size.x * 0.3, col)
+	draw_rect(r, col, false, 3.0 if main_slot else 2.0)

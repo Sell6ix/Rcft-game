@@ -14,7 +14,7 @@ const ACTIONS := {
 	"cards": ["Карточки / выбор", KEY_TAB, []],
 	"ping": ["Метка (и колёсико)", KEY_G, []],
 }
-const PAD_HINT := "Геймпад: стики — езда и прицел, RT — огонь, LT — способность, A — ускорение, X — перезарядка, Y — карточки, крестовина — выбор, Start — пауза, R3 — метка, Back — сеть. F3 — таблица сети."
+const PAD_HINT := "Геймпад: стики — езда и прицел, RT — огонь, LT — способность, A — ускорение, X — перезарядка, Y — карточки, Start — пауза, R3 — метка, Back — таблица сети. В меню: крестовина или левый стик — выбор, A — нажать, B — назад, LB/RB — вкладки, правый стик — прокрутка."
 
 static var _primary: Dictionary = {}   # действие -> клавиша, что сейчас стоит основной
 
@@ -58,9 +58,6 @@ static func setup() -> void:
 	_add_button("boost", JOY_BUTTON_LEFT_STICK)
 	_add_button("reload", JOY_BUTTON_X)
 	_add_button("cards", JOY_BUTTON_Y)
-	_add_button("card_1", JOY_BUTTON_DPAD_LEFT)
-	_add_button("card_2", JOY_BUTTON_DPAD_UP)
-	_add_button("card_3", JOY_BUTTON_DPAD_RIGHT)
 	_add_button("pause", JOY_BUTTON_START)
 	_add_button("ping", JOY_BUTTON_RIGHT_STICK)
 	apply_binds()
@@ -130,8 +127,64 @@ static func reset() -> void:
 
 ## Правый стик геймпада: направление прицела (или Vector2.ZERO, если стик отпущен).
 static func pad_aim() -> Vector2:
-	for dev in Input.get_connected_joypads():
-		var v := Vector2(Input.get_joy_axis(dev, JOY_AXIS_RIGHT_X), Input.get_joy_axis(dev, JOY_AXIS_RIGHT_Y))
-		if v.length() > 0.35:
-			return v
-	return Vector2.ZERO
+	return pad_stick if pad_stick.length() > 0.35 else Vector2.ZERO
+
+
+static var pad := false                  # играют с геймпада (последним трогали его); ведёт pad_nav.gd
+static var pad_stick := Vector2.ZERO     # правый стик
+
+## Подсказки написаны про клавиатуру и мышь; для геймпада меняем названия кнопок (по порядку).
+const PAD_WORDS := {
+	"ru": [
+		["WASD — езда · мышь — прицел · ЛКМ/пробел — огонь · ПКМ/E — способность · R — перезарядка · Shift — ускорение (арена)",
+			"Левый стик — езда · правый — прицел · RT — огонь · LT — способность · X — перезарядка · A — ускорение (арена) · Start — пауза"],
+		["WASD — езда, мышь — прицел, ЛКМ — огонь", "Левый стик — езда, правый — прицел, RT — огонь"],
+		["W / S — вперёд и назад, A / D — поворот.", "Левый стик: вверх и вниз — езда, в стороны — поворот."],
+		["Целься мышью и стреляй ЛКМ (или пробелом)", "Целься правым стиком и стреляй RT"],
+		["Выбери одну мышью", "Выбери одну крестовиной и нажми A"],
+		["Нажми R —", "Нажми X —"],
+		["ставьте ЛКМ на своей базе (ПКМ или R — повернуть стену)", "ставьте на своей базе (левый стик — место, A — поставить, X — повернуть стену)"],
+		["ЛКМ — поставить на своей базе (в кругу), ПКМ или R — повернуть стену, ещё раз на кнопку — отмена",
+			"левый стик — место, A — поставить, X — повернуть стену, B — отмена"],
+		["Колёсико мыши (G) — метка: нажать — «Сюда/Враг», держать — меню.", "R3 — метка «Сюда» или «Враг»."],
+		["Колёсико мыши (G)", "R3"], ["Колёсико (G)", "R3"],
+		["Клавиши 1–8 или панель слева — прокачка", "Крестовина (вверх/вниз — выбор, вправо — вложить очко) — прокачка"],
+		["(клавиши 1–8)", "(крестовина)"],
+		["ПКМ / E", "LT"], ["ПКМ или E", "LT"], ["(ПКМ)", "(LT)"], ["[ПКМ]", "[LT]"],
+		["ЛКМ / E", "RT"], ["ЛКМ или E", "RT"], ["ЛКМ / Пробел", "RT"],
+		["быстрый клик", "быстрое нажатие"], ["нажмите Tab", "нажмите Y"], ["Tab", "Y"], ["Shift —", "A —"],
+		["Esc → «", "Start → «"], ["F3 — скрыть", "Back — скрыть"],
+		["Продолжить (Esc)", "Продолжить (Start)"],
+	],
+	"en": [
+		["WASD — drive · mouse — aim · LMB/space — fire · RMB/E — ability · R — reload · Shift — boost (arena)",
+			"Left stick — drive · right stick — aim · RT — fire · LT — ability · X — reload · A — boost (arena) · Start — pause"],
+		["WASD — drive, mouse — aim, LMB — fire", "Left stick — drive, right stick — aim, RT — fire"],
+		["W / S — forward and back, A / D — turn.", "Left stick: up and down — drive, sideways — turn."],
+		["Aim with the mouse and fire with LMB (or space)", "Aim with the right stick and fire with RT"],
+		["Pick one with the mouse", "Pick one with the D-pad and press A"],
+		["Press R to", "Press X to"],
+		["place it with LMB on your base (RMB or R — rotate wall)", "place it on your base (left stick — move, A — place, X — rotate wall)"],
+		["LMB — place on your base (in the circle), RMB or R — rotate wall, click the button again — cancel",
+			"left stick — move, A — place, X — rotate wall, B — cancel"],
+		["Mouse wheel (G) — ping: tap — «Here/Enemy», hold — menu.", "R3 — ping «Here» or «Enemy»."],
+		["Mouse wheel (G)", "R3"], ["Wheel (G)", "R3"],
+		["Keys 1–8 or the left panel — upgrade", "D-pad (up/down — select, right — spend a point) — upgrade"],
+		["(keys 1–8)", "(D-pad)"],
+		["RMB / E", "LT"], ["RMB or E", "LT"], ["(RMB)", "(LT)"], ["[RMB]", "[LT]"],
+		["LMB / E", "RT"], ["LMB or E", "RT"], ["LMB / Space", "RT"],
+		["quick click", "quick press"], ["Tab", "Y"], ["Shift —", "A —"],
+		["Esc → «", "Start → «"], ["F3 — hide", "Back — hide"],
+		["Resume (Esc)", "Resume (Start)"],
+	],
+}
+
+
+## Перевод подсказки с названиями кнопок под то, чем сейчас играют.
+static func kt(text: String) -> String:
+	var t := str(TranslationServer.translate(text))
+	if not pad:
+		return t
+	for w in PAD_WORDS["en" if TranslationServer.get_locale().begins_with("en") else "ru"]:
+		t = t.replace(w[0], w[1])
+	return t

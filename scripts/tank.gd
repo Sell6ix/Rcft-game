@@ -261,7 +261,7 @@ func _local_control(delta: float) -> void:
 		want_fire = r[2]
 		want_boost = r[3]
 		want_ability = r[4]
-	elif game.pause_open:
+	elif game.pause_open or game.pad_nav.blocks_tank():
 		fwd = 0.0
 		turn = 0.0
 		want_fire = false
@@ -731,12 +731,12 @@ func _draw() -> void:
 		var strong: bool = i == 0 and n >= 2 and float(st.get("last_shot", 1.0)) > 1.0
 		draw_circle(Vector2(x, bottom), 4.0 if strong else 2.5, (Color(1, 0.8, 0.2) if strong else Color(1, 1, 1, 0.9)) if filled else Color(1, 1, 1, 0.2))
 	# своя способность: название и перезарядка под танком
-	if game != null and not use_ai and peer_id == multiplayer.get_unique_id():
+	if game != null and not use_ai and peer_id == multiplayer.get_unique_id() and not (game.race.on and game.mode == "duel"):
 		var ab := str(st.get("ability", "block"))
 		if Cards.ABILITIES.has(ab):
 			var ready := ability_cd <= 0.0
-			var txt: String = (tr("[ПКМ] %s") % tr(Cards.ABILITIES[ab][0])) if ready else ("%s %.1f" % [tr(Cards.ABILITIES[ab][0]), ability_cd])
-			draw_string(ThemeDB.fallback_font, Vector2(-70, bottom + 16), txt, HORIZONTAL_ALIGNMENT_CENTER, 140, 12, Color(0.7, 1.0, 0.95, 0.95) if ready else Color(1, 1, 1, 0.45))
+			var txt: String = (game.ControlsScript.kt("[ПКМ] %s") % tr(Cards.ABILITIES[ab][0])) if ready else ("%s %.1f" % [tr(Cards.ABILITIES[ab][0]), ability_cd])
+			draw_string(ThemeDB.fallback_font, Vector2(-70, bottom + 16), txt, HORIZONTAL_ALIGNMENT_CENTER, 140, 13, Color(0.7, 1.0, 0.95, 0.95) if ready else Color(1, 1, 1, 0.45))
 	if reload_left > 0.0:
 		var k := 1.0 - reload_left / float(st["reload"])
 		draw_rect(Rect2(-w / 2, bottom + 6, w * k, 3), Color(1, 1, 1, 0.6))

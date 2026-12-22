@@ -58,6 +58,7 @@ const MapEditorScript := preload("res://scripts/editor.gd")
 const ControlsScript := preload("res://scripts/controls.gd")
 const SettingsScript := preload("res://scripts/settings.gd")
 const ProgressScript := preload("res://scripts/progress.gd")
+const PadNavScript := preload("res://scripts/pad_nav.gd")
 const NetDiagScript := preload("res://scripts/net_diag.gd")
 const PingsScript := preload("res://scripts/pings.gd")
 var pings: Node2D
@@ -172,6 +173,8 @@ var pick_row: HBoxContainer
 var over_panel: Control
 var pause_panel: Control
 var settings_panel: Control
+var pad_nav: Node
+var help_label: Label         # строка управления внизу меню
 var pad_aiming := false   # прицел правым стиком; движение мыши возвращает прицел мышью
 var hint_panel: Control
 var round_panel: Control
@@ -184,6 +187,7 @@ var round_finish_btn: Button
 var round_waiting: Array = []
 var pause_open := false
 var pause_music_btn: Button
+var pause_resume_btn: Button
 var death_label: Label
 var offer_hint: Label
 var garage_panel: Control
@@ -261,7 +265,12 @@ func _ready() -> void:
 	race.game = self
 	world.add_child(race)
 	world.move_child(race, tank_layer.get_index())
+	pad_nav = PadNavScript.new()
+	pad_nav.name = "PadNav"
+	pad_nav.game = self
 	_build_ui()
+	add_child(pad_nav)
+	pad_nav.device_changed.connect(func(_pad: bool) -> void: refresh_key_hints())
 	pings = PingsScript.new()
 	pings.name = "Pings"
 	pings.game = self
@@ -498,6 +507,16 @@ func _handle_cmdline() -> void:
 			ct.game = self
 			add_child(ct)
 			ct.call_deferred("run" if a == "--cards-test" else "demo")
+		elif a == "--pad-test" or a.begins_with("--pad-test="):
+			# проверка геймпада: все экраны и режимы проходятся только событиями геймпада
+			Profile.persist = false
+			var pt2: Node = load("res://scripts/pad_tests.gd").new()
+			pt2.game = self
+			pt2.only = a.substr(11)
+			add_child(pt2)
+			pt2.call_deferred("run")
+		elif a == "--pad":
+			call_deferred("_force_pad")   # отладка: вид «играют с геймпада» (для скриншотов)
 		elif a == "--poison-test":
 			autotest = true
 			Profile.persist = false
@@ -1146,7 +1165,7 @@ func _process(delta: float) -> void:
 		var out_of_lives: bool = arena.lives_per_round > 0 and int(arena.lives.get(multiplayer.get_unique_id(), 1)) <= 0
 		death_label.text = (tr("Танк уничтожен — %s") % (tr("вернётесь, когда союзники отобьют волну") if arena.submode == "coop" else (tr("жизни кончились, ждите конца раунда") if out_of_lives else (tr("зона: возрождений нет, ждите конца") if arena.zone_active and arena.submode == "ffa" else tr("возрождение…"))))) if me and me.dead and phase == Phase.FIGHT else ""
 		if death_label.text != "" and spec_id != 0 and tanks.has(spec_id):
-			death_label.text += tr("\nНаблюдение: %s · ЛКМ / Пробел — следующий") % _spec_name(spec_id)
+			death_label.text += ControlsScript.kt("\nНаблюдение: %s · ЛКМ / Пробел — следующий") % _spec_name(spec_id)
 	_update_arena_card_screen()
 
 
@@ -1193,6 +1212,9 @@ func open_card_screen(options: Array, title: String, src: String, cb: Callable) 
 		btn.disabled = true
 		var idx: int = i
 		btn.pressed.connect(func() -> void: _card_screen_select(idx))
+		btn.set_meta("pad_focus", func() -> void:
+			if _cs_sel != idx:
+				_card_screen_select(idx))
 		pick_row.add_child(btn)
 	# Короткая блокировка: клик/выстрел, начатый в бою, не выбирает карточку случайно.
 	var gen := _cs_gen
@@ -1200,7 +1222,7 @@ func open_card_screen(options: Array, title: String, src: String, cb: Callable) 
 		if gen != _cs_gen or _cs_opts.is_empty():
 			return
 		_cs_ready = true
-		pick_hint.text = tr("Выберите карточку (клик или 1–%d), затем «Взять» / Enter") % _cs_opts.size()
+		_refresh_pick_hint()
 		for b in pick_row.get_children():
 			b.disabled = false
 			b.queue_redraw())
@@ -1208,6 +1230,10 @@ func open_card_screen(options: Array, title: String, src: String, cb: Callable) 
 	pick_panel.move_to_front()
 	if pause_panel.visible:
 		pause_panel.move_to_front()
+
+
+func _refresh_pick_hint() -> void:
+	pick_hint.text = tr("Крестовина — выбрать карточку, A — взять") if ControlsScript.pad else tr("Выберите карточку (клик или 1–%d), затем «Взять» / Enter") % _cs_opts.size()
 
 
 ## Первый клик/клавиша — выделить карточку, второй (или «Взять»/Enter) — подтвердить.
@@ -3647,16 +3673,13 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	# геймпад: выбор карточки крестовиной, «взять» — A
-	if event is InputEventJoypadButton and event.pressed and card_screen_open():
-		for i in 3:
-			if event.is_action_pressed("card_%d" % (i + 1)):
-				_card_screen_select(i)
-				return
-		if _cs_sel >= 0 and event.is_action_pressed("ui_accept"):
-			_card_screen_choose(_cs_sel)
-			return
-	if event.is_action_pressed("fire") and not event.is_echo() and _is_spectating() and not card_screen_open() and not pause_open:
+	# курок присылает событие на каждое движение — засчитываем одно нажатие
+	var trigger_again := false
+	if event is InputEventJoypadMotion and event.is_action("fire"):
+		var down := event.is_action_pressed("fire")
+		trigger_again = down and _trigger_down
+		_trigger_down = down
+	if event.is_action_pressed("fire") and not event.is_echo() and not trigger_again and _is_spectating() and not card_screen_open() and not pause_open:
 		_spectate_next()
 		return
 	if (event is InputEventKey or event is InputEventJoypadButton) and event.pressed and not event.is_echo():
@@ -3684,6 +3707,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # ---------- Отладка «Штурма»: действия живого игрока ----------
 
+var _trigger_down := false
 var siege_ui_test := false
 
 
@@ -3857,11 +3881,15 @@ func _set_pause(on: bool) -> void:
 		pause_panel.visible = on
 		if on:
 			_refresh_pause()
+			pause_panel.move_to_front()  # экран карточек тоже выезжает вперёд — пауза должна быть над ним
+			if tutorial.on:
+				tutorial.skip_btn.move_to_front()
 
 
 func _refresh_pause() -> void:
 	pause_music_btn.text = "Музыка: вкл" if Profile.music_on else "Музыка: выкл"
 	pause_lobby_btn.visible = is_net_host()
+	pause_resume_btn.text = ControlsScript.kt("Продолжить (Esc)")
 
 
 func _show_menu_mock(v: int) -> void:
@@ -4245,11 +4273,11 @@ func refresh_arena_hud() -> void:
 	var n_off: int = arena.my_offers.size()
 	if n_off > 0 and phase == Phase.FIGHT and not card_screen_open():
 		if arena.submode == "poly":
-			offer_hint.text = "Доступен новый класс танка — нажмите Tab"
+			offer_hint.text = ControlsScript.kt("Доступен новый класс танка — нажмите Tab")
 		elif arena.submode == "siege":
-			offer_hint.text = "Улучшение ждёт выбора — Tab"
+			offer_hint.text = ControlsScript.kt("Улучшение ждёт выбора — Tab")
 		else:
-			offer_hint.text = tr("Карточек ждёт: %d — выбор после гибели%s (или Tab)") % [n_off, tr(" и между волнами") if arena.submode == "coop" else (tr(" и между раундами") if arena.rounds_mode else "")]
+			offer_hint.text = ControlsScript.kt("Карточек ждёт: %d — выбор после гибели%s (или Tab)") % [n_off, tr(" и между волнами") if arena.submode == "coop" else (tr(" и между раундами") if arena.rounds_mode else "")]
 
 
 func _siege_button(key: String) -> void:
@@ -4292,7 +4320,7 @@ func refresh_siege_panel() -> void:
 		siege_hint.text = tr("Монеты: %d   ·   %s") % [c, sg.last_deny]
 		siege_hint.add_theme_color_override("font_color", Color("ff8a7a"))
 	elif sg.tool != "":
-		siege_hint.text = tr("Монеты: %d   ·   ЛКМ — поставить на своей базе (в кругу), ПКМ или R — повернуть стену, ещё раз на кнопку — отмена") % c
+		siege_hint.text = ControlsScript.kt("Монеты: %d   ·   ЛКМ — поставить на своей базе (в кругу), ПКМ или R — повернуть стену, ещё раз на кнопку — отмена") % c
 	elif sg.building:
 		siege_hint.text = tr("Монеты: %d   ·   Стройка перед раундом: выберите постройку или «Улучшить танк»") % c
 	else:
@@ -4311,7 +4339,7 @@ func _refresh_poly_panel() -> void:
 	if lv.is_empty():
 		return
 	var pts: int = arena.poly.points_left(me)
-	poly_rows[0].text = (tr("Очки прокачки: %d  (клавиши 1–8)") % pts) if pts > 0 else tr("Прокачка")
+	poly_rows[0].text = (ControlsScript.kt("Очки прокачки: %d  (клавиши 1–8)") % pts) if pts > 0 else tr("Прокачка")
 	poly_rows[0].modulate = Color(1, 0.9, 0.4) if pts > 0 else Color(1, 1, 1, 0.7)
 	for i in arena.poly.STATS.size():
 		var b: Button = poly_rows[i + 1]
@@ -4522,10 +4550,11 @@ func _build_ui() -> void:
 	bar.add_child(_bar_button("Выход", 95, Color(0.38, 0.14, 0.12), _quit_game))
 	for bb in bar.get_children():
 		(bb as Button).add_theme_font_size_override("font_size", 17)
-	var help := _make_label(13)
+	var help := _make_label(14)
+	help_label = help
 	help.text = "WASD — езда · мышь — прицел · ЛКМ/пробел — огонь · ПКМ/E — способность · R — перезарядка · Shift — ускорение (арена)"
 	help.modulate = Color(1, 1, 1, 0.45)
-	help.position = Vector2(0, 690)
+	help.position = Vector2(0, 674)
 	help.size = Vector2(1280, 20)
 	menu_panel.add_child(help)
 	var ver_lbl := _make_label(14)
@@ -4563,6 +4592,7 @@ func _build_ui() -> void:
 	ip_edit = LineEdit.new()
 	ip_edit.placeholder_text = "IP хоста (по умолчанию 127.0.0.1)"
 	ip_edit.custom_minimum_size = Vector2(360, 42)
+	ip_edit.set_meta("pad_latin", true)
 	ibox.add_child(ip_edit)
 	ibox.add_child(_bar_button("Подключиться", 360, Color(0.2, 0.4, 0.3), func() -> void:
 		ip_panel.visible = false
@@ -4691,7 +4721,9 @@ func _build_ui() -> void:
 	lrow.add_child(lobby_start_btn)
 	invite_btn = _bar_button("Пригласить друга в Steam", 300, Color("ff8a3d"), Net.invite_friend)
 	lrow.add_child(invite_btn)
-	lrow.add_child(_bar_button("Выйти из лобби", 200, Color(0.38, 0.14, 0.12), func() -> void: _back_to_menu("")))
+	var lexit := _bar_button("Выйти из лобби", 200, Color(0.38, 0.14, 0.12), func() -> void: _back_to_menu(""))
+	lexit.set_meta("pad_back", "focus")  # B не выкидывает из лобби сразу
+	lrow.add_child(lexit)
 	lobby_status = _make_label(16)
 	lobby_status.custom_minimum_size = Vector2(520, 24)
 	lobby_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -4722,6 +4754,7 @@ func _build_ui() -> void:
 	sbox.add_child(srow2)
 	var play := _bar_button("Играть с ботами", 300, Color("3fae5a"), _play_mode_setup)
 	setup_play_btn = play
+	play.set_meta("pad_first", true)
 	srow2.add_child(play)
 	srow2.add_child(_bar_button("Назад", 160, Color(0.2, 0.24, 0.3), func() -> void: setup_panel.visible = false))
 	ui.remove_child(setup_panel)
@@ -4788,7 +4821,7 @@ func _build_ui() -> void:
 	for i in 8:
 		var sb := Button.new()
 		sb.custom_minimum_size = Vector2(290, 25)
-		sb.add_theme_font_size_override("font_size", 13)
+		sb.add_theme_font_size_override("font_size", 14)
 		sb.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		sb.focus_mode = Control.FOCUS_NONE
 		_style_bar(sb, stat_cols[i].darkened(0.55))
@@ -4981,7 +5014,9 @@ func _build_ui() -> void:
 	var pgap := Control.new()
 	pgap.custom_minimum_size = Vector2(0, 6)
 	pzbox.add_child(pgap)
-	pzbox.add_child(_make_button("Продолжить (Esc)", func() -> void: _set_pause(false)))
+	pause_resume_btn = _make_button("Продолжить (Esc)", func() -> void: _set_pause(false))
+	pause_resume_btn.set_meta("pad_back", true)
+	pzbox.add_child(pause_resume_btn)
 	pzbox.add_child(_make_button("Полный экран (F11)", _toggle_fullscreen))
 	pzbox.add_child(_make_button("Настройки", open_settings))
 	pzbox.add_child(_make_button("Сообщить о баге", func() -> void: bugreport.open()))
@@ -5038,13 +5073,16 @@ func maybe_show_hint(key: String) -> void:
 	box.add_theme_constant_override("separation", 8)
 	p.add_child(box)
 	var l := Label.new()
-	l.text = HINTS[key]
+	l.text = ControlsScript.kt(HINTS[key])
+	p.set_meta("key", key)
+	p.set_meta("label", l)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size = Vector2(870, 0)
 	l.add_theme_font_size_override("font_size", 17)
 	box.add_child(l)
 	var b := Button.new()
-	b.text = "Понятно"
+	b.text = "Понятно (B)" if ControlsScript.pad else "Понятно"
+	p.set_meta("btn", b)
 	b.focus_mode = Control.FOCUS_NONE
 	b.size_flags_horizontal = Control.SIZE_SHRINK_END
 	b.pressed.connect(func() -> void: p.queue_free())
@@ -5054,6 +5092,25 @@ func maybe_show_hint(key: String) -> void:
 	get_tree().create_timer(25.0).timeout.connect(func() -> void:
 		if is_instance_valid(p):
 			p.queue_free())
+
+
+## Подсказки с названиями кнопок: переписать, когда взяли геймпад или вернулись к мыши.
+func refresh_key_hints() -> void:
+	help_label.text = ControlsScript.kt("WASD — езда · мышь — прицел · ЛКМ/пробел — огонь · ПКМ/E — способность · R — перезарядка · Shift — ускорение (арена)")
+	_refresh_pause()
+	tutorial.refresh_text()
+	if card_screen_open() and _cs_ready:
+		_refresh_pick_hint()
+	for b in pick_row.get_children():
+		b.queue_redraw()
+	if is_instance_valid(hint_panel) and hint_panel.has_meta("key"):
+		hint_panel.get_meta("label").text = ControlsScript.kt(HINTS[hint_panel.get_meta("key")])
+		hint_panel.get_meta("btn").text = "Понятно (B)" if ControlsScript.pad else "Понятно"
+	refresh_arena_hud()
+
+
+func _force_pad() -> void:
+	pad_nav._set_pad(true)
 
 
 func refresh_progress_btn() -> void:
@@ -5553,6 +5610,7 @@ func show_recap() -> void:
 		ct.add_theme_font_size_override("font_size", 14)
 		grid.add_child(ct)
 	var close := _make_button("Дальше", func() -> void: recap_panel.visible = false)
+	close.set_meta("pad_back", true)
 	close.custom_minimum_size = Vector2(240, 44)
 	close.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	recap_box.add_child(close)

@@ -91,6 +91,7 @@ func setup() -> void:
 	skip.add_theme_font_size_override("font_size", 18)
 	skip.focus_mode = Control.FOCUS_NONE
 	skip.pressed.connect(stop)
+	skip.set_meta("pad_back", true)
 	add_child(skip)
 	var rec := Label.new()
 	rec.text = "● ПОВТОР"

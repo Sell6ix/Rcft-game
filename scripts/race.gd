@@ -560,14 +560,12 @@ func hud_text() -> String:
 	return head + "     победы: " + ", ".join(parts) + tr(" (до %d)") % WINS
 
 
+## Подпись к предмету, который сработает следующим.
 func item_text() -> String:
 	var h: Array = held.get(multiplayer.get_unique_id(), [])
 	if h.is_empty():
-		return "Предмет: нет — подберите капсулу"
-	var names: Array = []
-	for it in h:
-		names.append(ITEMS[it][0])
-	return tr("ЛКМ / E — %s") % " + ".join(names)
+		return tr("Предмет: нет — подберите капсулу")
+	return game.ControlsScript.kt("ЛКМ / E — %s") % tr(ITEMS[h[0]][0])
 
 
 func _process(_delta: float) -> void:

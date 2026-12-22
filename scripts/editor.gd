@@ -5,6 +5,7 @@ extends Control
 signal closed
 signal test_requested(map: Dictionary)
 
+const ControlsScript := preload("res://scripts/controls.gd")
 const DIR := "user://maps"
 const GRID := 20.0
 const SIZE := Vector2(1280, 720)
@@ -73,6 +74,9 @@ func _ready() -> void:
 	for pair in [["Сохранить", _save], ["Очистить", _clear], ["Играть с ботом", _test], ["Выход", _close]]:
 		var b := Button.new()
 		b.text = pair[0]
+		if pair[0] == "Выход":
+			b.set_meta("pad_first", true)
+			b.set_meta("pad_back", true)
 		b.focus_mode = Control.FOCUS_NONE
 		b.pressed.connect(pair[1])
 		bar.add_child(b)
@@ -95,6 +99,9 @@ func _ready() -> void:
 func open_editor() -> void:
 	_refresh_list()
 	visible = true
+	if ControlsScript.pad:
+		_status.text = "Рисовать карту можно только мышью или тачпадом. B — выход."
+		return
 	_status.text = "Стена — тянуть мышью. Ящик/бочка/старт — клик. Ластик — клик по объекту. ПКМ — тоже ластик."
 
 

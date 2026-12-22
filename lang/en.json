@@ -961,5 +961,20 @@
  "Две команды по двое; если людей меньше — боты в пару.": "Two teams of two; bots fill in if there are fewer people.",
  "Фигуры дают опыт, 8 характеристик и дерево классов до 45 уровня.": "Shapes give XP, 8 stats and a class tree up to level 45.",
  "Стройка базы между раундами, в бою — украсть флаг врага.": "Build your base between rounds, steal the enemy flag in battle.",
- "2 круга по чекпоинтам, без стрельбы — только предметы из капсул.": "2 laps through checkpoints, no shooting — only items from capsules."
+ "2 круга по чекпоинтам, без стрельбы — только предметы из капсул.": "2 laps through checkpoints, no shooting — only items from capsules.",
+ "Крестовина — выбрать карточку, A — взять": "D-pad — choose a card, A — take it",
+ "Понятно (B)": "Got it (B)",
+ "Рисовать карту можно только мышью или тачпадом. B — выход.": "Maps can only be drawn with a mouse or trackpad. B — exit.",
+ "← → — изменить": "← → — change",
+ "A — ввести текст": "A — type",
+ "A — выбрать": "A — select",
+ "X — стереть": "X — erase",
+ "Start — готово": "Start — done",
+ "B — назад": "B — back",
+ "LB / RB — вкладки": "LB / RB — tabs",
+ "Заглавные": "Caps",
+ "Стереть": "Erase",
+ "Отмена": "Cancel",
+ "Пробел": "Space",
+ "Геймпад: стики — езда и прицел, RT — огонь, LT — способность, A — ускорение, X — перезарядка, Y — карточки, Start — пауза, R3 — метка, Back — таблица сети. В меню: крестовина или левый стик — выбор, A — нажать, B — назад, LB/RB — вкладки, правый стик — прокрутка.": "Gamepad: sticks — drive and aim, RT — fire, LT — ability, A — boost, X — reload, Y — cards, Start — pause, R3 — ping, Back — network table. In menus: D-pad or left stick — move, A — select, B — back, LB/RB — tabs, right stick — scroll."
 }

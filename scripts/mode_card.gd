@@ -1,6 +1,8 @@
 extends Button
 ## Карточка режима в главном меню и в лобби (как карточки улучшений).
 
+const CardButton := preload("res://scripts/card_button.gd")
+
 var title := ""
 var desc := ""
 var icon_id := ""
@@ -21,6 +23,7 @@ func setup(p_title: String, p_desc: String, p_icon: String, p_tint: Color, p_foo
 	custom_minimum_size = Vector2(200, 290) * k
 	pivot_offset = custom_minimum_size / 2.0
 	focus_mode = Control.FOCUS_NONE
+	size_flags_vertical = Control.SIZE_SHRINK_BEGIN  # ряд выше карточки: пустое место под ней не нажимается
 	flat = true
 	text = ""
 	var empty := StyleBoxEmpty.new()
@@ -63,7 +66,8 @@ func _draw() -> void:
 	var f := ThemeDB.fallback_font
 	draw_string(f, Vector2(0, 160), tr(title), HORIZONTAL_ALIGNMENT_CENTER, 200, 24, Color(0.1, 0.09, 0.08) * mod)
 	var lines := tr(desc).split("\n")
+	var ds := CardButton.fit_size(lines, 178.0, 17)
 	for j in lines.size():
-		draw_string(f, Vector2(8, 198 + j * 21), lines[j], HORIZONTAL_ALIGNMENT_CENTER, 184, 15, Color(0.22, 0.2, 0.18) * mod)
+		draw_string(f, Vector2(5, 198 + j * 21), lines[j], HORIZONTAL_ALIGNMENT_CENTER, 190, ds, Color(0.22, 0.2, 0.18) * mod)
 	if footer != "":
-		draw_string(f, Vector2(0, 272), tr(footer), HORIZONTAL_ALIGNMENT_CENTER, 200, 13, Color(0.4, 0.34, 0.28) * mod)
+		draw_string(f, Vector2(0, 272), tr(footer), HORIZONTAL_ALIGNMENT_CENTER, 200, 17, Color(0.4, 0.34, 0.28) * mod)

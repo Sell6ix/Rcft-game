@@ -338,7 +338,9 @@ func open_friends() -> void:
 			_fgrid.add_child(_cell(v, 18, col))
 	if rows.size() == 1:
 		var l := _cell("Пока только вы. Сыграйте с друзьями через Steam или по IP — они появятся здесь.", 16, Color(1, 1, 1, 0.6))
-		_fgrid.add_child(l)
+		var holder := Control.new()  # длинная строка не должна растягивать первую колонку
+		holder.add_child(l)
+		_fgrid.add_child(holder)
 	_fpanel.visible = true
 	_fpanel.move_to_front()
 

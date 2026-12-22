@@ -58,6 +58,7 @@ var shop_open := false               # у себя: можно строить/у
 var last_deny := ""
 var last_deny_t := 0.0
 var tool_vertical := false
+var pad_cursor := Vector2.ZERO       # курсор стройки для геймпада
 var _t := 0.0
 var _round_over := false
 var _ai_plan: Dictionary = {}       # id бота -> {side: фланг, stage: 0 едет, 1 ждёт напарника, 2 атакует; t; left; target}
@@ -985,6 +986,28 @@ func _unhandled_input(ev: InputEvent) -> void:
 		tool_vertical = not tool_vertical
 
 
+## Куда ставим: мышь или курсор геймпада.
+func aim_point() -> Vector2:
+	return pad_cursor if game.ControlsScript.pad else layer.get_global_mouse_position()
+
+
+## Геймпад: поставить выбранную постройку под курсором.
+func pad_place() -> void:
+	request_build(tool, snap(tool, pad_cursor, tool_vertical), tool_vertical)
+
+
+## Левый стик двигает курсор стройки в пределах своей базы.
+func _move_pad_cursor(delta: float) -> void:
+	var base: Vector2 = BASES[team_of(multiplayer.get_unique_id())]
+	if tool == "":
+		pad_cursor = base + dir_in(team_of(multiplayer.get_unique_id())) * 140.0
+		return
+	var s: Vector2 = game.pad_nav.left_stick()
+	if s.length() > 0.2:
+		pad_cursor += s.limit_length(1.0) * 380.0 * delta
+	pad_cursor = base + (pad_cursor - base).limit_length(BASE_R)
+
+
 func _process(delta: float) -> void:
 	if not on or layer == null or not is_instance_valid(layer):
 		return
@@ -999,6 +1022,8 @@ func _process(delta: float) -> void:
 			tool = ""
 		game.refresh_siege_panel()
 		game.refresh_arena_hud()
+	if game.ControlsScript.pad and shop_open and game.pad_nav.root == null:
+		_move_pad_cursor(delta)
 	if last_deny_t > 0.0:
 		last_deny_t -= delta
 		if last_deny_t <= 0.0:
@@ -1049,7 +1074,7 @@ func _draw_layer() -> void:
 	# «призрак» постройки под мышью
 	if shop_open and tool != "":
 		var me := multiplayer.get_unique_id()
-		var mp := snap(tool, layer.get_global_mouse_position(), tool_vertical)
+		var mp := snap(tool, aim_point(), tool_vertical)
 		var err := can_place(team_of(me), tool, mp, tool_vertical)
 		if err == "" and int(coins.get(me, 0)) < int(ITEMS[tool][1]):
 			err = "Не хватает монет"
