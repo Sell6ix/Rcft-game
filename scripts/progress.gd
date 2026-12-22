@@ -35,7 +35,7 @@ const ACHIEVEMENTS := [
 	["a_modes", "Всё перепробовал", "Сыграйте в 7 разных режимов", "modes", 7],
 ]
 const ACH_XP := 40
-const MODE_NAMES := {"duel": "Дуэль", "teams": "2 на 2", "ffa": "Раунды", "arena": "Арена", "coop": "Оборона", "poly": "Полигон", "siege": "Штурм", "football": "Футбол", "hill": "Царь горы"}
+const MODE_NAMES := {"duel": "Дуэль", "teams": "2 на 2", "ffa": "Раунды", "arena": "Арена", "coop": "Оборона", "poly": "Полигон", "siege": "Штурм", "football": "Футбол", "hill": "Царь горы", "cannon": "Канонада"}
 
 var game: Node
 var panel: ColorRect
@@ -201,6 +201,8 @@ func mode_key() -> String:
 		return "football"
 	if game.hill.on:
 		return "hill"
+	if game.cannon.on:
+		return "cannon"
 	if game.is_ffa():
 		return "ffa"
 	return "teams" if game.players.size() > 2 else "duel"

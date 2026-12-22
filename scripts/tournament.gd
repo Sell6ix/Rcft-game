@@ -22,6 +22,7 @@ const SIEGE := 6
 const RACE := 7
 const FOOTBALL := 8
 const HILL := 9
+const CANNON := 10
 const TEAM_MODES := [TEAMS, SIEGE, FOOTBALL]
 ## режим -> пределы матча [короткий, обычный] в виде rules.forced_limits (time — минуты)
 const LIMITS := {
@@ -33,6 +34,7 @@ const LIMITS := {
 	RACE: [{"wins": 2}, {"wins": 3}],
 	FOOTBALL: [{"wins": 3}, {"wins": 5}],
 	HILL: [{"wins": 2}, {"wins": 3}],
+	CANNON: [{"wins": 1}, {"wins": 2}],
 }
 const COUNTS := [3, 5, 7, 10]
 const FILLS := [4, 3, 0]          # до скольких участников добирают боты; 0 — без ботов
@@ -276,7 +278,7 @@ func _launch(mi: int) -> void:
 	var t := {}
 	for i in who.size():
 		t[who[i]] = i % 2 if TEAM_MODES.has(mi) else i
-	game._start_duel(who, t, mi == RACE, {FOOTBALL: "football", HILL: "hill"}.get(mi, ""))
+	game._start_duel(who, t, mi == RACE, {FOOTBALL: "football", HILL: "hill", CANNON: "cannon_salvo" if game.cannon_salvo or who.size() > 2 else "cannon"}.get(mi, ""))
 
 
 ## Составы ближайшего командного матча.
