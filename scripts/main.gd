@@ -498,6 +498,13 @@ func _handle_cmdline() -> void:
 			ct.game = self
 			add_child(ct)
 			ct.call_deferred("run" if a == "--cards-test" else "demo")
+		elif a == "--bots-test":
+			autotest = true
+			Profile.persist = false
+			var bt: Node = load("res://scripts/bot_tests.gd").new()
+			bt.game = self
+			add_child(bt)
+			bt.call_deferred("run")
 		elif a == "--poison-test":
 			autotest = true
 			Profile.persist = false
