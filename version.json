@@ -1,7 +1,7 @@
 {
- "version": "0.20.0",
+ "version": "0.20.1",
  "url": "https://github.com/Sell6ix/Rcft-game/raw/claude/project-thread-bh5zi4/rcft_windows.zip",
- "notes": "«Рулетка режимов»: перед каждым матчем крутится рулетка и выпадает режим, счёт общий",
- "size": 45575283,
- "sha256": "b69431499b2a337db804ad49bf9d552566b216d52c159f909925e659ccbd0de7"
+ "notes": "«Штурм» без рывка в начале стройки, боты в «Гонках» то объезжают мины, то попадаются",
+ "size": 45580289,
+ "sha256": "6b82752b6317a85b75516dcd498cca632a4ef5a73b8655f8520638d898f0feea"
 }
