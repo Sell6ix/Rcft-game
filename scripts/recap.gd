@@ -1,17 +1,26 @@
 extends Node
 ## Итоги матча: урон, уничтожения, гибели, карточки и лучшие моменты каждого игрока.
 ## Считает хост, в конце матча рассылает всем (rpc_recap), экран показывает main.
+## По ходу матча счёт уходит клиентам для таблицы на Tab (rpc_live, scoreboard.gd).
 
 var game: Node
 var ids: Array = []          # участники (люди и боты, без построек и волн)
 var dmg: Dictionary = {}
 var kills: Dictionary = {}
 var deaths: Dictionary = {}
+var obj: Dictionary = {}     # id → забитые голы («Футбол») или привезённые флаги («Штурм»)
 var best_hit: Dictionary = {}   # id → [урон, жертва]
 var streak: Dictionary = {}     # id → [число, время последнего]
 var best_streak: Dictionary = {}
 var data: Dictionary = {}       # что пришло от хоста
+var match_id := 0               # чей счёт (rules.match_id): раунды одного матча складываются
 var _t := 0.0
+var _send_t := 0.0
+var _sent: Array = []           # хост: что клиенты уже знают
+
+const SEND_EVERY := 0.5
+## Что переносится из раунда в раунд там, где раунд начинается заново («Арена» раундами, «Штурм»).
+const CARRY := ["dmg", "kills", "deaths", "obj", "best_hit", "best_streak"]
 
 
 func reset(p_ids: Array) -> void:
@@ -19,14 +28,58 @@ func reset(p_ids: Array) -> void:
 	dmg.clear()
 	kills.clear()
 	deaths.clear()
+	obj.clear()
+	_sent = []
 	best_hit.clear()
 	streak.clear()
 	best_streak.clear()
 	data = {}
 
 
+## Счёт матча перед перезапуском раунда…
+func pack() -> Dictionary:
+	var out := {}
+	for f in CARRY:
+		out[f] = get(f).duplicate(true)
+	return out
+
+
+## …и обратно после reset(). Тех, кого в матче больше нет, забываем.
+func restore(d: Dictionary) -> void:
+	for f in CARRY:
+		for id in d[f]:
+			if ids.has(id):
+				get(f)[id] = d[f][id]
+
+
 func _process(delta: float) -> void:
 	_t += delta
+	_send_t += delta
+	if _send_t < SEND_EVERY:
+		return
+	_send_t = 0.0
+	if Net.is_online() and multiplayer.is_server() and not ids.is_empty() and not game.phase in [game.Phase.MENU, game.Phase.WAITING]:
+		var whole := {}
+		for id in dmg:
+			whole[id] = int(round(float(dmg[id])))
+		var now := [kills, deaths, whole, obj]
+		if now != _sent:
+			_sent = now.duplicate(true)
+			rpc_live.rpc(kills, deaths, whole, obj)
+
+
+@rpc("authority", "reliable")
+func rpc_live(k: Dictionary, d: Dictionary, dm: Dictionary, o: Dictionary) -> void:
+	kills = k
+	deaths = d
+	dmg = dm
+	obj = o
+
+
+## Гол или привезённый флаг (вызывает хост).
+func on_objective(id: int) -> void:
+	if ids.has(id):
+		obj[id] = int(obj.get(id, 0)) + 1
 
 
 func on_damage(attacker: int, victim: int, amount: float) -> void:
@@ -38,6 +91,8 @@ func on_damage(attacker: int, victim: int, amount: float) -> void:
 
 
 func on_kill(attacker: int, victim: int) -> void:
+	if game.mode == "arena" and game.arena.submode == "siege" and game.arena.siege.is_struct(victim):
+		return   # сломанная постройка — не уничтоженный танк
 	if ids.has(victim):
 		deaths[victim] = int(deaths.get(victim, 0)) + 1
 	if attacker == victim or not ids.has(attacker):
@@ -138,4 +193,5 @@ func rpc_recap(d: Dictionary) -> void:
 	data = d
 	if game.autotest:
 		print("[recap] ", d["mode"], " ", d["hl"])
-	game.show_recap()
+	if not game.tour.on:   # в турнире сразу после матча — таблица очков, итоги матча по кнопке
+		game.show_recap()

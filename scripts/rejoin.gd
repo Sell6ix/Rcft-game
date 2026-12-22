@@ -20,8 +20,9 @@ const TANK_FIELDS := ["hp", "shield_left", "ammo", "reload_left", "cooldown_left
 ## Что копируем из узлов игры как есть.
 const STATE := {
 	"main": ["round_num", "names", "profiles", "players", "teams", "wins", "stats", "cards_taken", "takeover"],
+	"recap": ["kills", "deaths", "dmg", "obj"],  # таблица на Tab
 	"arena": ["xp", "level", "score", "kills", "lives", "perm", "bonus_w", "round_wins", "wave", "bosses", "intermission",
-		"time_left", "zone_active", "zone_center", "zone_r0", "zone_r1", "zone_dur", "zone_t", "meteors", "neutral_count"],
+		"time_left", "cur_len", "endless", "played", "zone_active", "zone_center", "zone_r0", "zone_r1", "zone_dur", "zone_t", "meteors", "neutral_count"],
 	"siege": ["team_wins", "round_kills", "coins", "upgrades", "flags", "building", "ready_ids"],
 	"poly": ["total", "stat_lv", "classes"],
 	"race": ["next_cp", "lap", "held", "boxes_on", "drones", "mines"],
@@ -32,6 +33,7 @@ const STATE := {
 
 var game: Node
 var tokens: Dictionary = {}    # хост: место -> метка профиля
+var waiting: Array = []        # хост: вернулись на экране итогов и ждут продолжения или нового матча
 var _held: Dictionary = {}     # хост: id -> {t: сколько ждём, info: профиль или null}
 var _returns := 0              # хост: сколько было возвратов
 
@@ -176,14 +178,26 @@ func _host_return(id: int, s: int) -> void:
 	var nm := str(game.profiles.get(s, {}).get("name", str(game.names.get(s, "Игрок")).trim_suffix(" (бот)")))
 	rpc_returned.rpc(s, nm)
 	game.diag.log_event(tr("Вернулся в матч: %s (id %d)") % [nm, s])
+	if game.tour.on:
+		game.tour.broadcast()  # таблица турнира — вернувшемуся, а остальным его имя без «(бот)»
 	var arena: Node = game.arena
 	if game.phase == game.Phase.MATCH_OVER or (game.mode == "arena" and not arena.active):
 		# пауза между раундами или итоги: войдёт со следующим стартом
 		rpc_wait.rpc_id(s, game.names, game.profiles, game.mode, _calls(RULES), [arena.rounds_mode, arena.bonus_w])
+		if not waiting.has(s):
+			waiting.append(s)
 		if arena.perm_offers.has(s):
 			arena.rpc_perm_offer.rpc_id(s, arena.perm_offers[s])
 	else:
 		rpc_resume.rpc_id(s, snapshot(s))
+
+
+## Хост: матч продолжается без нового старта — ждавшим отдаём снимок.
+func host_resume_waiting() -> void:
+	for s in waiting:
+		if multiplayer.get_peers().has(s) and not game.takeover.has(s):
+			rpc_resume.rpc_id(s, snapshot(s))
+	waiting.clear()
 
 
 ## Все: танком снова управляет игрок.
@@ -231,7 +245,7 @@ func rpc_wait(p_names: Dictionary, p_profiles: Dictionary, p_mode: String, rules
 # ---------- Снимок матча ----------
 
 func _nodes() -> Dictionary:
-	return {"main": game, "arena": game.arena, "siege": game.arena.siege, "poly": game.arena.poly, "race": game.race, "live": game.live,
+	return {"main": game, "recap": game.recap, "arena": game.arena, "siege": game.arena.siege, "poly": game.arena.poly, "race": game.race, "live": game.live,
 		"football": game.football, "hill": game.hill}
 
 
@@ -244,7 +258,7 @@ func snapshot(s: int) -> Dictionary:
 		for x in starts[-1][2]:
 			if x is Dictionary and x.has("siege"):
 				x["siege"] = arena.siege.pack()  # постройки и монеты — какие есть сейчас
-	var used := ["main"]
+	var used := ["main", "recap"]
 	if is_arena:
 		used.append("arena")
 		if arena.submode in ["siege", "poly"]:
@@ -389,6 +403,7 @@ func _apply_ground(src: Array) -> void:
 		match e[0]:
 			"mine":
 				var m: Node2D = game.MineScript.new()
+				m.game = game
 				m.name = key
 				m.owner_id = e[2]
 				m.color = col
@@ -414,7 +429,8 @@ func summary() -> Dictionary:
 		var t: Node2D = game.tanks[id]
 		hp[id] = [int(t.hp), t.dead, t.wagons, snappedf(t.size_k, 0.01), t.use_ai, t.display_name, t.color.to_html(false)]
 	var out := {"mode": game.mode, "round": game.round_num, "phase": game.phase, "wins": game.wins, "teams": game.teams,
-		"cards": game.cards_taken, "players": game.players, "tanks": hp, "props": game.props.size(), "stats": game.stats.hash()}
+		"cards": game.cards_taken, "players": game.players, "tanks": hp, "props": game.props.size(), "stats": game.stats.hash(),
+		"kd": [game.recap.kills, game.recap.deaths, game.recap.obj]}
 	if game.mode == "arena":
 		out.merge({"lvl": a.level, "score": a.score, "kills": a.kills, "wave": a.wave, "lives": a.lives, "perm": a.perm,
 			"orbs": a.orbs_node.orbs.size() if is_instance_valid(a.orbs_node) else 0, "round_no": a.round_no, "coins": a.siege.coins, "structs": a.siege.structs.size(),

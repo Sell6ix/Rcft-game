@@ -173,6 +173,40 @@ func run() -> void:
 	await wait(1.6)
 	check("отражатель возвращает снаряд стрелку", game.tanks[b].hp == 100.0 and absf(100.0 - game.tanks[1].hp - BASE) < 0.1, game.tanks[1].hp)
 
+	# --- Мина
+	await prep(["ab_mine"])
+	t1 = game.tanks[1]
+	t1.position = Vector2(500, 360)
+	t1._use_ability()
+	check("за кормой ряд из трёх мин", game.mines.size() == 3 and game.mines.values().all(func(m): return m.position.x < t1.position.x), game.mines.size())
+	t1.position = Vector2(200, 600)
+	var enemy_mine: Node2D = game.mines.values()[1]
+	enemy_mine.owner_id = b   # для этого экрана ряд как бы чужой
+	enemy_mine.set_process(false)
+	enemy_mine.age = 5.0
+	var far_a: float = enemy_mine._visibility()
+	t1.position = enemy_mine.position + Vector2(80, 0)
+	check("чужая мина: издали едва видна, вблизи ясно", far_a < 0.3 and enemy_mine._visibility() == 1.0, far_a)
+	enemy_mine.owner_id = 1
+	enemy_mine.set_process(true)
+	t1.position = Vector2(200, 600)
+	await wait(0.8)
+	game.tanks[b].position = Vector2(540, 400)
+	for k in 60:
+		game.tanks[b].position.x -= 3.0
+		await get_tree().physics_frame
+	check("проехал сквозь ряд — подорвался на одной", absf(100.0 - game.tanks[b].hp - game.MINE_DAMAGE) < 0.1, 100.0 - game.tanks[b].hp)
+	var outside := 0
+	for spot in [Vector2(40, 40), Vector2(1240, 680), Vector2(640, 40), Vector2(40, 360)]:
+		for k in 8:
+			t1.position = spot
+			t1.rotation = TAU * k / 8.0
+			t1.ability_cd = 0.0
+			await get_tree().physics_frame
+			t1._use_ability()
+			outside += game.mines.values().filter(func(m): return not game.world_rect.has_point(m.position)).size()
+	check("мины не вылетают за карту, не больше 6 на танк", outside == 0 and game.mines.size() <= game.MINE_MAX, "%d за картой, %d мин" % [outside, game.mines.size()])
+
 	# --- Стена
 	await prep(["ab_wall"], [])
 	game.tanks[1]._use_ability()

@@ -58,6 +58,7 @@ func go(t: Node2D, to: Vector2) -> void:
 
 func mine(owner: int, pos: Vector2, i: int) -> void:
 	var m: Node2D = game.MineScript.new()
+	m.game = game
 	m.name = "M_T%d_%d" % [randi(), i]
 	m.owner_id = owner
 	m.position = pos

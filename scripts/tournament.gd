@@ -1,0 +1,786 @@
+extends Node
+## Турнир: несколько разных режимов подряд с общим счётом. Хост выбирает режимы и число матчей,
+## после каждого матча участники получают очки по местам, между матчами — таблица и что дальше.
+##
+## Состав один на весь турнир: люди и боты до cfg.fill участников. Командные режимы всегда 2 на 2:
+## если участников меньше четырёх, пустые места занимают боты-помощники, они очков не получают.
+## Очки: 2 за каждого обойдённого соперника и 1 за каждого, с кем поделил место (напарник тоже
+## «поделил»). Поэтому любой режим раздаёт одинаковую сумму, и командный матч не весит больше личного.
+##
+## Всё состояние — один словарь pack(); хост рассылает его целиком, вернувшийся в матч получает его же.
+
+const UiTheme := preload("res://scripts/ui_theme.gd")
+const UiFit := preload("res://scripts/ui_fit.gd")
+const ModeCardScript := preload("res://scripts/mode_card.gd")
+
+## Номера режимов в main.MENU_MODES. «Оборона» (3-я) общая на всех, «Дуэль» вдвоём — то же, что «Раунды».
+const FFA := 0
+const ARENA := 1
+const TEAMS := 4
+const POLY := 5
+const SIEGE := 6
+const RACE := 7
+const FOOTBALL := 8
+const HILL := 9
+const TEAM_MODES := [TEAMS, SIEGE, FOOTBALL]
+## режим -> пределы матча [короткий, обычный] в виде rules.forced_limits (time — минуты)
+const LIMITS := {
+	FFA: [{"wins": 3}, {"wins": 5}],
+	ARENA: [{"time": 3}, {"time": 5}],
+	TEAMS: [{"wins": 3}, {"wins": 5}],
+	POLY: [{"time": 4}, {"time": 10}],
+	SIEGE: [{"wins": 1}, {"wins": 3}],
+	RACE: [{"wins": 2}, {"wins": 3}],
+	FOOTBALL: [{"wins": 3}, {"wins": 5}],
+	HILL: [{"wins": 2}, {"wins": 3}],
+}
+const COUNTS := [3, 5, 7, 10]
+const FILLS := [4, 3, 0]          # до скольких участников добирают боты; 0 — без ботов
+const MIN_MODES := 2
+const MAX_IDS := 4
+const HELPER_ID := 10             # боты-помощники: BOT_ID + 10, + 11
+const PAUSE := 20.0               # перерыв между матчами, с
+const INTRO := 10.0
+const EXTRA := 3                  # сколько матчей добавляет «Ещё 3 матча»
+const MAX_COLUMNS := 10
+
+var game: Node
+var on := false
+var state := ""                   # "play" — идёт матч, "between" — перерыв, "final" — итог
+var ids: Array = []               # участники, порядок не меняется
+var names: Dictionary = {}
+var plan: Array = []              # режимы всех матчей по порядку
+var idx := 0                      # сколько матчей сыграно (= номер следующего в plan)
+var hist: Array = []              # по матчу: {id: очки}
+var points: Dictionary = {}
+var firsts: Dictionary = {}       # сколько раз был первым: решает при равных очках
+var short := true
+var shuffled := true
+var left := 0.0                   # до автоматического старта следующего матча, с
+var paused := false
+var debug_pause := 1.0            # перерыв в автотестах (--tour-pause=)
+var squads: Array = []            # следующий командный матч: [[имена], [имена]]
+
+var _panel: Control
+var _title: Label
+var _sub: Label
+var _grid: GridContainer
+var _next: Label
+var _squads_lbl: Label
+var _timer_lbl: Label
+var _btns: Dictionary = {}
+var _setup: Control
+var _solo := true
+var _cards: Dictionary = {}       # режим -> карточка в окне настройки
+var _tiles: Dictionary = {}
+var _note: Label
+
+
+# ---------- Настройки (запоминаются в профиле) ----------
+
+static func clean_cfg(raw: Variant) -> Dictionary:
+	var out := {"modes": LIMITS.keys(), "count": 5, "short": true, "shuffle": true, "fill": 4}
+	if typeof(raw) != TYPE_DICTIONARY:
+		return out
+	if typeof(raw.get("modes")) == TYPE_ARRAY:
+		var m: Array = LIMITS.keys().filter(func(k): return raw["modes"].has(k))
+		if m.size() >= MIN_MODES:
+			out["modes"] = m
+	if COUNTS.has(raw.get("count")):
+		out["count"] = raw["count"]
+	if FILLS.has(raw.get("fill")):
+		out["fill"] = raw["fill"]
+	for k in ["short", "shuffle"]:
+		if typeof(raw.get(k)) == TYPE_BOOL:
+			out[k] = raw[k]
+	return out
+
+
+func cfg() -> Dictionary:
+	if Profile.tour.is_empty():
+		Profile.tour = clean_cfg({})
+	return Profile.tour
+
+
+## Отладка: --tour=8,9:3:4 — режимы, число матчей, участников.
+func debug_cfg(spec: String) -> void:
+	Profile.persist = false
+	var p := spec.split(":")
+	var c := cfg()
+	c["modes"] = Array(p[0].split(",")).map(func(x): return int(x))
+	c["shuffle"] = false
+	if p.size() > 1:
+		c["count"] = int(p[1])
+	if p.size() > 2:
+		c["fill"] = int(p[2])
+
+
+# ---------- Правила турнира (без сети и экрана) ----------
+
+## Результаты матча {id: победы или очки} → очки турнира {id: n}.
+static func award(res: Dictionary) -> Dictionary:
+	var out := {}
+	for a in res:
+		var n := 0
+		for b in res:
+			if a != b:
+				n += 2 if res[a] > res[b] else (1 if res[a] == res[b] else 0)
+		out[a] = n
+	return out
+
+
+## Следующие n режимов: каждый выбранный выпадает по разу, прежде чем повториться, и не идёт два раза подряд.
+static func more_plan(done: Array, modes: Array, n: int, shuffle: bool) -> Array:
+	var out: Array = done.duplicate()
+	var bag: Array = []
+	while out.size() < done.size() + n:
+		if not shuffle:
+			out.append(modes[out.size() % modes.size()])
+			continue
+		if bag.is_empty():
+			bag = modes.duplicate()
+			bag.shuffle()
+			if not out.is_empty() and bag[0] == out[-1]:
+				bag.append(bag.pop_front())
+		out.append(bag.pop_front())
+	return out
+
+
+## Составы k-го командного матча: [A, B, A, B]. Вчетвером и втроём пары каждый раз новые
+## (втроём помощник достаётся всем по очереди), вдвоём — всегда друг против друга.
+static func team_order(who: Array, k: int, helper: int) -> Array:
+	var p: Array = who.duplicate()
+	if p.size() == 2:
+		return [p[0], p[1], helper, helper + 1]
+	if p.size() == 3:
+		p.append(helper)
+	var mate: int = [3, 2, 1][k % 3]
+	var rest: Array = [1, 2, 3].filter(func(i): return i != mate)
+	return [p[0], p[rest[0]], p[mate], p[rest[1]]]
+
+
+func order() -> Array:
+	var out: Array = ids.duplicate()
+	out.sort_custom(func(a, b): return rank_key(a) > rank_key(b) or (rank_key(a) == rank_key(b) and ids.find(a) < ids.find(b)))
+	return out
+
+
+func rank_key(id: int) -> int:
+	return int(points.get(id, 0)) * 1000 + int(firsts.get(id, 0))
+
+
+func winners() -> Array:
+	var o := order()
+	return o.filter(func(id): return rank_key(id) == rank_key(o[0]))
+
+
+func finished() -> bool:
+	return on and state == "final"
+
+
+static func limit_text(mi: int, p_short: bool) -> String:
+	var l: Dictionary = LIMITS[mi][0 if p_short else 1]
+	if l.has("time"):
+		return TranslationServer.translate("%d мин") % l["time"]
+	if mi == FOOTBALL:
+		return TranslationServer.translate("до %d голов") % l["wins"]
+	if int(l["wins"]) == 1:
+		return TranslationServer.translate("один раунд")
+	return TranslationServer.translate("до %d побед") % l["wins"]
+
+
+# ---------- Ход турнира (хост) ----------
+
+func start_solo() -> void:
+	Net.leave()
+	game.names = {1: game.my_name()}
+	game.profiles = {1: Profile.public_info()}
+	host_start([1])
+
+
+func host_start(humans: Array) -> void:
+	var c := cfg()
+	ids = humans.slice(0, MAX_IDS)
+	var target := maxi(2, int(c["fill"]))
+	var n := 0
+	while ids.size() < target:
+		game.names[game.BOT_ID + n] = game.bot_name(n)
+		ids.append(game.BOT_ID + n)
+		n += 1
+	for i in 2:
+		game.names[game.BOT_ID + HELPER_ID + i] = tr("Помощник")
+	on = true
+	idx = 0
+	hist = []
+	points = {}
+	firsts = {}
+	for id in ids:
+		points[id] = 0
+		firsts[id] = 0
+	short = c["short"]
+	shuffled = c["shuffle"]
+	plan = more_plan([], c["modes"], c["count"], shuffled)
+	_break(INTRO)
+
+
+func _break(sec: float) -> void:
+	state = "between"
+	paused = false
+	left = debug_pause if game.autotest else sec
+	broadcast()
+
+
+func _is_host() -> bool:
+	return on and multiplayer.has_multiplayer_peer() and multiplayer.is_server()
+
+
+func _process(delta: float) -> void:
+	if not on or state != "between" or paused:
+		return
+	left = maxf(0.0, left - delta)
+	_refresh_timer()
+	if left <= 0.0 and _is_host():
+		host_next()
+
+
+func host_next() -> void:
+	if not _is_host() or state != "between":
+		return
+	# кто вышел в перерыве — его танк ведёт бот, место в турнире остаётся за ним
+	for id in ids:
+		if id > 1 and not game.takeover.has(id) and not multiplayer.get_peers().has(id):
+			game.rpc_player_left.rpc(id)
+	state = "play"
+	broadcast()
+	_launch(plan[idx])
+
+
+func _launch(mi: int) -> void:
+	game.rules.forced_limits = LIMITS[mi][0 if short else 1]
+	game.rules.locked = true
+	if game.autotest:
+		print("[tour] матч %d/%d: %s" % [idx + 1, plan.size(), game.MENU_MODES[mi][0]])
+	var who: Array = _squad_ids() if TEAM_MODES.has(mi) else ids.duplicate()
+	var arena: Node = game.arena
+	if mi in [ARENA, POLY, SIEGE]:
+		# в турнире свой формат; настройки лобби после старта возвращаем
+		var was := [arena.rounds_mode, arena.poly_teams, arena.siege_solo]
+		arena.rounds_mode = false
+		arena.poly_teams = false
+		arena.siege_solo = false
+		arena.host_start(who, {ARENA: "ffa", POLY: "poly", SIEGE: "siege"}[mi], 0)
+		arena.rounds_mode = was[0]
+		arena.poly_teams = was[1]
+		arena.siege_solo = was[2]
+		return
+	var t := {}
+	for i in who.size():
+		t[who[i]] = i % 2 if TEAM_MODES.has(mi) else i
+	game._start_duel(who, t, mi == RACE, {FOOTBALL: "football", HILL: "hill"}.get(mi, ""))
+
+
+## Составы ближайшего командного матча.
+func _squad_ids() -> Array:
+	var k: int = plan.slice(0, idx).filter(func(m): return TEAM_MODES.has(m)).size()
+	return team_order(ids, k, game.BOT_ID + HELPER_ID)
+
+
+## У всех: матч закончился. Обычный экран конца матча не нужен — хост присылает таблицу.
+func match_done() -> void:
+	game.over_panel.visible = false
+	if not _is_host() or state != "play":
+		return
+	var res := {}
+	for id in ids:
+		res[id] = _result(id)
+	var gain := award(res)
+	var best: int = gain.values().max()
+	for id in ids:
+		points[id] += gain[id]
+		if gain[id] == best:
+			firsts[id] += 1
+	hist.append(gain)
+	if game.autotest:
+		print("[tour] результат %s → очки %s, всего %s" % [res, gain, points])
+	idx += 1
+	if idx < plan.size():
+		_break(PAUSE)
+	else:
+		_finish()
+
+
+func _result(id: int) -> int:
+	if game.mode == "duel":
+		return int(game.wins.get(game.teams.get(id, -1), 0))
+	if game.arena.submode == "siege":
+		return int(game.arena.siege.team_wins[int(game.teams.get(id, 0))])
+	return int(game.arena.score.get(id, 0))
+
+
+func _finish() -> void:
+	plan = plan.slice(0, idx)
+	state = "final"
+	broadcast()
+	if game.autotest:
+		print("[tour] ФИНАЛ %s, победили %s" % [points, winners()])
+		game._autotest_end()
+
+
+## Хост: закончить раньше. До первого матча — просто отмена.
+func host_finish() -> void:
+	if not _is_host() or state != "between":
+		return
+	if idx == 0:
+		game.host_back_to_lobby()
+	else:
+		_finish()
+
+
+## Хост, после финала: ещё несколько матчей с тем же счётом.
+func host_more() -> void:
+	if not _is_host() or state != "final":
+		return
+	plan = more_plan(plan, cfg()["modes"], EXTRA, shuffled)
+	state = "between"
+	host_next()
+
+
+## Хост, после финала: новый турнир тем же составом.
+func host_again() -> void:
+	if not _is_host() or state != "final":
+		return
+	host_start(ids.filter(func(id): return id == 1 or (id > 0 and multiplayer.get_peers().has(id))))
+
+
+func _toggle_pause() -> void:
+	paused = not paused
+	broadcast()
+
+
+func stop() -> void:
+	if not on:
+		return
+	on = false
+	state = ""
+	game.rules.forced_limits = {}
+	game.rules.locked = false
+	hide_panel()
+
+
+# ---------- Рассылка ----------
+
+func pack() -> Dictionary:
+	var nm := {}
+	for id in ids:
+		nm[id] = str(game.names.get(id, "?"))
+	var sq: Array = []
+	if state == "between" and TEAM_MODES.has(plan[idx]):
+		var w := _squad_ids()
+		sq = [[w[0], w[2]], [w[1], w[3]]].map(func(t): return t.map(func(id): return "" if not ids.has(id) else nm[id]))
+	return {"state": state, "ids": ids, "names": nm, "plan": plan, "idx": idx, "hist": hist, "points": points, "firsts": firsts,
+		"short": short, "left": left, "paused": paused, "squads": sq}
+
+
+func broadcast() -> void:
+	if _is_host():
+		rpc_state.rpc(pack())
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_state(d: Dictionary) -> void:
+	var was := state
+	on = true
+	for k in d:
+		set(k, d[k])
+	if state == "play":
+		hide_panel()
+		return
+	if game.phase in [game.Phase.MENU, game.Phase.WAITING]:
+		# заставка перед первым матчем: новых игроков уже не принимаем
+		game.phase = game.Phase.MATCH_OVER
+		game.menu_panel.visible = false
+		game.lobby_panel.visible = false
+	_refresh()
+	if not _panel.visible or was != state:
+		_panel.visible = true
+		_panel.move_to_front()
+	if state == "final" and was != "final":
+		game.rejoin.forget()
+		Sfx.play("victory" if winners().has(multiplayer.get_unique_id()) else "defeat")
+	if game.autotest and not multiplayer.is_server():
+		print("[tour] у игрока %d: %s, матч %d, очки %s" % [multiplayer.get_unique_id(), state, idx, points])
+
+
+# ---------- Экран между матчами ----------
+
+func build_ui() -> void:
+	_build_setup()
+	_panel = game._overlay(0.9)
+	_panel.visible = false
+	var box: VBoxContainer = game._card_box(_panel, 12, 860)
+	_title = game._make_label(34)
+	box.add_child(_title)
+	_sub = game._make_label(16)
+	_sub.modulate = Color(1, 1, 1, 0.65)
+	box.add_child(_sub)
+	_grid = GridContainer.new()
+	_grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_grid.add_theme_constant_override("h_separation", 8)
+	_grid.add_theme_constant_override("v_separation", 8)
+	box.add_child(_grid)
+	_next = UiTheme.section("", 24)
+	_next.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_next)
+	_squads_lbl = game._make_label(18)
+	box.add_child(_squads_lbl)
+	_timer_lbl = game._make_label(17)
+	_timer_lbl.modulate = Color(1, 1, 1, 0.75)
+	box.add_child(_timer_lbl)
+	var green := Color("3fae5a")
+	var grey := Color(0.2, 0.24, 0.3)
+	var row1 := _row(box)
+	_btn(row1, "next", "Начать сейчас", 240, green, host_next).set_meta("pad_first", true)
+	_btn(row1, "pause", "", 220, grey, _toggle_pause)
+	_btn(row1, "more", "Ещё 3 матча", 220, green, host_more).set_meta("pad_first", true)
+	_btn(row1, "again", "Новый турнир", 220, Color(0.2, 0.36, 0.5), host_again)
+	_btn(row1, "lobby", "В лобби", 180, grey, func() -> void: game.host_back_to_lobby())
+	var row2 := _row(box)
+	_btn(row2, "recap", "Итоги матча", 200, grey, func() -> void: game.show_recap())
+	_btn(row2, "finish", "", 240, grey, host_finish)
+	_btn(row2, "menu", "Выйти в меню", 200, Color(0.38, 0.14, 0.12), func() -> void: game._back_to_menu(""))
+
+
+func _row(parent: Control) -> HBoxContainer:
+	var r := HBoxContainer.new()
+	r.alignment = BoxContainer.ALIGNMENT_CENTER
+	r.add_theme_constant_override("separation", 12)
+	parent.add_child(r)
+	return r
+
+
+func _btn(row: Control, key: String, text: String, w: int, col: Color, cb: Callable) -> Button:
+	var b: Button = game._bar_button(text, w, col, cb)
+	b.custom_minimum_size.y = 46
+	b.add_theme_font_size_override("font_size", 18)
+	row.add_child(b)
+	_btns[key] = b
+	return b
+
+
+## Открыта ли таблица турнира (таблица матча на Tab её не закрывает).
+func showing() -> bool:
+	return _panel != null and _panel.visible
+
+
+func hide_panel() -> void:
+	if _panel != null:
+		_panel.visible = false
+
+
+func _refresh() -> void:
+	var host := _is_host()
+	var final := state == "final"
+	var me := multiplayer.get_unique_id()
+	if final:
+		var w := winners()
+		if w.size() == 1:
+			_title.text = tr("Вы победили в турнире!") if w[0] == me else tr("Победитель турнира: %s") % names[w[0]]
+		else:
+			_title.text = tr("Победу делят: %s") % ", ".join(w.map(func(id): return names[id]))
+		_sub.text = tr("Сыграно матчей: %d. При равных очках выше тот, кто чаще был первым.") % idx
+	elif idx == 0:
+		_title.text = "Турнир начинается"
+		_sub.text = _points_text(ids.size())
+	else:
+		_title.text = tr("Турнир: сыграно %d из %d") % [idx, plan.size()]
+		_sub.text = game.last_xp
+	_fill_table(final)
+	_next.visible = not final
+	_squads_lbl.visible = not final and not squads.is_empty()
+	_timer_lbl.visible = not final
+	if not final:
+		var mi: int = plan[idx]
+		_next.text = tr("Матч %d: %s, %s") % [idx + 1, tr(game.MENU_MODES[mi][0]), limit_text(mi, short)]
+		if not squads.is_empty():
+			var sides: Array = squads.map(func(t): return tr(" и ").join(t.map(func(n): return tr("бот-помощник") if n == "" else n)))
+			_squads_lbl.text = tr("%s  против  %s") % sides
+	_btns["next"].visible = host and not final
+	_btns["pause"].visible = host and not final
+	_btns["pause"].text = "Пустить отсчёт" if paused else "Подождать"
+	_btns["finish"].visible = host and not final
+	_btns["finish"].text = "Отменить турнир" if idx == 0 else "Закончить турнир"
+	_btns["more"].visible = host and final
+	_btns["again"].visible = host and final
+	_btns["lobby"].visible = game.is_net_host() and final
+	_btns["recap"].visible = idx > 0 and not game.recap.data.is_empty()
+	_refresh_timer()
+
+
+func _refresh_timer() -> void:
+	if _timer_lbl == null:
+		return
+	_timer_lbl.text = tr("Хост ждёт, отсчёт остановлен") if paused else tr("Начнётся сам через %d с") % ceili(left)
+
+
+static func _points_text(n: int) -> String:
+	var solo: Array = range(n).map(func(i): return str(2 * (n - 1 - i)))
+	var out: String = TranslationServer.translate("Очки по местам: %s. Поделили место — поделили и очки.") % " / ".join(solo)
+	if n == 4:
+		out += "\n" + TranslationServer.translate("В командных режимах: 5 каждому победителю, 1 каждому проигравшему.")
+	elif n == 3:
+		out += "\n" + TranslationServer.translate("В командных режимах: пара победила — по 3, победил игрок с ботом — ему 4, а паре по 1.")
+	return out
+
+
+func _cell(text: String, w: float, size := 20, col := UiTheme.TEXT, align := HORIZONTAL_ALIGNMENT_CENTER) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	l.custom_minimum_size = Vector2(w, 0)
+	l.horizontal_alignment = align
+	l.clip_text = true
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	_grid.add_child(l)
+	return l
+
+
+## Строки — участники, столбцы — матчи: сыгранные с очками, следующий выделен, остальные бледные.
+func _fill_table(final: bool) -> void:
+	for c in _grid.get_children():
+		_grid.remove_child(c)
+		c.queue_free()
+	var from := clampi(idx - MAX_COLUMNS + 3, 0, maxi(0, plan.size() - MAX_COLUMNS))
+	var to := mini(plan.size(), from + MAX_COLUMNS)
+	_grid.columns = 3 + to - from
+	_cell("", 36)
+	_cell("", 230)
+	for i in range(from, to):
+		var m: Array = game.MENU_MODES[plan[i]]
+		var ic: Texture2D = Art.icon(m[2])
+		var hold := CenterContainer.new()
+		hold.custom_minimum_size = Vector2(54, 44)
+		hold.tooltip_text = m[0]
+		if ic != null:
+			var t := TextureRect.new()
+			t.texture = ic
+			t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			t.custom_minimum_size = Vector2(40, 40)
+			t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			hold.add_child(t)
+		else:
+			var l := Label.new()
+			l.text = tr(m[0]).left(4)
+			hold.add_child(l)
+		hold.modulate = Color(1, 1, 1, 1.0 if i <= idx or final else 0.35)
+		_grid.add_child(hold)
+	_cell(tr("Всего"), 80, 16, UiTheme.MUTED)
+	var o := order()
+	var me := multiplayer.get_unique_id()
+	for id in o:
+		var place: int = 1 + o.filter(func(x): return rank_key(x) > rank_key(id)).size()
+		_cell(str(place) if idx > 0 else "•", 36, 20, UiTheme.ACCENT if place == 1 and idx > 0 else UiTheme.MUTED)
+		_cell(str(names[id]), 230, 20, Color(0.6, 1.0, 0.8) if id == me else UiTheme.TEXT, HORIZONTAL_ALIGNMENT_LEFT)
+		for i in range(from, to):
+			if i < hist.size():
+				_cell(("+%d" if hist[i][id] > 0 else "%d") % hist[i][id], 54, 20, UiTheme.ACCENT if i == idx - 1 else UiTheme.TEXT)
+			else:
+				_cell("·", 54, 20, UiTheme.MUTED)
+		_cell(str(points[id]), 80, 26, UiTheme.ACCENT if place == 1 and idx > 0 else UiTheme.TEXT)
+
+
+# ---------- Окно настройки ----------
+
+func _build_setup() -> void:
+	_setup = game._overlay(0.86)
+	_setup.visible = false
+	var box: VBoxContainer = game._card_box(_setup, 12, 1040)
+	var t: Label = game._make_label(34)
+	t.text = "Турнир"
+	box.add_child(t)
+	var d: Label = game._make_label(17)
+	d.text = "Разные режимы подряд с общим счётом. Очки — за место в каждом матче, карточки действуют один матч."
+	d.modulate = Color(1, 1, 1, 0.7)
+	box.add_child(d)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	grid.add_theme_constant_override("h_separation", 20)
+	grid.add_theme_constant_override("v_separation", 20)
+	var pad := MarginContainer.new()   # золотой рамке выбранных карточек нужно место
+	for side in ["left", "right", "top", "bottom"]:
+		pad.add_theme_constant_override("margin_" + side, 8)
+	pad.add_child(grid)
+	box.add_child(pad)
+	for mi in LIMITS:
+		var m: Array = game.MENU_MODES[mi]
+		var c: Button = ModeCardScript.new()
+		c.setup(m[0], m[1], m[2], m[3], "", 1.0, Vector2(226, 74))
+		c.pressed.connect(_toggle_mode.bind(mi))
+		grid.add_child(c)
+		_cards[mi] = c
+	var row := _row(box)
+	for spec in [["count", "Матчей"], ["short", "Длина матчей"], ["shuffle", "Порядок"], ["fill", "Участники"], ["skill", "Сложность ботов"]]:
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 4)
+		var cap: Label = game._make_label(14)
+		cap.text = spec[1]
+		cap.modulate = Color(1, 1, 1, 0.6)
+		v.add_child(cap)
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(184, 42)
+		b.clip_text = true
+		b.focus_mode = Control.FOCUS_NONE
+		b.pressed.connect(_cycle.bind(spec[0]))
+		v.add_child(b)
+		row.add_child(v)
+		_tiles[spec[0]] = b
+	_note = game._make_label(15)
+	_note.modulate = Color(1, 1, 1, 0.7)
+	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_note.custom_minimum_size = Vector2(980, 0)
+	box.add_child(_note)
+	var row2 := _row(box)
+	var go: Button = game._bar_button("Начать турнир", 300, Color("3fae5a"), _start_pressed)
+	go.set_meta("pad_first", true)
+	row2.add_child(go)
+	row2.add_child(game._bar_button("Назад", 160, Color(0.2, 0.24, 0.3), func() -> void: _setup.visible = false))
+
+
+func open_setup(solo: bool) -> void:
+	_solo = solo
+	_refresh_setup()
+	_setup.visible = true
+	_setup.move_to_front()
+
+
+func _start_pressed() -> void:
+	_setup.visible = false
+	if _solo:
+		start_solo()
+	elif game.phase == game.Phase.WAITING:
+		host_start(game._lobby_humans())
+
+
+func _toggle_mode(mi: int) -> void:
+	var c := cfg()
+	var m: Array = c["modes"]
+	if m.has(mi):
+		if m.size() <= MIN_MODES:
+			_note.text = "Нужно хотя бы два режима."
+			return
+		m.erase(mi)
+	else:
+		m.append(mi)
+	c["modes"] = LIMITS.keys().filter(func(k): return m.has(k))
+	_changed()
+
+
+func _cycle(key: String) -> void:
+	var c := cfg()
+	match key:
+		"count":
+			c["count"] = COUNTS[(COUNTS.find(c["count"]) + 1) % COUNTS.size()]
+		"fill":
+			c["fill"] = FILLS[(FILLS.find(c["fill"]) + 1) % FILLS.size()]
+		"skill":
+			game._cycle_opt("skill", _solo)
+		_:
+			c[key] = not c[key]
+	_changed()
+
+
+func _changed() -> void:
+	Profile.save()
+	_refresh_setup()
+
+
+func _refresh_setup() -> void:
+	var c := cfg()
+	for mi in _cards:
+		_cards[mi].selected = c["modes"].has(mi)
+		_cards[mi].modulate = Color.WHITE if _cards[mi].selected else Color(1, 1, 1, 0.45)
+		_cards[mi].footer = limit_text(mi, c["short"]) if _cards[mi].selected else tr("не играем")
+		_cards[mi].queue_redraw()
+	_tiles["count"].text = str(c["count"])
+	_tiles["short"].text = "короткие" if c["short"] else "обычные"
+	_tiles["shuffle"].text = "случайный" if c["shuffle"] else "по списку"
+	_tiles["fill"].text = tr("без ботов") if c["fill"] == 0 else tr("до %d, с ботами") % c["fill"]
+	_tiles["skill"].text = game.SKILL_NAMES[game.bot_skill]
+	_note.text = "В командных режимах всегда 2 на 2: пустые места занимают боты-помощники, пары меняются. «Обороны» здесь нет: в ней все заодно. Между матчами турнир можно закончить раньше, а после финала — добавить ещё матчи."
+
+
+# ---------- Отладка ----------
+
+func demo(final: bool) -> void:
+	game.names = {1: "Ivan", -1000: "Сокол", -999: "Mira_7", -998: "Batman_from_Haifa_2001"}
+	ids = [1, -1000, -999, -998]
+	plan = [FFA, FOOTBALL, RACE, ARENA, SIEGE]
+	on = true
+	short = true
+	hist = [{1: 6, -1000: 2, -999: 2, -998: 2}, {1: 5, -1000: 1, -999: 1, -998: 5}, {1: 3, -1000: 6, -999: 0, -998: 3}]
+	if final:
+		hist.append_array([{1: 4, -1000: 6, -999: 2, -998: 0}, {1: 1, -1000: 5, -999: 5, -998: 1}])
+	idx = hist.size()
+	for id in ids:
+		points[id] = 0
+		firsts[id] = 0
+		for h in hist:
+			points[id] += h[id]
+			firsts[id] += 1 if h[id] == h.values().max() else 0
+	if final:
+		_finish()
+	else:
+		plan[3] = FOOTBALL
+		_break(PAUSE)
+
+
+func self_test() -> void:
+	var fails := [0]
+	var ok := func(what: String, good: bool) -> void:
+		fails[0] += 0 if good else 1
+		print("[tour-test] %s %s" % ["OK  " if good else "FAIL", what])
+	ok.call("места 1-4", award({1: 9, 2: 5, 3: 3, 4: 0}) == {1: 6, 2: 4, 3: 2, 4: 0})
+	ok.call("пары", award({1: 3, 2: 3, 3: 1, 4: 1}) == {1: 5, 2: 5, 3: 1, 4: 1})
+	ok.call("вдвоём", award({1: 0, 2: 3}) == {1: 0, 2: 2} and award({1: 1, 2: 1}) == {1: 1, 2: 1})
+	ok.call("втроём с помощником", award({1: 3, 2: 3, 3: 1}) == {1: 3, 2: 3, 3: 0} and award({1: 1, 2: 1, 3: 3}) == {1: 1, 2: 1, 3: 4})
+	var same := true
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	for i in 500:
+		var n := rng.randi_range(2, 4)
+		var r := {}
+		for j in n:
+			r[j] = rng.randi_range(0, 3)
+		same = same and award(r).values().reduce(func(a, b): return a + b) == n * (n - 1)
+	ok.call("любой матч раздаёт одинаковую сумму", same)
+	var no_repeat := true
+	var fair := true
+	for i in 300:
+		var modes: Array = LIMITS.keys().slice(0, rng.randi_range(2, 8))
+		var p := more_plan([], modes, 10, true)
+		p = more_plan(p, modes, EXTRA, true)
+		no_repeat = no_repeat and p.size() == 13 and range(1, 13).all(func(k): return p[k] != p[k - 1])
+		var cnt: Array = modes.map(func(m): return p.slice(0, 10).count(m))
+		fair = fair and cnt.max() - cnt.min() <= 1
+	ok.call("режимы не повторяются подряд", no_repeat)
+	ok.call("режимы выпадают поровну", fair)
+	ok.call("по списку", more_plan([], [0, 8, 9], 5, false) == [0, 8, 9, 0, 8])
+	var mates := {}
+	for k in 3:
+		var t := team_order([1, 2, 3, 4], k, -990)
+		mates[t[0] if t[2] == 1 else (t[2] if t[0] == 1 else 0)] = true
+	ok.call("вчетвером: напарник каждый раз новый", mates.size() == 3 and not mates.has(0))
+	var helped := {}
+	for k in 3:
+		var t := team_order([1, 2, 3], k, -990)
+		helped[t[(t.find(-990) + 2) % 4]] = true
+	ok.call("втроём: помощник у всех по очереди", helped.size() == 3)
+	var two := team_order([1, 2], 0, -990)
+	ok.call("вдвоём: друг против друга", two.find(1) % 2 != two.find(2) % 2 and two.size() == 4)
+	ok.call("мусор в настройках", clean_cfg({"modes": [2, 3, 77], "count": 99, "fill": "x"}) == clean_cfg({}))
+	ok.call("настройки читаются", clean_cfg({"modes": [8, 0], "count": 7, "short": false})["modes"] == [0, 8])
+	print("[tour-test] ошибок: %d" % fails[0])
+	get_tree().quit(1 if fails[0] > 0 else 0)

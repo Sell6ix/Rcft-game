@@ -117,7 +117,7 @@ func find_btn(root: Node, text: String) -> Button:
 
 func run() -> void:
 	await wait(0.6)
-	var parts := ["words", "menus", "duel", "arena", "coop", "poly", "siege", "race", "football", "hill", "tutorial"]
+	var parts := ["words", "menus", "score", "duel", "arena", "coop", "poly", "siege", "race", "football", "hill", "tour", "tutorial"]
 	for p in parts:
 		if only == "" or only.split(",").has(p):
 			await call("test_" + p)
@@ -137,7 +137,8 @@ func test_words() -> void:
 		"Доступен новый класс танка — нажмите Tab", "Улучшение ждёт выбора — Tab", "Карточек ждёт: %d — выбор после гибели%s (или Tab)",
 		"\nНаблюдение: %s · ЛКМ / Пробел — следующий",
 		"Монеты: %d   ·   ЛКМ — поставить на своей базе (в кругу), ПКМ или R — повернуть стену, ещё раз на кнопку — отмена",
-		"WASD — езда · мышь — прицел · ЛКМ/пробел — огонь · ПКМ/E — способность · R — перезарядка · Shift — ускорение (арена)"])
+		"WASD — езда · мышь — прицел · ЛКМ/пробел — огонь · ПКМ/E — способность · R — перезарядка · Shift — ускорение (арена) · Tab — таблица", "Держите Tab — таблица: счёт и карточки всех игроков.",
+		"Карточек ждёт выбора: %d — нажмите Tab коротко"])
 	var was: String = TranslationServer.get_locale()
 	game.ControlsScript.pad = true
 	for loc in ["ru", "en"]:
@@ -245,9 +246,9 @@ func test_menus() -> void:
 	await screen("лобби дуэль")
 	# правила лобби: победы, здоровье, выключенные карточки
 	var rb: Dictionary = game.lobby_opts["rules"]["btns"]
-	var w0: int = game.rules.wins_for("duel")
+	var w0: int = game.rules.limit_for("duel", "wins")
 	await press(rb["wins"])
-	ok("победы меняются", game.rules.wins_for("duel") != w0)
+	ok("победы меняются", game.rules.limit_for("duel", "wins") != w0)
 	await press(rb["hp"])
 	await press(rb["cards"])
 	await screen("какие карточки")
@@ -409,9 +410,85 @@ func test_duel() -> void:
 	await screen("итоги матча")
 	await btn(JOY_BUTTON_B)
 	ok("дуэль: B из итогов", not game.recap_panel.visible)
+	await press(game.continue_btn)
+	ok("дуэль: «Продолжить»", await fight(15.0) and int(game.wins[int(game.teams.get(1, 1))]) == 99)
+	await btn(JOY_BUTTON_START)
+	await screen("пауза с «Закончить матч»")
+	await press(game.pause_finish_btn)
+	await wait(1.5)
+	ok("дуэль: закончена из паузы", game.over_panel.visible and not game.pause_open)
+	await btn(JOY_BUTTON_B)
 	await press(game.rematch_btn)
 	ok("дуэль: реванш", await fight(15.0))
 	await quit_to_menu("дуэль")
+
+
+## Таблица на Tab / Y: удержание показывает, отпускание прячет; накопленные карточки — коротким нажатием.
+func test_score() -> void:
+	var sb: Control = game.scoreboard
+	await start(0)
+	await key(KEY_TAB, true)
+	ok("таблица: Tab открывает", sb.visible)
+	await screen_shot("таблица")
+	await key(KEY_TAB, false)
+	ok("таблица: отпустили — закрылась", not sb.visible)
+	await btn(JOY_BUTTON_Y, 0.4)
+	ok("таблица: Y отпустили — закрылась", not sb.visible)
+	# в выборе карточки между раундами — поверх, выбор не сбивается
+	game.rpc_show_pick({1: ["twin", "ab_dash", "ab_mine"]})
+	await wait(1.3)
+	await key(KEY_TAB, true)
+	ok("таблица: видна поверх выбора карточки", sb.visible and sb.get_index() > game.pick_panel.get_index() and game.card_screen_open())
+	# пауза прячет таблицу, и она не возвращается сама
+	game._set_pause(true)
+	await wait(0.1)
+	ok("таблица: пауза прячет", not sb.visible)
+	game._set_pause(false)
+	await wait(0.1)
+	ok("таблица: после паузы не вернулась", not sb.visible)
+	await key(KEY_TAB, false)
+	await quit_to_menu("таблица")
+	await key(KEY_TAB, true)
+	ok("таблица: в меню не открывается", not sb.visible)
+	await key(KEY_TAB, false)
+	await start(1)
+	await drive("таблица, арена")
+	await key(KEY_TAB, true)
+	ok("арена: без карточек таблица сразу", sb.visible)
+	await key(KEY_TAB, false)
+	ok("арена: нечего выбирать — нажатие ничего не запомнило", not game.arena_tab_open)
+	game.arena.my_offers.append(["twin", "ab_dash", "ab_mine"])
+	await key(KEY_TAB, true)
+	ok("арена: с карточками таблица ждёт удержания", not sb.visible)
+	await wait(0.4)
+	ok("арена: удержание — таблица, не карточки", sb.visible and not game.card_screen_open())
+	await key(KEY_TAB, false)
+	await wait(0.1)
+	ok("арена: после удержания карточки не открылись", not sb.visible and not game.card_screen_open())
+	await tap(KEY_TAB)
+	ok("арена: короткий Tab открывает карточки", game.card_screen_open() and not sb.visible)
+	await tap(KEY_TAB)
+	ok("арена: короткий Tab закрывает карточки", not game.card_screen_open())
+	game.arena.my_offers.clear()
+	await quit_to_menu("таблица, арена")
+
+
+## Короткое нажатие: оба события в соседних кадрах, чтобы медленный кадр не превратил его в удержание.
+func tap(k: int) -> void:
+	key(k, true)
+	await get_tree().process_frame
+	await key(k, false)
+	await wait(0.1)
+
+
+func key(k: int, down: bool) -> void:
+	var ev := InputEventKey.new()
+	ev.physical_keycode = k
+	ev.keycode = k
+	ev.pressed = down
+	Input.parse_input_event(ev)
+	for i in 3:
+		await get_tree().process_frame
 
 
 func test_arena() -> void:
@@ -546,6 +623,13 @@ func test_siege() -> void:
 	ok("штурм: готов", sg.ready_ids.has(id) or not sg.building)
 	await until(func(): return game.phase == game.Phase.FIGHT, 40.0)
 	await drive("штурм")
+	# привезённый флаг — в таблице, и счёт переживает начало следующего раунда
+	var mid := multiplayer.get_unique_id()
+	game.recap.kills[mid] = 5
+	sg._host_capture(sg.team_of(mid), mid)
+	ok("штурм: флаг в таблице", game.scoreboard.value(mid, "obj") == "1")
+	ok("штурм: второй раунд", await until(func(): return sg.round_no == 2 and game.phase == game.Phase.COUNTDOWN, 10.0))
+	ok("штурм: таблица за весь матч", game.scoreboard.value(mid, "obj") == "1" and int(game.recap.kills.get(mid, 0)) >= 5)
 	await quit_to_menu("штурм")
 
 
@@ -592,6 +676,67 @@ func test_football() -> void:
 
 func test_hill() -> void:
 	await score_match(9, "царь горы", "hill", game.hill)
+
+
+## Турнир: окно настройки, старт, таблица после матча, досрочный конец и «Ещё 3 матча» — всё с геймпада.
+func test_tour() -> void:
+	var tour: Node = game.tour
+	Profile.tour = tour.clean_cfg({"modes": [0, 8], "count": 3, "shuffle": false})
+	for g in ["duel", "football"]:
+		Profile.rules["wins"][g] = 0   # правила хоста «без конца» турниру не мешают
+	await btn(JOY_BUTTON_DPAD_RIGHT)
+	await press(find_btn(game.menu_panel, "Турнир"))
+	ok("турнир: окно", tour._setup.visible)
+	await screen("турнир настройка")
+	await press(tour._cards[9])
+	ok("турнир: режим добавлен", tour.cfg()["modes"] == [0, 8, 9], str(tour.cfg()["modes"]))
+	await press(tour._cards[9])
+	await press(tour._tiles["count"])
+	ok("турнир: число матчей", tour.cfg()["count"] == 5)
+	await press(find_btn(tour._setup, "Начать турнир"))
+	await wait(0.3)
+	ok("турнир: заставка", tour._panel.visible and tour.plan == [0, 8, 0, 8, 0], str(tour.plan))
+	await screen("турнир начало")
+	await press(tour._btns["pause"])
+	await wait(0.2)
+	ok("турнир: пауза", tour.paused)
+	await press(tour._btns["next"])
+	ok("турнир: первый матч", await fight(15.0) and game.is_ffa() and game.wins_to_win() == 3 and not tour._panel.visible)
+	game.wins[0] = 3
+	game.rpc_match_over(0)
+	await wait(0.5)
+	ok("турнир: таблица вместо конца матча", tour._panel.visible and not game.over_panel.visible and not game.recap_panel.visible and tour.points[1] == 6, str(tour.points))
+	await screen("турнир таблица")
+	await press(tour._btns["recap"])
+	ok("турнир: итоги матча", game.recap_panel.visible)
+	await btn(JOY_BUTTON_B)
+	ok("турнир: назад к таблице", tour._panel.visible and not game.recap_panel.visible)
+	await key(KEY_TAB, true)
+	ok("турнир: Tab не закрывает таблицу очков", not game.scoreboard.visible and tour.showing())
+	await key(KEY_TAB, false)
+	await btn(JOY_BUTTON_DPAD_RIGHT)
+	await press(tour._btns["next"])
+	ok("турнир: второй матч — футбол", await fight(15.0) and game.football.on and game.cards_taken[1].is_empty())
+	var sb: Control = game.scoreboard
+	await key(KEY_TAB, true)
+	ok("турнир: очки в таблице матча", sb.visible and sb.value(1, "tour") == "6" and sb.goal_text().begins_with("Турнир: матч 2 из 5"), sb.goal_text())
+	await screen_shot("турнир таб")
+	await key(KEY_TAB, false)
+	await btn(JOY_BUTTON_START)
+	ok("турнир: из паузы матч не закончить", game.pause_open and not game.pause_finish_btn.visible)
+	await btn(JOY_BUTTON_B)
+	game.rpc_match_over(1)
+	await wait(0.5)
+	await btn(JOY_BUTTON_DPAD_RIGHT)   # после клавиши подсветка возвращается с первым нажатием на геймпаде
+	await press(tour._btns["finish"])
+	await wait(0.3)
+	ok("турнир: закончен раньше", tour.finished() and tour.plan.size() == 2)
+	await screen("турнир финал")
+	game.debug_god = true   # иначе стоящий танк успевают уничтожить, и повтор гибели встаёт поверх паузы
+	await press(tour._btns["more"])
+	ok("турнир: продолжен с тем же счётом", await fight(15.0) and tour.plan.size() == 5 and tour.idx == 2 and tour.points[1] >= 6)
+	await quit_to_menu("турнир")
+	ok("турнир: выключен в меню", not tour.on and game.rules.forced_limits.is_empty())
 
 
 ## Итоги матча → «Реванш» → снова тот же режим.

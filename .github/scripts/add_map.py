@@ -1,5 +1,5 @@
 """Берёт карту из issue (код RCFT1:…), проверяет и добавляет в maps/catalog.json."""
-import base64, datetime, gzip, json, os, re, sys
+import base64, datetime, gzip, json, math, os, re, sys
 
 ev = json.load(open(sys.argv[1], encoding="utf-8"))
 issue = ev["issue"]
@@ -38,7 +38,7 @@ if not isinstance(data, dict):
 
 
 def nums(a, n):
-    return isinstance(a, list) and len(a) >= n and all(isinstance(x, (int, float)) for x in a[:n])
+    return isinstance(a, list) and len(a) >= n and all(type(x) in (int, float) and math.isfinite(x) for x in a[:n])
 
 
 walls = [w[:4] for w in data.get("walls", []) if nums(w, 4)][:200]
@@ -47,7 +47,24 @@ barrels = [b[:2] for b in data.get("barrels", []) if nums(b, 2)][:100]
 spawns = [s[:2] for s in data.get("spawns", []) if nums(s, 2)][:2]
 if len(spawns) < 2:
     fail("на карте должны быть обе точки старта.")
-if not walls and not boxes and not barrels:
+
+
+def inside(x, y, w=0, h=0):
+    return x >= 20 and y >= 20 and w >= 0 and h >= 0 and x + w <= 1260 and y + h <= 700
+
+
+# Порталы, ленты, движущиеся стены: формат, лимиты и границы как в scripts/live_map.gd.
+# Остальные правила (например, стена на пути) игра проверяет сама, когда читает код.
+live = {
+    "gates": [g for g in data.get("gates", []) if nums(g, 4) and len(g) == 4
+              and inside(*g[:2]) and inside(*g[2:])][:4],
+    "belts": [b for b in data.get("belts", []) if nums(b, 5) and len(b) == 5
+              and inside(*b[:4]) and b[4] in (0, 1, 2, 3)][:12],
+    "movers": [m for m in data.get("movers", []) if nums(m, 6) and len(m) == 6
+               and inside(*m[:4]) and inside(m[0] + m[4], m[1] + m[5], m[2], m[3])][:6],
+}
+live = {k: v for k, v in live.items() if v}
+if not walls and not boxes and not barrels and not live:
     fail("карта пустая.")
 
 name = re.sub(r'[\\/:*?"<>|]', "", title.replace("[Карта]", "", 1)).strip()[:32] or "карта"
@@ -55,7 +72,7 @@ desc = ""
 dm = re.search(r"Описание:\s*(.+)", body)
 if dm and "пара слов" not in dm.group(1):
     desc = dm.group(1).strip()[:80]
-clean = {"name": name, "walls": walls, "boxes": boxes, "barrels": barrels, "spawns": spawns}
+clean = {"name": name, "walls": walls, "boxes": boxes, "barrels": barrels, "spawns": spawns, **live}
 code = "RCFT1:" + base64.b64encode(gzip.compress(json.dumps(clean, ensure_ascii=False, separators=(",", ":")).encode())).decode()
 
 path = "maps/catalog.json"

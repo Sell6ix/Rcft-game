@@ -14,7 +14,11 @@ const CloudScript := preload("res://scripts/cloud.gd")
 const BombScript := preload("res://scripts/bomb.gd")
 const LiveMapScript := preload("res://scripts/live_map.gd")
 const MINE_RADIUS := 75.0
-const MINE_DAMAGE := 55.0
+const MINE_DAMAGE := 65.0
+const MINE_TRIGGER := 24.0    # зазор до корпуса, при котором мина срабатывает
+const MINE_ROW := 3           # мин за одно применение
+const MINE_GAP := 80.0        # расстояние между ними: взрыв одной гасит соседних
+const MINE_MAX := 6           # на танк; старые исчезают
 var debug_god := false
 const FxTextScript := preload("res://scripts/fx_text.gd")
 const TracksScript := preload("res://scripts/tracks.gd")
@@ -53,6 +57,8 @@ const TutorialScript = preload("res://scripts/tutorial.gd")
 const RecapScript := preload("res://scripts/recap.gd")
 var recap: Node
 var recap_panel: Control
+const ScoreboardScript := preload("res://scripts/scoreboard.gd")
+var scoreboard: Control         # таблица матча (держать Tab)
 var tutorial: Node
 var market: Control
 var killcam: Control
@@ -74,7 +80,9 @@ const PadNavScript := preload("res://scripts/pad_nav.gd")
 const NetDiagScript := preload("res://scripts/net_diag.gd")
 const PingsScript := preload("res://scripts/pings.gd")
 const RejoinScript := preload("res://scripts/rejoin.gd")
+const TourScript := preload("res://scripts/tournament.gd")
 var rejoin: Node
+var tour: Node                # турнир: несколько режимов подряд с общим счётом
 var rejoin_btn: Button
 var pings: Node2D
 var diag: Node
@@ -186,6 +194,7 @@ var _cs_gen := 0
 var _cs_ready := false
 var pick_row: HBoxContainer
 var over_panel: Control
+const OVER_FONT := 30
 var pause_panel: Control
 var settings_panel: Control
 var pad_nav: Node
@@ -219,6 +228,7 @@ var lobby_mode := 0            # режим, выбранный хостом в 
 var lobby_opts: Dictionary = {}
 var rules: Node               # свои правила хоста: победы, здоровье, карточки
 var lobby_start_btn: Button
+var lobby_tour_btn: Button
 var setup_panel: Control       # окно «Режим» в меню
 var setup_mode := 0
 var setup_title: Label
@@ -235,6 +245,11 @@ var garage_rows: VBoxContainer
 var profile_label: Label
 var over_label: Label
 var rematch_btn: Button
+var continue_btn: Button
+var over_wait: Label
+var pause_finish_btn: Button
+var _due_winner := -1          # хост: раунд сыгран, а карточки проигравшим ещё не предложены
+var _round_tok := 0            # хост: растёт, когда матч остановлен или продолжен, — старые паузы не срабатывают
 var lobby_back_btn: Button
 var round_lobby_btn: Button
 var pause_lobby_btn: Button
@@ -276,6 +291,10 @@ func _ready() -> void:
 	recap.name = "Recap"
 	recap.game = self
 	add_child(recap)
+	tour = TourScript.new()
+	tour.name = "Tour"
+	tour.game = self
+	add_child(tour)
 	race = RaceScript.new()
 	race.name = "Race"
 	race.game = self
@@ -349,7 +368,7 @@ func _handle_cmdline() -> void:
 				soak_list.append_array(["duel", "arena", "coop", "poly", "siege", "race", "football", "hill", "teams", "ffa", "rounds"])
 			call_deferred("_soak_next")
 			continue
-		if a in ["--autotest", "--autotest-arena", "--autotest-coop", "--autotest-teams", "--autotest-rounds", "--autotest-ffa", "--autotest-poly", "--autotest-siege", "--autotest-race", "--autotest-football", "--autotest-hill", "--autotest-tutorial"]:
+		if a in ["--autotest", "--autotest-arena", "--autotest-coop", "--autotest-teams", "--autotest-rounds", "--autotest-ffa", "--autotest-poly", "--autotest-siege", "--autotest-race", "--autotest-football", "--autotest-hill", "--autotest-tutorial", "--autotest-tour"]:
 			autotest = true
 			autopilot = true
 			Profile.persist = false
@@ -373,6 +392,7 @@ func _handle_cmdline() -> void:
 				"--autotest-race": call_deferred("_start_bot_race")
 				"--autotest-football": call_deferred("_start_bot_football")
 				"--autotest-hill": call_deferred("_start_bot_hill")
+				"--autotest-tour": tour.call_deferred("start_solo")
 				"--autotest-tutorial": call_deferred("_start_tutorial")
 				"--autotest-poly":
 					arena.match_time = 150.0
@@ -536,6 +556,8 @@ func _handle_cmdline() -> void:
 				Net.leave()
 				_show_menu("")
 				get_tree().create_timer(2.0).timeout.connect(func() -> void: rejoin_btn.pressed.emit()))
+		elif a.begins_with("--auto-continue="):
+			auto_continue = int(a.substr(16))
 		elif a == "--rejoin-check":
 			# отладка: 4 раза в секунду сводка матча (сравнить у хоста и у вернувшегося)
 			var rt := Timer.new()
@@ -596,6 +618,14 @@ func _handle_cmdline() -> void:
 			pt2.only = a.substr(11)
 			add_child(pt2)
 			pt2.call_deferred("run")
+		elif a == "--limit-test" or a.begins_with("--limit-test="):
+			# предел матча, «Продолжить» и «Закончить матч» во всех режимах
+			Profile.persist = false
+			var lt: Node = load("res://scripts/limit_tests.gd").new()
+			lt.game = self
+			lt.only = a.substr(13)
+			add_child(lt)
+			lt.call_deferred("run")
 		elif a == "--pad":
 			call_deferred("_force_pad")   # отладка: вид «играют с геймпада» (для скриншотов)
 		elif a == "--bots-test":
@@ -621,6 +651,17 @@ func _handle_cmdline() -> void:
 			Profile.emblem = "star"
 			Profile.pennant = true
 			Profile.exhaust = "blue"
+		elif a == "--score-open":
+			scoreboard.pinned = true
+		elif a.begins_with("--score-cards="):
+			# отладка таблицы: раздать каждому по N случайных карточек (только для вида)
+			var sc_n := int(a.get_slice("=", 1))
+			get_tree().create_timer(3.0).timeout.connect(func() -> void:
+				for id in recap.ids:
+					for i in sc_n:
+						cards_taken[id].append(Cards.CARDS[(absi(id) * 7 + i * 5) % Cards.CARDS.size()]["id"])
+					recap.kills[id] = absi(id) % 9
+					recap.dmg[id] = 137.0 * (absi(id) % 11))
 		elif a == "--recap-demo":
 			get_tree().create_timer(1.0, true, false, true).timeout.connect(func() -> void:
 				recap.data = {"mode": "Дуэль", "hl": ["Больше всех урона: Ivan — 903", "Главный охотник: Ivan — 5 уничтожений", "Лучший выстрел: Бот — 45 урона по «Ivan»", "Серия: Ivan — 2 уничтожения подряд", "Коллекционер: Бот — 4 карточки"],
@@ -691,14 +732,30 @@ func _handle_cmdline() -> void:
 			lobby_mode = int(a.substr(13))
 			call_deferred("_refresh_settings")
 		elif a.begins_with("--rules="):
-			# отладка: --rules=победы:здоровье:карточка,карточка (для всех режимов, в профиль не пишется)
+			# отладка: --rules=предел:здоровье:карточка,карточка (для всех режимов, в профиль не пишется)
 			Profile.persist = false
 			var rp := a.substr(8).split(":")
 			for g in RulesScript.GROUPS:
-				Profile.rules["wins"][g] = int(rp[0])
+				for key in RulesScript.LIMITS:
+					Profile.rules[key][g] = int(rp[0])
 				Profile.rules["hp"][g] = int(rp[1])
 			Profile.rules["off"] = RulesScript.clean_off(Array(rp[2].split(","))) if rp.size() > 2 else []
 			call_deferred("_refresh_settings")
+		elif a.begins_with("--tour="):
+			# отладка: --tour=режимы:матчей:участников, например --tour=8,9:3:4 (номера MENU_MODES)
+			tour.debug_cfg(a.substr(7))
+		elif a.begins_with("--tour-pause="):
+			tour.debug_pause = float(a.substr(13))
+		elif a == "--tour-setup" or a == "--tour-setup-lobby":
+			get_tree().create_timer(0.8).timeout.connect(func() -> void: tour.open_setup(a == "--tour-setup"))
+		elif a.begins_with("--tour-demo"):
+			# отладка: таблица турнира с придуманными очками (--tour-demo=final — итог)
+			Profile.persist = false
+			get_tree().create_timer(0.8).timeout.connect(func() -> void: tour.demo(a.ends_with("final")))
+		elif a == "--tour-test":
+			autotest = true
+			Profile.persist = false
+			tour.call_deferred("self_test")
 		elif a == "--rules-test":
 			autotest = true
 			Profile.persist = false
@@ -1217,6 +1274,8 @@ func begin_mode(p_mode: String, p_players: Array, p_names: Dictionary) -> void:
 	menu_panel.visible = false
 	lobby_panel.visible = false
 	over_panel.visible = false
+	recap_panel.visible = false
+	tour.hide_panel()
 	pick_panel.visible = false
 	hud.visible = true
 	var is_arena := mode == "arena"
@@ -1305,8 +1364,8 @@ func _process(delta: float) -> void:
 				var el := maxf(0.0, arena.cur_len - arena.time_left)
 				score_label.text = tr("Раунд %d   жизни: %d   в игре: %d   %d:%02d") % [arena.round_no, int(arena.lives.get(multiplayer.get_unique_id(), 0)), in_game, int(el) / 60, int(el) % 60]
 			else:
-				var tl := maxf(0.0, arena.time_left)
-				score_label.text = (tr("Раунд %d   ") % arena.round_no if arena.rounds_mode else "") + "%d:%02d" % [int(tl) / 60, int(tl) % 60]
+				var tl: float = arena.played if arena.endless else maxf(0.0, arena.time_left)
+				score_label.text = (tr("Раунд %d   ") % arena.round_no if arena.rounds_mode else "") + (tr("без конца   ") if arena.endless else "") + "%d:%02d" % [int(tl) / 60, int(tl) % 60]
 		var out_of_lives: bool = arena.lives_per_round > 0 and int(arena.lives.get(multiplayer.get_unique_id(), 1)) <= 0
 		death_label.text = (tr("Танк уничтожен — %s") % (tr("вернётесь, когда союзники отобьют волну") if arena.submode == "coop" else (tr("жизни кончились, ждите конца раунда") if out_of_lives else (tr("зона: возрождений нет, ждите конца") if arena.zone_active and arena.submode == "ffa" else tr("возрождение…"))))) if me and me.dead and phase == Phase.FIGHT else ""
 		if death_label.text != "" and spec_id != 0 and tanks.has(spec_id):
@@ -1339,10 +1398,9 @@ func open_card_screen(options: Array, title: String, src: String, cb: Callable) 
 	pick_title.text = title
 	pick_hint.text = "Прочитайте карточки…"
 	pick_confirm.visible = false
-	var mine: Array = []
-	for c in cards_taken.get(multiplayer.get_unique_id(), []):
-		mine.append(Cards.get_card(c)["name"])
-	pick_owned.text = (tr("Ваши карточки (%d): %s") % [mine.size(), ", ".join(mine)]) if not mine.is_empty() else ""
+	var owned: Array = cards_taken.get(multiplayer.get_unique_id(), [])
+	pick_owned.text = (tr("Ваши карточки (%d): %s") % [owned.size(), ", ".join(card_names(owned))]) if not owned.is_empty() else ""
+	pick_owned.add_theme_font_size_override("font_size", 16 if owned.size() <= 25 else 12)
 	for c in pick_row.get_children():
 		pick_row.remove_child(c)
 		c.queue_free()
@@ -1710,14 +1768,21 @@ func _lobby_start_hill() -> void:
 	_start_duel(r[0], r[1], false, "hill")
 
 
+## Побед до конца матча, 0 — без конца.
 func wins_to_win() -> int:
 	if tutorial.on:
 		return tutorial.wins_needed()
-	if rules.match_wins > 0:
-		return rules.match_wins
-	if score_mode():
-		return score_mode().wins_needed()
-	return race.WINS if race.on else WINS_TO_WIN
+	return rules.lim("wins", score_mode().wins_needed() if score_mode() else (race.WINS if race.on else WINS_TO_WIN))
+
+
+## « (до 5)» или « (без конца)» — для шапки. wins_to_win() == 0 — играем, пока не надоест.
+func goal_short() -> String:
+	var n: int = arena.siege.wins_needed() if mode == "arena" else wins_to_win()
+	return tr(" (до %d)") % n if n > 0 else tr(" (без конца)")
+
+
+func _goal_long() -> String:
+	return tr("     (до %d побед)") % wins_to_win() if wins_to_win() > 0 else "    " + tr(" (без конца)")
 
 
 @rpc("authority", "call_local", "reliable")
@@ -1835,6 +1900,7 @@ func _host_next_round() -> void:
 		_quick_swap_in()
 	var layout := rng.randi_range(0, race.TRACKS.size() - 1) if race.on else _pick_layout()
 	round_over_sent = false
+	_due_winner = -1
 	rpc_start_round.rpc(layout, round_num + 1, stats, wins, randi(), custom_map)
 
 
@@ -1892,6 +1958,10 @@ func rpc_start_round(layout: int, rnum: int, s: Dictionary, w: Dictionary, seed:
 		live.build(live_idx)
 		if rnum > 1:
 			maybe_show_hint("live")
+	elif not cmap.is_empty():
+		live.build_custom(cmap)
+		if live.on and rnum > 1:
+			maybe_show_hint("live")
 	var tids := team_ids()
 	if tids.size() > 2:
 		# каждый сам за себя: точки по углам и краям, которые не задевают стены
@@ -1906,6 +1976,8 @@ func rpc_start_round(layout: int, rnum: int, s: Dictionary, w: Dictionary, seed:
 					ok = false
 			if ok:
 				cand.append(p)
+		while cand.size() < tids.size():
+			cand.append(live.roomy_spot(cand, walls))
 		spawns = []
 		for i in tids.size():
 			spawns.append(cand[(i + rnum) % cand.size()])
@@ -1917,7 +1989,7 @@ func rpc_start_round(layout: int, rnum: int, s: Dictionary, w: Dictionary, seed:
 			var off := (float(k) - float(members.size() - 1) / 2.0) * 90.0
 			var sp := Vector2(base.x, clampf(base.y + off, 60, 660))
 			spawn_tank(members[k], sp, 0.0 if sp.x < 640 else PI)
-	if live.on:
+	if live_idx >= 0:
 		live.spawn_props(seed, walls, spawns)
 	elif cmap.is_empty():
 		spawn_props(seed, 9, 5, Rect2(180, 60, 920, 600), walls, spawns)
@@ -2467,7 +2539,8 @@ func local_ability(t: Node2D, kind: String) -> void:
 	if t.peer_id == multiplayer.get_unique_id() and not ai_driven(t.peer_id):
 		progress.event("ability")
 	_mine_counter += 1
-	rpc_ability.rpc(t.peer_id, kind, _mine_counter, t.turret_angle, t.position)
+	# мины ложатся за корму, остальным способностям важна башня
+	rpc_ability.rpc(t.peer_id, kind, _mine_counter, t.rotation + PI if kind == "mine" else t.turret_angle, t.position)
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -2496,19 +2569,7 @@ func rpc_ability(owner_id: int, kind: String, salt: int, aim: float = 0.0, at: V
 			spawn_fx(t.position, 26.0 * t.size_k, Color(0.4, 1.0, 0.9), 0.25, false)
 			Sfx.play("boost", t.position, -2.0)
 		"mine":
-			var m: Node2D = MineScript.new()
-			m.name = "M_%d_%d" % [owner_id, salt]
-			m.owner_id = owner_id
-			m.color = t.color
-			m.position = t.position - Vector2.RIGHT.rotated(t.rotation) * (t.radius + 14.0)
-			cloud_layer.add_child(m)  # на земле, под танками (раньше мину закрывал пол и её не было видно)
-			mines[String(m.name)] = m
-			var own: Array = []
-			for k in mines:
-				if mines[k].owner_id == owner_id:
-					own.append(k)
-			if own.size() > 3:  # не больше трёх мин на танк
-				_remove_mine(own[0])
+			_lay_mines(t, "M_%d_%d" % [owner_id, salt], at, aim)
 		"repair":
 			spawn_fx(t.position, 34.0 * t.size_k, Color(0.5, 1.0, 0.5), 0.4, false)
 			Sfx.play("level", t.position, -6.0)
@@ -2587,6 +2648,32 @@ func rpc_ability(owner_id: int, kind: String, salt: int, aim: float = 0.0, at: V
 						rpc_set_hp.rpc(id, minf(float(o.st["max_hp"]), o.hp + 30.0), o.shield_left, false)
 
 
+## Ряд мин поперёк пути: middle — середина, по бокам ещё по одной, если не мешает стена.
+func _lay_mines(t: Node2D, key: String, from: Vector2, aim: float) -> void:
+	var space := t.get_world_2d().direct_space_state
+	var back := Vector2.RIGHT.rotated(aim)
+	var middle: Vector2 = from + back * (t.radius + 14.0)
+	var wall := space.intersect_ray(PhysicsRayQueryParameters2D.create(from, middle + back * 12.0, 1))
+	if not wall.is_empty():
+		middle = wall.position - back * 12.0   # стоим кормой к стене
+	for i in MINE_ROW:
+		var side := Vector2.RIGHT.rotated(aim + PI / 2.0) * MINE_GAP * (i - (MINE_ROW - 1) / 2.0)
+		if side != Vector2.ZERO and not space.intersect_ray(PhysicsRayQueryParameters2D.create(middle, middle + side + side.normalized() * 12.0, 1)).is_empty():
+			continue
+		var m: Node2D = MineScript.new()
+		m.game = self
+		m.name = "%s_%d" % [key, i]
+		m.owner_id = t.peer_id
+		m.color = t.color
+		m.position = middle + side
+		m.thrown_from = middle
+		cloud_layer.add_child(m)  # на земле, под танками
+		mines[String(m.name)] = m
+	var own: Array = mines.keys().filter(func(k: String) -> bool: return is_instance_valid(mines[k]) and mines[k].owner_id == t.peer_id)
+	for i in own.size() - MINE_MAX:
+		_remove_mine(own[i])
+
+
 func _remove_mine(key: String) -> void:
 	if mines.has(key):
 		var m = mines[key]   # без типа: мина могла уже удалиться вместе с миром
@@ -2602,6 +2689,8 @@ func _clear_mines() -> void:
 
 func _host_mines() -> void:
 	for k in mines.keys():
+		if not mines.has(k):
+			continue  # соседка по ряду уже взорвалась или раунд закончился
 		var m: Node2D = mines[k]
 		if not is_instance_valid(m):
 			mines.erase(k)
@@ -2612,7 +2701,7 @@ func _host_mines() -> void:
 			var o: Node2D = tanks[id]
 			if o.dead or id == m.owner_id or same_team(id, m.owner_id):
 				continue
-			if o.position.distance_to(m.position) < o.radius + 24.0:
+			if o.position.distance_to(m.position) < o.radius + MINE_TRIGGER:
 				rpc_mine_boom.rpc(k, m.position)
 				host_explosion(m.position, m.owner_id, MINE_DAMAGE, MINE_RADIUS, 0)
 				break
@@ -2620,6 +2709,11 @@ func _host_mines() -> void:
 
 @rpc("authority", "call_local", "reliable")
 func rpc_mine_boom(key: String, pos: Vector2) -> void:
+	# соседние мины того же ряда гаснут: проехал между двумя — урон один раз
+	var row := key.get_slice("_", 1) + "_" + key.get_slice("_", 2)
+	for k in mines.keys():
+		if is_instance_valid(mines[k]) and k != key and k.begins_with("M_%s_" % row) and mines[k].position.distance_to(pos) < MINE_GAP + 5.0:
+			_remove_mine(k)
 	_remove_mine(key)
 	rpc_blast_fx(pos, MINE_RADIUS)
 
@@ -3130,17 +3224,25 @@ func _host_finish_round(winner: int) -> void:
 		return
 	if winner != -1:
 		wins[winner] += 1
+	_due_winner = winner
 	rpc_round_result.rpc(winner, wins)
 	var gen := world_gen
+	var tok := _round_tok
 	await get_tree().create_timer(1.5).timeout
-	if mode != "duel" or phase == Phase.MENU or gen != world_gen:
+	if mode != "duel" or phase == Phase.MENU or gen != world_gen or tok != _round_tok:
 		return
-	if winner != -1 and wins[winner] >= wins_to_win():
+	if winner != -1 and wins_to_win() > 0 and wins[winner] >= wins_to_win():
 		rpc_match_over.rpc(winner)
 		return
 	if winner == -1:
 		_host_next_round()
 		return
+	_host_offer_picks(winner)
+
+
+## Хост: карточки всем, кто проиграл раунд.
+func _host_offer_picks(winner: int) -> void:
+	_due_winner = -1
 	pending_picks = {}
 	if tutorial.on:
 		tutorial.on_round_won()
@@ -3154,6 +3256,10 @@ func _host_finish_round(winner: int) -> void:
 			losers += team_members(t)
 	for id in losers:
 		pending_picks[id] = Cards.random_options(3, rng, cards_taken.get(id, []), card_pool_for(id))
+	_host_show_picks()
+
+
+func _host_show_picks() -> void:
 	rpc_show_pick.rpc(pending_picks)
 	for id in pending_picks.keys():
 		if ai_driven(id):
@@ -3236,8 +3342,9 @@ func _host_apply_pick(picker: int, idx: int) -> void:
 		tutorial.on_pick_done()
 	if pending_picks.is_empty():
 		var gen := world_gen
+		var tok := _round_tok
 		await get_tree().create_timer(0.8).timeout
-		if mode == "duel" and phase != Phase.MENU and gen == world_gen:
+		if mode == "duel" and phase != Phase.MENU and gen == world_gen and tok == _round_tok:
 			_host_next_round()
 
 
@@ -3276,6 +3383,8 @@ func rpc_match_over(winner: int) -> void:
 		Sfx.play("victory")
 		rematch_btn.visible = false
 		lobby_back_btn.visible = false
+		continue_btn.visible = false
+		over_wait.visible = false
 		over_panel.visible = true
 		if autotest:
 			print("[tutorial] DONE")
@@ -3283,20 +3392,22 @@ func rpc_match_over(winner: int) -> void:
 		return
 	recap.host_send()
 	center_label.text = ""
+	pick_panel.visible = false
+	_cs_opts = []
+	var score := "%d : %d" % [wins.get(0, 0), wins.get(1, 0)]
 	if is_ffa():
 		var parts: Array = []
 		for t in team_ids():
 			parts.append("%s: %d" % [_team_name(t), int(wins.get(t, 0))])
-		over_label.text = tr("%s — победа в матче!\n%s") % [_team_name(winner), "   ".join(parts)]
-	else:
-		over_label.text = tr("%s — победа в матче!\n%d : %d") % [_team_name(winner), wins[0], wins[1]]
+		score = "   ".join(parts)
+	over_label.text = (tr("%s — победа в матче!\n%s") % [_team_name(winner), score]) if winner != -1 else tr("Ничья!") + "\n" + score
 	var me_won: bool = teams.get(multiplayer.get_unique_id(), -1) == winner
 	Sfx.play("victory" if me_won else "defeat")
-	progress.match_end(me_won)
-	over_label.text += _award_xp(15 + wins.get(teams.get(multiplayer.get_unique_id(), 0), 0) * 5 + (30 if me_won else 0))
-	rematch_btn.visible = multiplayer.is_server() and not quick
-	lobby_back_btn.visible = is_net_host() and not quick
-	over_panel.visible = true
+	over_label.text += _match_result(me_won, 15 + wins.get(teams.get(multiplayer.get_unique_id(), 0), 0) * 5 + (30 if me_won else 0), winner != -1)
+	_show_over("wins", int(wins.values().max()))
+	if tour.on:
+		tour.match_done()
+		return
 	if quick:
 		over_label.text += tr("\n\nНовый матч начнётся через 12 с")
 		if multiplayer.is_server():
@@ -3311,7 +3422,7 @@ func show_arena_over(order: Array) -> void:
 	phase = Phase.MATCH_OVER
 	recap.host_send()
 	center_label.text = ""
-	var lines: Array = [tr("Время вышло!"), ""]
+	var lines: Array = [tr("Время вышло!") if arena.time_left <= 0.0 else tr("Матч окончен!"), ""]
 	if arena.submode == "siege":
 		var w: Array = arena.siege.team_wins
 		lines[0] = tr("Матч окончен!")
@@ -3335,6 +3446,7 @@ func show_arena_over(order: Array) -> void:
 	over_label.text = "\n".join(lines)
 	var me := multiplayer.get_unique_id()
 	var won_a: bool = order.size() > 0 and order[0] == me
+	var draw := false
 	if arena.submode == "siege":
 		var sw: Array = arena.siege.team_wins
 		var mt := int(teams.get(me, 0))
@@ -3342,15 +3454,20 @@ func show_arena_over(order: Array) -> void:
 		for t in sw.size():
 			if t != mt and int(sw[t]) >= int(sw[mt]):
 				won_a = false
+		draw = sw.count(sw.max()) > 1
 	elif arena.submode == "poly" and arena.poly.teams_on:
 		var pt: Array = arena.poly.team_totals()
 		won_a = pt[int(teams.get(me, 0))] > pt[1 - int(teams.get(me, 0))]
-	progress.match_end(won_a)
+		draw = pt[0] == pt[1]
 	Sfx.play("victory" if won_a else "defeat")
-	over_label.text += _award_xp(10 + int(arena.score.get(me, 0)) / 8 + int(arena.kills.get(me, 0)) * 3)
-	rematch_btn.visible = multiplayer.is_server()
-	lobby_back_btn.visible = is_net_host()
-	over_panel.visible = true
+	over_label.text += _match_result(won_a, 10 + int(arena.score.get(me, 0)) / 8 + int(arena.kills.get(me, 0)) * 3, not draw)
+	if arena.submode == "siege":
+		_show_over("wins", int(arena.siege.team_wins.max()))
+	else:
+		_show_over("time", 0)
+	if tour.on:
+		tour.match_done()
+		return
 	if autotest and arena.submode == "poly":
 		for id in order:
 			print(tr("[polystat] %d ур.%d опыт %d классы %s прокачка %s команда %s") % [id, arena.level.get(id, 0), arena.score.get(id, 0), arena.poly.classes.get(id, []), arena.poly.stat_lv.get(id, []), teams.get(id, -1)])
@@ -3377,6 +3494,8 @@ func _round_table() -> String:
 
 func show_round_over(winner: int, no: int) -> void:
 	phase = Phase.MATCH_OVER
+	over_panel.visible = false  # после «Продолжить» возвращаемся сюда с экрана итогов
+	recap_panel.visible = false
 	center_label.text = ""
 	death_label.text = ""
 	offer_hint.text = ""
@@ -3384,6 +3503,10 @@ func show_round_over(winner: int, no: int) -> void:
 	round_waiting = arena.perm_offers.keys() if multiplayer.is_server() else []
 	var me := multiplayer.get_unique_id()
 	round_title.text = tr("Раунд %d — победил %s!") % [no, tr("ты") if winner == me else _player_name(winner)]
+	if arena.limit_hit():
+		round_title.text += "\n" + tr("Набрано побед: %d — матч выигран!") % int(arena.round_wins.values().max())
+	elif rules.lim("wins", 0) > 0:
+		round_title.text += "\n" + tr("Играем до %d побед") % rules.lim("wins", 0)
 	Sfx.play("victory" if winner == me else "defeat")
 	round_panel.visible = true
 	refresh_round_panel()
@@ -3391,7 +3514,7 @@ func show_round_over(winner: int, no: int) -> void:
 		print("[autotest] ROUND %d OVER winner=%s wins=%s t=%ds perm=%s" % [no, winner, arena.round_wins, int(arena.cur_len - arena.time_left), arena.perm])
 		if multiplayer.is_server():
 			get_tree().create_timer(1.5).timeout.connect(func() -> void:
-				if no < 3:
+				if no < 3 and not arena.limit_hit():
 					arena.host_next_round()
 				else:
 					arena.host_finish_rounds())
@@ -3412,8 +3535,11 @@ func refresh_round_panel() -> void:
 			wait_names.append(_player_name(id))
 		round_status.text = ("Ещё выбирают карточку: " + ", ".join(wait_names) + "\n" if wait_names.size() > 0 else "") + \
 			("Играем дальше или заканчиваем?" if multiplayer.is_server() else "Хост решает, играть ли дальше")
-	round_next_btn.visible = multiplayer.is_server()
-	round_finish_btn.visible = multiplayer.is_server()
+	var hit: bool = arena.limit_hit()
+	round_next_btn.text = _continue_text("wins", int(arena.round_wins.values().max())) if hit else tr("Следующий раунд")
+	round_finish_btn.text = "Итоги матча" if hit else "Закончить матч"
+	round_next_btn.visible = multiplayer.is_server() and not (rules.locked and hit)
+	round_finish_btn.visible = multiplayer.is_server() and not rules.locked
 	round_lobby_btn.visible = is_net_host()
 
 
@@ -3424,6 +3550,7 @@ func hide_round_panel() -> void:
 
 func show_rounds_final(no: int) -> void:
 	phase = Phase.MATCH_OVER
+	recap.host_send()
 	center_label.text = ""
 	var ids: Array = arena.score.keys()
 	var best := -1
@@ -3440,36 +3567,130 @@ func show_rounds_final(no: int) -> void:
 	over_label.text = "\n".join(lines)
 	var me := multiplayer.get_unique_id()
 	var won := int(arena.round_wins.get(me, 0)) == best
-	progress.match_end(won)
 	Sfx.play("victory" if won else "defeat")
-	over_label.text += _award_xp(10 + no * 12 + int(arena.round_wins.get(me, 0)) * 15)
-	rematch_btn.visible = multiplayer.is_server()
-	lobby_back_btn.visible = is_net_host()
-	over_panel.visible = true
+	over_label.text += _match_result(won, 10 + no * 12 + int(arena.round_wins.get(me, 0)) * 15, champs.size() == 1)
+	_show_over("wins", best)
 	if autotest:
 		print("[autotest] ROUNDS FINAL ", lines)
 		_autotest_end()
 
 
-func show_coop_over(w: int, order: Array) -> void:
+func show_coop_over(w: int, order: Array, how: int) -> void:
 	phase = Phase.MATCH_OVER
 	recap.host_send()
 	center_label.text = ""
-	var lines: Array = [tr("Оборона пала на волне %d") % w, ""]
+	var lines: Array = [[tr("Оборона пала на волне %d"), tr("Оборона выстояла! Отбито волн: %d"), tr("Оборона закончена на волне %d")][how] % w, ""]
 	progress.record("best_wave", w)
-	progress.match_end(false)
 	for id in order:
 		lines.append(tr("%s — уничтожено врагов: %d") % [_player_name(id), arena.kills[id]])
 	over_label.text = "\n".join(lines)
 	var me := multiplayer.get_unique_id()
-	Sfx.play("defeat")
-	over_label.text += _award_xp(10 + w * 8 + int(arena.kills.get(me, 0)) * 2)
-	rematch_btn.visible = multiplayer.is_server()
-	lobby_back_btn.visible = is_net_host()
-	over_panel.visible = true
+	Sfx.play("victory" if how == 1 else "defeat")
+	over_label.text += _match_result(how == 1, 10 + w * 8 + int(arena.kills.get(me, 0)) * 2)
+	_show_over("waves", w, how != 0)
 	if autotest:
 		print("[autotest] COOP OVER ", lines)
 		_autotest_end()
+
+
+## Итог матча в профиль. Продолженный матч — тот же самый (rules.match_id): победа, рейтинг и «сыгран матч»
+## засчитываются на первом финише, а потом добавляется только опыт сверх уже полученного.
+func _match_result(won: bool, amount: int, rated: bool = true) -> String:
+	var last: Dictionary = Profile.last_result
+	var again: bool = rules.match_id != 0 and int(last.get("id", 0)) == rules.match_id
+	var had: int = int(last.get("xp", 0)) if again else 0
+	if not again:
+		progress.match_end(won, rated)
+	Profile.last_result = {"id": rules.match_id, "xp": maxi(had, amount)}
+	if autotest:
+		print("[autotest] RESULT match=%d again=%s won=%s matches=%d wins=%d" % [rules.match_id, again, won, int(Profile.stats.get("match", 0)), int(Profile.stats.get("win", 0))])
+	return _award_xp(maxi(0, amount - had))
+
+
+## Кнопки экрана итогов. key и reached — предел режима и сколько уже набрано.
+func _show_over(key: String, reached: int, can_continue: bool = true) -> void:
+	var host := multiplayer.is_server()
+	rematch_btn.visible = host and not quick
+	lobby_back_btn.visible = is_net_host() and not quick
+	can_continue = can_continue and not quick and not rules.locked
+	continue_btn.visible = host and can_continue
+	continue_btn.text = _continue_text(key, reached)
+	over_wait.visible = not host and not quick
+	over_wait.text = "Хост решает: играть дальше или закончить" if can_continue else "Ждём, что выберет хост"
+	# таблица на 6–8 танков и все кнопки должны поместиться в 720 точек высоты
+	over_label.add_theme_font_size_override("font_size", clampi(215 / (over_label.text.count("\n") + 1), 14, OVER_FONT))
+	over_panel.visible = true
+
+
+func _continue_text(key: String, reached: int) -> String:
+	var now: int = rules.lim(key, 0)
+	if key == "time":
+		return tr("Продолжить ещё %d мин") % now if now > 0 and arena.time_over() else tr("Продолжить матч")
+	if now == 0 or reached < now:
+		return tr("Продолжить матч")
+	var next: int = rules.next_limit(key, reached)
+	if key == "waves":
+		return tr("Продолжить до волны %d") % next
+	return (tr("Продолжить до %d голов") if football.on and mode == "duel" else tr("Продолжить до %d побед")) % next
+
+
+## Все: итоги закрываются, матч идёт дальше.
+func close_over() -> void:
+	over_panel.visible = false
+	recap_panel.visible = false
+	center_label.text = ""
+	flash_text(tr("Играем дальше!"), 1.6)
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_continue() -> void:
+	if phase != Phase.MATCH_OVER:
+		return  # вернувшийся и ждущий получит снимок
+	close_over()
+	phase = Phase.ROUND_END
+	_update_duel_hud()
+
+
+## Хост: «Продолжить» на экране итогов.
+func host_continue() -> void:
+	if not multiplayer.is_server() or phase != Phase.MATCH_OVER or quick or rules.locked:
+		return
+	_round_tok += 1
+	if mode == "arena":
+		arena.host_continue()
+		return
+	var top: int = wins.values().max()
+	if wins_to_win() > 0 and top >= wins_to_win():
+		rules.host_extend("wins", top)
+	rpc_continue.rpc()
+	rejoin.host_resume_waiting()
+	if not pending_picks.is_empty():
+		_host_show_picks()
+	elif _due_winner != -1:
+		_host_offer_picks(_due_winner)
+	else:
+		_host_next_round()
+
+
+func can_finish() -> bool:
+	return multiplayer.is_server() and not quick and not rules.locked and not tutorial.on \
+		and phase in [Phase.COUNTDOWN, Phase.FIGHT, Phase.ROUND_END, Phase.PICK]
+
+
+## Хост: закончить матч прямо сейчас и показать итоги (меню паузы).
+func host_finish_match() -> void:
+	if not can_finish():
+		return
+	_round_tok += 1
+	if mode == "arena":
+		arena.host_finish()
+		return
+	round_over_sent = true
+	var top: int = wins.values().max()
+	rpc_match_over.rpc(wins.find_key(top) if wins.values().count(top) == 1 else -1)
+
+
+var last_xp := ""   # строка опыта за последний матч: её показывает турнир
 
 
 ## Опыт профиля за матч. Возвращает строку для экрана итогов.
@@ -3478,6 +3699,8 @@ func _award_xp(amount: int) -> String:
 	var txt := tr("\n\n+%d опыта · уровень профиля %d") % [amount, Profile.level()]
 	if opened.size() > 0:
 		txt += "\nОткрыто: " + ", ".join(opened)
+	last_xp = txt.strip_edges()
+	if opened.size() > 0:
 		profiles[multiplayer.get_unique_id()] = Profile.public_info()
 	if autotest:
 		print("[autotest] profile +%d xp, level %d, opened %s" % [amount, Profile.level(), opened])
@@ -3645,6 +3868,7 @@ func _autostart(m: String) -> void:
 		"race": _lobby_start_race()
 		"football": _lobby_start_football()
 		"hill": _lobby_start_hill()
+		"tour": tour.host_start(_lobby_humans())
 		_: _lobby_start_duel()
 
 
@@ -3670,6 +3894,7 @@ func _on_peer_disconnected(id: int) -> void:
 			for opts in arena.pending[id]:
 				arena.rpc_arena_card.rpc(id, opts[rng.randi_range(0, opts.size() - 1)])
 			arena.pending[id] = []
+		tour.broadcast()
 
 
 @rpc("authority", "call_local", "reliable")
@@ -3743,9 +3968,9 @@ const MODE_NOTES := [
 	"Две команды по двое; если людей меньше — боты в пару.",
 	"Фигуры дают опыт, 8 характеристик и дерево классов до 45 уровня.",
 	"Стройка базы между раундами, в бою — украсть флаг врага.",
-	"2 круга по чекпоинтам, без стрельбы — только предметы из капсул.",
+	"Круги по чекпоинтам, без стрельбы — только предметы из капсул.",
 	"Две команды, боты добирают до 2 на 2. Уничтоженный танк вернётся через 3 секунды — решают только голы.",
-	"До 4 танков, каждый сам за себя. 20 очков — раунд. Пока на горе соперник, очков нет никому.",
+	"До 4 танков, каждый сам за себя. Очко за секунду на горе. Пока на горе соперник, очков нет никому.",
 ]
 
 
@@ -3940,8 +4165,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if (event is InputEventKey or event is InputEventJoypadButton) and event.pressed and not event.is_echo():
 		if settings_panel != null and settings_panel.visible:
 			return
-		if event.is_action_pressed("cards") and mode == "arena" and phase == Phase.FIGHT:
-			arena_tab_open = not arena_tab_open
+		if event.is_action_pressed("cards") and not (event is InputEventKey and event.alt_pressed) and scoreboard.press():
 			return
 		if event.is_action_pressed("pause") and phase in [Phase.COUNTDOWN, Phase.FIGHT, Phase.ROUND_END, Phase.PICK]:
 			_set_pause(not pause_open)
@@ -4144,6 +4368,7 @@ func _set_pause(on: bool) -> void:
 func _refresh_pause() -> void:
 	pause_music_btn.text = "Музыка: вкл" if Profile.music_on else "Музыка: выкл"
 	pause_lobby_btn.visible = is_net_host()
+	pause_finish_btn.visible = can_finish()
 	pause_resume_btn.text = ControlsScript.kt("Продолжить (Esc)")
 
 
@@ -4184,6 +4409,8 @@ func host_back_to_lobby() -> void:
 @rpc("authority", "call_local", "reliable")
 func rpc_back_to_lobby() -> void:
 	rejoin.forget()
+	tour.stop()
+	recap_panel.visible = false
 	hide_round_panel()
 	close_card_screen()
 	arena_tab_open = false
@@ -4281,7 +4508,17 @@ func _soak_next() -> void:
 		_: _start_bot_match()
 
 
+var auto_continue := 0   # отладка: --auto-continue=N — хост N раз жмёт «Продолжить» на итогах
+
+
 func _autotest_end() -> void:
+	if auto_continue > 0:
+		auto_continue -= 1
+		if multiplayer.is_server():
+			get_tree().create_timer(8.0).timeout.connect(func() -> void:
+				print("[autotest] CONTINUE «%s» %s" % [continue_btn.text, continue_btn.visible])
+				host_continue())
+		return
 	if not soak_list.is_empty() or soak_runs > 0:
 		var tok := _soak_token
 		get_tree().create_timer(1.0).timeout.connect(func() -> void:
@@ -4366,7 +4603,7 @@ func _back_to_menu(msg: String) -> void:
 # ---------- Интерфейс ----------
 
 func _show_menu(msg: String) -> void:
-	if phase == Phase.MATCH_OVER and over_panel.visible:
+	if phase == Phase.MATCH_OVER and (over_panel.visible or tour.finished()):
 		rejoin.forget()  # матч доигран — возвращаться некуда
 	rejoin_btn.visible = rejoin.available()
 	phase = Phase.MENU
@@ -4382,6 +4619,7 @@ func _show_menu(msg: String) -> void:
 	football.stop()
 	hill.stop()
 	tutorial.stop()
+	tour.stop()
 	arena.stop()
 	_clear_world()
 	set_world(DUEL_RECT, LAYOUTS[0]["walls"])
@@ -4415,6 +4653,7 @@ func _show_lobby(is_host: bool) -> void:
 	lobby_cards.visible = is_host
 	lobby_opts["panel"].visible = is_host
 	lobby_start_btn.visible = is_host
+	lobby_tour_btn.visible = is_host
 	lobby_wait_label.visible = not is_host
 	_refresh_settings()
 	invite_btn.visible = is_host and Net.mode == "steam"
@@ -4457,12 +4696,12 @@ func _update_duel_hud() -> void:
 		var parts: Array = []
 		for t in team_ids():
 			parts.append("%s: %d" % [_team_name(t), int(wins.get(t, 0))])
-		score_label.text = "   ".join(parts) + tr("     (до %d побед)") % wins_to_win()
+		score_label.text = "   ".join(parts) + _goal_long()
 		cards_left.text = _cards_text(multiplayer.get_unique_id())
 		cards_right.text = ""
 		return
-	score_label.text = football.hud_text() if football.on else tr("%s  %d  :  %d  %s     (до %d побед)") % [
-		_team_name(0), wins[0], wins[1], _team_name(1), wins_to_win()]
+	score_label.text = football.hud_text() if football.on else "%s  %d  :  %d  %s" % [
+		_team_name(0), wins[0], wins[1], _team_name(1)] + _goal_long()
 	for t in 2:
 		var parts: Array = []
 		for id in team_members(t):
@@ -4625,10 +4864,19 @@ func _refresh_poly_panel() -> void:
 
 
 func _cards_text(id: int) -> String:
-	var out: Array = []
-	for c in cards_taken.get(id, []):
-		out.append(Cards.get_card(c)["name"])
+	const FIT := 24   # столько строк помещается сбоку
+	var out := card_names(cards_taken.get(id, []))
+	if out.size() > FIT:
+		out = [tr("ещё %d") % (out.size() - FIT + 1)] + out.slice(1 - FIT)
 	return "\n".join(out)
+
+
+## Названия карточек по порядку; повторы (бывают в длинных матчах) — одной строкой «Рельса ×2».
+func card_names(ids: Array) -> Array:
+	var n := {}
+	for c in ids:
+		n[c] = int(n.get(c, 0)) + 1
+	return n.keys().map(func(c): return tr(str(Cards.get_card(c)["name"])) + (" ×%d" % n[c] if n[c] > 1 else ""))
 
 
 func _card_button(card_id: String, min_size: Vector2, font: int, prefix: String) -> Button:
@@ -4792,6 +5040,11 @@ func _build_ui() -> void:
 	progress_btn.custom_minimum_size = Vector2(280, 38)
 	progress_btn.add_theme_font_size_override("font_size", 16)
 	mid.add_child(progress_btn)
+	var tb := _bar_button("Турнир", 130, Color(0.2, 0.36, 0.5), func() -> void: tour.open_setup(true))
+	tb.custom_minimum_size = Vector2(130, 38)
+	tb.add_theme_font_size_override("font_size", 16)
+	tb.tooltip_text = "Несколько разных режимов подряд с общим счётом."
+	mid.add_child(tb)
 	var mk := _bar_button("Рынок карт", 160, Color(0.18, 0.3, 0.24), func() -> void: market.open())
 	mk.custom_minimum_size = Vector2(160, 38)
 	mk.add_theme_font_size_override("font_size", 16)
@@ -4831,7 +5084,7 @@ func _build_ui() -> void:
 		(bb as Button).add_theme_font_size_override("font_size", 17)
 	var help := _make_label(14)
 	help_label = help
-	help.text = "WASD — езда · мышь — прицел · ЛКМ/пробел — огонь · ПКМ/E — способность · R — перезарядка · Shift — ускорение (арена)"
+	help.text = "WASD — езда · мышь — прицел · ЛКМ/пробел — огонь · ПКМ/E — способность · R — перезарядка · Shift — ускорение (арена) · Tab — таблица"
 	help.modulate = Color(1, 1, 1, 0.45)
 	help.position = Vector2(0, 674)
 	help.size = Vector2(1280, 20)
@@ -5001,6 +5254,9 @@ func _build_ui() -> void:
 	lbox.add_child(lrow)
 	lobby_start_btn = _bar_button("", 340, Color("3fae5a"), func() -> void: call(MENU_MODES[lobby_mode][5]))
 	lrow.add_child(lobby_start_btn)
+	lobby_tour_btn = _bar_button("Турнир", 170, Color(0.2, 0.36, 0.5), func() -> void: tour.open_setup(false))
+	lobby_tour_btn.tooltip_text = "Несколько разных режимов подряд с общим счётом."
+	lrow.add_child(lobby_tour_btn)
 	invite_btn = _bar_button("Пригласить друга в Steam", 300, Color("ff8a3d"), Net.invite_friend)
 	lrow.add_child(invite_btn)
 	var lexit := _bar_button("Выйти из лобби", 200, Color(0.38, 0.14, 0.12), func() -> void: _back_to_menu(""))
@@ -5201,8 +5457,14 @@ func _build_ui() -> void:
 	# --- конец матча ---
 	over_panel = _overlay(0.7)
 	var obox := _card_box(over_panel, 10, 460)
-	over_label = _make_label(30)
+	over_label = _make_label(OVER_FONT)
 	obox.add_child(over_label)
+	over_wait = _make_label(16)
+	over_wait.modulate = Color(1, 1, 1, 0.7)
+	obox.add_child(over_wait)
+	continue_btn = _make_button("", host_continue)
+	_style_bar(continue_btn, Color("3fae5a"))
+	obox.add_child(continue_btn)
 	rematch_btn = _make_button("Реванш", _rematch)
 	obox.add_child(rematch_btn)
 	obox.add_child(_make_button("Итоги матча", show_recap))
@@ -5219,7 +5481,11 @@ func _build_ui() -> void:
 	recap_box.size = Vector2(1160, 670)
 	recap_box.add_theme_constant_override("separation", 10)
 	recap_panel.add_child(recap_box)
+	scoreboard = ScoreboardScript.new()
+	scoreboard.game = self
+	ui.add_child(scoreboard)
 	tutorial.build_ui(ui)
+	tour.build_ui()
 	# растягиваемый интерфейс: меню — колонкой по центру, HUD — по краям экрана
 	for pnl in [menu_panel, garage_panel, recap_panel]:
 		UiFit.frame(pnl)
@@ -5309,7 +5575,11 @@ func _build_ui() -> void:
 		_refresh_pause())
 	pzbox.add_child(pause_music_btn)
 	pzbox.add_child(_make_button("Папка с логами сети (F3 — таблица)", func() -> void: diag.open_logs_folder()))
-	pause_lobby_btn = _make_button("Завершить матч — все в лобби", func() -> void:
+	pause_finish_btn = _make_button("Закончить матч и показать итоги", func() -> void:
+		_set_pause(false)
+		host_finish_match())
+	pzbox.add_child(pause_finish_btn)
+	pause_lobby_btn = _make_button("Прервать матч — все в лобби", func() -> void:
 		_set_pause(false)
 		host_back_to_lobby())
 	pzbox.add_child(pause_lobby_btn)
@@ -5326,12 +5596,16 @@ const HINTS := {
 	"ffa_arena": "«Арена»: собирайте жёлтую энергию — растёт уровень, за уровни копятся карточки (выбор — Tab или после гибели).\nНа 5-м уровне — класс. Shift — ускорение за энергию. У лидера корона: за него больше очков.",
 	"coop": "«Оборона»: вместе против волн врагов. После каждой волны все берут карточку, павшие возвращаются.\nКаждая 5-я волна — босс, за него трофей-способность. Колёсико мыши (G) — метка для союзников.",
 	"poly": "«Полигон»: стреляйте по фигурам за опыт. Клавиши 1–8 или панель слева — прокачка характеристик.\nНа 15, 30 и 45 уровне — новый класс (Tab). После гибели остаётся 60% опыта.",
-	"race": "«Гонки»: проезжайте чекпоинты по порядку (жёлтое кольцо и стрелка у танка), 2 круга — первый на финише выигрывает заезд.\nСтрельбы нет: подбирайте капсулы с предметами и применяйте их ЛКМ или E (нитро, дрон, ЭМИ-мина, щит…). Отстающим выпадают предметы сильнее. Грязь тормозит, на льду заносит, жёлтые стрелки ускоряют.",
+	"race": "«Гонки»: проезжайте чекпоинты по порядку (жёлтое кольцо и стрелка у танка) — первый на финише выигрывает заезд.\nСтрельбы нет: подбирайте капсулы с предметами и применяйте их ЛКМ или E (нитро, дрон, ЭМИ-мина, щит…). Отстающим выпадают предметы сильнее. Грязь тормозит, на льду заносит, жёлтые стрелки ускоряют.",
 	"live": "Живая карта: в портал заезжайте танком или стреляйте — вылетит из второго того же цвета.\nСтальные стены с полосами ездят и толкают танки, снаряды от них отскакивают. Лента тащит по стрелкам.",
 	"football": "«Футбол»: забейте мяч в чужие ворота — его толкают и корпус, и выстрелы, и взрывы. Нужное число голов написано вверху.\nПосле гола пропустившие берут карточку. Уничтоженный танк вернётся через 3 секунды: это шанс для атаки, но очков за него нет.",
-	"hill": "«Царь горы»: стойте в круге в центре карты. Пока вы там один, капает по очку в секунду; если рядом соперник — гора спорная и очков нет никому.\n20 очков — раунд, остальные берут карточку. Уничтоженный танк вернётся через 3 секунды.",
+	"hill": "«Царь горы»: стойте в круге в центре карты. Пока вы там один, капает по очку в секунду; если рядом соперник — гора спорная и очков нет никому.\nКто первым наберёт нужные очки, выигрывает раунд, остальные берут карточку. Уничтоженный танк вернётся через 3 секунды.",
 	"siege": "«Штурм»: сейчас стройка. Выберите внизу постройку и ставьте ЛКМ на своей базе (ПКМ или R — повернуть стену).\n«Улучшить танк» — карточка до конца матча. В бою везите вражеский флаг к себе на базу; монеты копятся до следующей стройки. Свои стены пропускают своих. Колёсико (G) — метка союзникам.",
 }
+
+
+func _hint_text(key: String) -> String:
+	return ControlsScript.kt(HINTS[key]) + "\n" + ControlsScript.kt("Держите Tab — таблица: счёт и карточки всех игроков.")
 
 
 func maybe_show_hint(key: String) -> void:
@@ -5358,7 +5632,7 @@ func maybe_show_hint(key: String) -> void:
 	box.add_theme_constant_override("separation", 8)
 	p.add_child(box)
 	var l := Label.new()
-	l.text = ControlsScript.kt(HINTS[key])
+	l.text = _hint_text(key)
 	p.set_meta("key", key)
 	p.set_meta("label", l)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -5381,7 +5655,7 @@ func maybe_show_hint(key: String) -> void:
 
 ## Подсказки с названиями кнопок: переписать, когда взяли геймпад или вернулись к мыши.
 func refresh_key_hints() -> void:
-	help_label.text = ControlsScript.kt("WASD — езда · мышь — прицел · ЛКМ/пробел — огонь · ПКМ/E — способность · R — перезарядка · Shift — ускорение (арена)")
+	help_label.text = ControlsScript.kt("WASD — езда · мышь — прицел · ЛКМ/пробел — огонь · ПКМ/E — способность · R — перезарядка · Shift — ускорение (арена) · Tab — таблица")
 	_refresh_pause()
 	tutorial.refresh_text()
 	if card_screen_open() and _cs_ready:
@@ -5389,7 +5663,7 @@ func refresh_key_hints() -> void:
 	for b in pick_row.get_children():
 		b.queue_redraw()
 	if is_instance_valid(hint_panel) and hint_panel.has_meta("key"):
-		hint_panel.get_meta("label").text = ControlsScript.kt(HINTS[hint_panel.get_meta("key")])
+		hint_panel.get_meta("label").text = _hint_text(hint_panel.get_meta("key"))
 		hint_panel.get_meta("btn").text = "Понятно (B)" if ControlsScript.pad else "Понятно"
 	refresh_arena_hud()
 
@@ -5946,6 +6220,8 @@ func _update_presence() -> void:
 	var n := names.size()
 	if tutorial.on:
 		t = "Проходит обучение"
+	elif tour.on:
+		t = tr("Турнир · матч %d из %d") % [mini(tour.idx + 1, tour.plan.size()), tour.plan.size()]
 	elif lobby_panel.visible:
 		t = tr("В лобби (%d/%d) — можно присоединиться") % [n, MAX_PLAYERS]
 	elif phase != Phase.MENU:
@@ -6126,6 +6402,7 @@ func _quick_swap_in() -> void:
 	var saved_stats: Dictionary = stats.duplicate(true)
 	var saved_wins: Dictionary = wins.duplicate(true)
 	var saved_round := round_num
+	var saved_recap: Dictionary = recap.pack()
 	var p: Array = players.duplicate()
 	var t: Dictionary = teams.duplicate()
 	var joined: Array = []
@@ -6163,6 +6440,7 @@ func _quick_swap_in() -> void:
 	stats = saved_stats
 	wins = saved_wins
 	round_num = saved_round
+	recap.restore(saved_recap)
 	rpc_sync_cards.rpc(cards_taken)
 	for id in joined:
 		rpc_flash.rpc(tr("%s присоединился") % names[id])

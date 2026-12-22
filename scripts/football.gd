@@ -189,6 +189,8 @@ func _host_ball() -> void:
 		var scored: int = tids[1 - side]
 		if game.autotest:
 			print("[football] гол за %.0f с, сторона %d, касался %d, команда %d" % [clock, side, last_touch, scored])
+		if int(game.teams.get(last_touch, -1)) == scored:
+			game.recap.on_objective(last_touch)   # автогол никому не засчитываем
 		rpc_goal.rpc(side, scored, last_touch)
 		game._host_finish_round(scored)
 	elif clock >= TIME:
@@ -534,7 +536,8 @@ func _ai_ability(t: CharacterBody2D) -> bool:
 	var low: bool = t.hp < float(t.st["max_hp"]) * 0.6
 	match str(t.st.get("ability", "block")):
 		"repair", "aura": return low
-		"pulse", "volley", "mine": return d < 200.0
+		"pulse", "volley": return d < 200.0
+		"mine": return d < 300.0
 		"block", "shield", "mirror": return d < 320.0 and low
 		"dash", "blink", "wall": return false   # рывок — только в мяч, остальное ботам тут мешает
 	return d < 420.0
@@ -551,8 +554,8 @@ func hud_text() -> String:
 	var tids: Array = game.team_ids()
 	if tids.size() < 2:
 		return ""
-	return tr("%s  %d  :  %d  %s     (до %d голов)   %s") % [game._team_name(tids[0]), int(game.wins.get(tids[0], 0)),
-		int(game.wins.get(tids[1], 0)), game._team_name(tids[1]), game.wins_to_win(), clock_text(TIME - clock)]
+	return tr("%s  %d  :  %d  %s") % [game._team_name(tids[0]), int(game.wins.get(tids[0], 0)),
+		int(game.wins.get(tids[1], 0)), game._team_name(tids[1])] + (tr("     (до %d голов)   ") % game.wins_to_win() if game.wins_to_win() > 0 else tr("     (без конца)   ")) + clock_text(TIME - clock)
 
 
 func under_hud(r: Rect2) -> bool:

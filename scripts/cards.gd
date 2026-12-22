@@ -156,7 +156,7 @@ const CARDS := [
 	{"id": "bouncer", "name": "Попрыгунчик", "desc": "+3 рикошета\n+5% урона", "color": Color("7affc4")},
 	{"id": "nova", "name": "Последний довод", "desc": "при гибели танк\nвзрывается:\n45 урона вокруг", "color": Color("ffb000")},
 	{"id": "ab_dash", "name": "Рывок", "desc": "СПОСОБНОСТЬ (ПКМ / E)\nрезкий бросок вперёд\nперезарядка 4 с", "color": Color("6effe0")},
-	{"id": "ab_mine", "name": "Мина", "desc": "СПОСОБНОСТЬ (ПКМ / E)\nставит мину позади:\n55 урона по площади\nперезарядка 5 с", "color": Color("ff9f5a")},
+	{"id": "ab_mine", "name": "Мина", "desc": "СПОСОБНОСТЬ (ПКМ / E)\n3 мины позади, по 65 урона,\nвраг видит их только вблизи\nперезарядка 5 с", "color": Color("ff9f5a")},
 	{"id": "ab_repair", "name": "Ремкомплект", "desc": "СПОСОБНОСТЬ (ПКМ / E)\n+40 здоровья сразу\nперезарядка 14 с", "color": Color("8aff8a")},
 	{"id": "ab_pulse", "name": "Импульс", "desc": "СПОСОБНОСТЬ (ПКМ / E)\nотталкивает и замедляет\nврагов рядом на 2 с\nперезарядка 10 с", "color": Color("b48aff")},
 	{"id": "ab_volley", "name": "Круговой залп", "desc": "СПОСОБНОСТЬ (ПКМ / E)\n12 снарядов во все\nстороны, перезарядка 6 с", "color": Color("ffd36b")},
@@ -379,6 +379,14 @@ func random_options(count: int, rng: RandomNumberGenerator, owned: Array = [], p
 	var fresh: Array = ids.filter(func(x): return not owned.has(x))
 	if fresh.size() >= count + 2:
 		ids = fresh
+	elif enabled(ids).size() > count:
+		# длинный матч: новых почти не осталось — добавляем повторы, но только те, что ещё что-то дают
+		var s := base_stats()
+		for c in owned:
+			apply(s, str(c))
+		var useful: Array = ids.filter(func(x): return not owned.has(x) or _changes(s, str(x)))
+		if useful.size() >= count:
+			ids = useful
 	var out: Array = []
 	var syn := available_synergies(owned)
 	if syn.size() > 0 and rng.randf() < 0.7:
@@ -388,6 +396,13 @@ func random_options(count: int, rng: RandomNumberGenerator, owned: Array = [], p
 		out.append(ids[i])
 		ids.remove_at(i)
 	return out
+
+
+## Даст ли карточка хоть что-нибудь танку с такими характеристиками.
+func _changes(s: Dictionary, card_id: String) -> bool:
+	var after := s.duplicate()
+	apply(after, card_id)
+	return after != s
 
 
 func class_ids() -> Array:

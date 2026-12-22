@@ -553,7 +553,8 @@ func _ai_think(delta: float) -> Array:
 		var d := position.distance_to(enemy.position)
 		match str(st.get("ability", "block")):
 			"repair", "aura": ab = hp < float(st["max_hp"]) * 0.55
-			"pulse", "volley", "mine": ab = d < 230.0
+			"pulse", "volley": ab = d < 230.0
+			"mine": ab = d < 330.0   # заранее, пока враг не подъехал вплотную
 			"block": ab = d < 320.0 and hp < float(st["max_hp"]) * 0.7
 			"mirror": pass   # ниже: по подлетающему снаряду
 			"wall": ab = d < 450.0 and hp < float(st["max_hp"]) * 0.8
