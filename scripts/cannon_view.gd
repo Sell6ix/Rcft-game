@@ -396,7 +396,8 @@ func _draw_air() -> void:
 			var pts := PackedVector2Array()
 			for j in 7:
 				pts.append(p + Vector2(-dir * L * j / 6.0, sin(j * 0.9 + a["s"] + _time * 2.0) * 3.5))
-			_over.draw_polyline(pts, Color(1, 1, 1, 0.1 + 0.32 * k), 2.4)
+			_over.draw_set_transform(Vector2.ZERO)
+			_over.draw_polyline(pts, Color(1, 1, 1, 0.12 + 0.38 * k), 3.0)
 		else:
 			var r: float = 4.6 * a["z"]
 			_over.draw_set_transform(p, _time * 3.0 * a["z"] + a["s"], Vector2(1.0, 0.55 if theme != 2 else 1.0))

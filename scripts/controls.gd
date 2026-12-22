@@ -155,8 +155,8 @@ const PAD_WORDS := {
 		["быстрый клик", "быстрое нажатие"], ["нажмите Tab", "нажмите Y"], ["Tab", "Y"], ["Shift —", "A —"],
 		["Esc → «", "Start → «"], ["F3 — скрыть", "Back — скрыть"],
 		["Продолжить (Esc)", "Продолжить (Start)"],
-		["«Канонада»: зажмите левую кнопку мыши и тяните от танка — направление и сила выстрела. Пробел — огонь.\nСтрелки — точная наводка, A / D — проехать немного в свой ход, колёсико или 1–9 — снаряд. Ветер сносит снаряды, взрывы роют холмы, упасть с высоты больно.",
-			"«Канонада»: правый стик — направление, левый стик вверх и вниз — сила, RT — огонь.\nКрестовина — точная наводка, левый стик вбок — проехать немного в свой ход, LB / RB — снаряд. Ветер сносит снаряды, взрывы роют холмы, упасть с высоты больно."],
+		["«Канонада»: зажмите левую кнопку мыши и тяните от танка — направление и сила выстрела. Пробел — огонь.\nСтрелки — точная наводка, A / D — проехать немного в свой ход, колёсико или 1–9 — снаряд. Ветер сносит снаряды, взрывы роют холмы, упасть с высоты больно. Набор оружия каждый раунд новый.",
+			"«Канонада»: правый стик — направление, левый стик вверх и вниз — сила, RT — огонь.\nКрестовина — точная наводка, левый стик вбок — проехать немного в свой ход, LB / RB — снаряд. Ветер сносит снаряды, взрывы роют холмы, упасть с высоты больно. Набор оружия каждый раунд новый."],
 		["Пробел", "RT"],
 	],
 	"en": [
@@ -179,8 +179,8 @@ const PAD_WORDS := {
 		["quick click", "quick press"], ["Tab", "Y"], ["Shift —", "A —"],
 		["Esc → «", "Start → «"], ["F3 — hide", "Back — hide"],
 		["Resume (Esc)", "Resume (Start)"],
-		["«Cannonade»: hold the left mouse button and drag away from the tank: direction and power. Space — fire.\nArrows — fine aim, A / D — drive a little on your turn, wheel or 1–9 — shell. Wind pushes shells, blasts dig the hills, and falling hurts.",
-			"«Cannonade»: right stick — direction, left stick up and down — power, RT — fire.\nD-pad — fine aim, left stick sideways — drive a little on your turn, LB / RB — shell. Wind pushes shells, blasts dig the hills, and falling hurts."],
+		["«Cannonade»: hold the left mouse button and drag away from the tank: direction and power. Space — fire.\nArrows — fine aim, A / D — drive a little on your turn, wheel or 1–9 — shell. Wind pushes shells, blasts dig the hills, and falling hurts. The set of weapons is new every round.",
+			"«Cannonade»: right stick — direction, left stick up and down — power, RT — fire.\nD-pad — fine aim, left stick sideways — drive a little on your turn, LB / RB — shell. Wind pushes shells, blasts dig the hills, and falling hurts. The set of weapons is new every round."],
 		["Space", "RT"],
 	],
 }
