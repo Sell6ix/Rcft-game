@@ -3,8 +3,8 @@ extends "res://scripts/score_mode.gd"
 ## Если на горе танки разных команд — она спорная и очков не даёт никому.
 
 const WINS := 3
-const TARGET := 20.0         # очков на победу в раунде
-const TIME := 120.0          # потом побеждает лидер, при равенстве — играем до первого отрыва
+var TARGET := 20.0           # очков на победу в раунде (правило хоста)
+var TIME := 120.0            # потом побеждает лидер, при равенстве — играем до первого отрыва
 const R := 135.0             # радиус горы
 const NOBODY := -1
 const CONTESTED := -2
@@ -47,6 +47,8 @@ func reset_round() -> void:
 
 func build_round(rnum: int, seed: int) -> void:
 	reset_round()
+	TARGET = float(game.rules.lim("pts", 20))
+	TIME = maxf(60.0, TARGET * 6.0)
 	var m: Dictionary = MAPS[posmod(seed, MAPS.size())]
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--hill-map="):
@@ -178,7 +180,7 @@ func hud_text() -> String:
 
 ## Победы в раундах — столбиком справа.
 func wins_text() -> String:
-	var lines: Array = [tr("Раунды (до %d):") % game.wins_to_win()]
+	var lines: Array = [tr("Раунды (до %d):") % game.wins_to_win() if game.wins_to_win() > 0 else tr("Раунды (без конца):")]
 	for t in game.team_ids():
 		lines.append("%s — %d" % [game._team_name(t), int(game.wins.get(t, 0))])
 	return "\n".join(lines)

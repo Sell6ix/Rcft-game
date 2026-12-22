@@ -123,6 +123,7 @@ func cp_pos(i: int) -> Vector2:
 ## Начало заезда (у всех). Строит трассу и ставит танки на старт.
 func build_round(rnum: int, p_track: int) -> void:
 	track = p_track % TRACKS.size()
+	laps = game.rules.lim("laps", 2)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--race-track="):
 			track = int(a.substr(13)) % TRACKS.size()
@@ -557,7 +558,7 @@ func hud_text() -> String:
 	for t in game.team_ids():
 		parts.append("%s %d" % [game._team_name(t), int(game.wins.get(t, 0))])
 	var head: String = tr("%s · круг %d/%d · место %d/%d") % [cur()["name"], mini(int(lap.get(me, 0)) + 1, laps), laps, place, st.size()] if place > 0 else cur()["name"]
-	return head + "     победы: " + ", ".join(parts) + tr(" (до %d)") % game.wins_to_win()
+	return head + "     победы: " + ", ".join(parts) + game.goal_short()
 
 
 ## Подпись к предмету, который сработает следующим.
