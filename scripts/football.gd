@@ -15,6 +15,9 @@ const BR := 26.0                          # радиус мяча
 const MAX_V := 950.0
 const POST_R := 9.0
 const SAVE_WAIT := 0.5                    # мяч отбит, если через столько уже не летит в ворота
+const JAM_R := 70.0                       # мяч зажат у борта, если не ушёл дальше этого
+const JAM_T := 1.5                       # за столько секунд
+const JAM_V := 520.0                      # с такой скоростью он выскакивает в поле
 const SEND_EVERY := 2                     # 30 раз в секунду
 
 var bpos := Vector2.ZERO
@@ -28,6 +31,8 @@ var _rot := Basis()              # как повёрнут мяч (рисуно�
 var last_touch := 0              # кто коснулся последним
 var by_shot := false             # хост: последнее касание — снаряд или взрыв, а не корпус
 var _touch_x := 0.0              # хост: где был мяч при последнем касании
+var _jam_at := Vector2.ZERO      # хост: где мяч застрял
+var _jam_t := 0.0
 var _save: Array = []            # хост: [кто закрыл ворота, когда засчитать]
 var _row := 0                    # свои голы подряд в этом матче
 var _row_match := 0
@@ -71,6 +76,7 @@ func reset_round() -> void:
 	_hold = 0.0
 	last_touch = 0
 	by_shot = false
+	_jam_t = 0.0
 	_save = []
 	_touch_team.clear()
 	_goal_t = -1.0
@@ -185,6 +191,7 @@ func _host_ball() -> void:
 		_send_ball()
 	if not live() or game.round_over_sent:
 		return
+	_unjam()
 	if not _save.is_empty() and clock >= float(_save[1]):
 		if not _threat(side_of(int(game.teams.get(_save[0], -1)))):
 			game.progress.give(_save[0], "save")
@@ -353,6 +360,25 @@ func _hit_props() -> void:
 		_bounce(n, maxf(0.0, BR - (bpos - (r["point"] as Vector2)).dot(n)))
 
 
+## Танки зажали мяч у борта и толкают навстречу друг другу: он выскакивает в поле.
+func _unjam() -> void:
+	var f := FIELD
+	var wall := minf(bpos.y - f.position.y, f.end.y - bpos.y) < BR + 14.0
+	if not wall or bpos.distance_to(_jam_at) > JAM_R:
+		_jam_at = bpos
+		_jam_t = 0.0
+		return
+	_jam_t += get_physics_process_delta_time()
+	if _jam_t < JAM_T:
+		return
+	_jam_t = 0.0
+	if not game.tanks.values().any(func(t): return t.visible and t.position.distance_to(bpos) < BR + t.radius + 10.0):
+		return
+	bvel = Vector2(0.0, JAM_V if bpos.y < f.get_center().y else -JAM_V)
+	_thud(400.0)
+	_send_ball()
+
+
 ## Вызывать до того, как мяч получит новую скорость.
 func _touched(id: int, shot: bool) -> void:
 	var team := int(game.teams.get(id, -1))
@@ -386,7 +412,7 @@ func bullet_touch(b: Node2D) -> bool:
 	var dir: Vector2 = (b.dir * 0.7 + n * 0.3).normalized()
 	if host:
 		_touched(b.owner_id, true)
-	bvel = (bvel + dir * clampf(110.0 + float(b.damage) * 5.0, 140.0, 620.0)).limit_length(MAX_V)
+	bvel = (bvel + dir * clampf(110.0 + float(b.damage) * 5.0, 140.0, 620.0) * b.kick).limit_length(MAX_V)
 	_thud(400.0)
 	if not host:
 		b.visible = false   # сам снаряд уберёт хост

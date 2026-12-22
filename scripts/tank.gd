@@ -472,8 +472,16 @@ func _ai_think(delta: float) -> Array:
 	var fire := false
 	var fire_range := float(st.get("bullet_speed", 560.0)) * minf(1.2, float(st.get("bullet_life", 6.0)) * 0.9) if float(st.get("bullet_life", 6.0)) < 2.0 else 700.0
 	var skill: int = clampi(game.bot_skill, 0, 2)
+	var poly: bool = game.mode == "arena" and game.arena.submode == "poly"
+	var aim := Vector2.ZERO
+	if enemy:
+		aim = enemy.position
+		if poly:
+			# в чистом поле бьём на упреждение, чем сложнее бот — тем точнее
+			fire_range = game.arena.poly.shot_range(st) * 0.95
+			aim += game.arena.poly.enemy_velocity(enemy) * position.distance_to(aim) / float(st["bullet_speed"]) * [0.2, 0.6, 0.95][skill]
 	if enemy and position.distance_to(enemy.position) < fire_range:
-		var want := (enemy.position - position).angle()
+		var want := (aim - position).angle()
 		turret_angle = rotate_toward(turret_angle, want, [2.0, 3.5, 5.5][skill] * delta)
 		var space := get_world_2d().direct_space_state
 		var q := PhysicsRayQueryParameters2D.create(position, enemy.position, 1)  # чужие стены «Штурма» не мешают целиться — бот их пробивает
@@ -486,6 +494,8 @@ func _ai_think(delta: float) -> Array:
 		if clear and absf(wrapf(want - turret_angle, -PI, PI)) < [0.22, 0.12, 0.07][skill] and _ai_fire_delay <= 0.0:
 			fire = true
 			_ai_fire_delay = randf_range(0.15, 0.5) * [1.8, 1.0, 0.55][skill]
+			if poly:   # держит гашетку, как игрок: иначе скорострельные сборки теряют весь смысл
+				_ai_fire_delay = randf_range(0.0, 0.12) * [2.5, 1.0, 0.4][skill]
 		elif randf() < 0.006:
 			fire = true  # иногда стреляет «в стену» ради рикошета
 	elif game.mode == "arena" and game.arena.submode == "poly":
@@ -514,6 +524,8 @@ func _ai_think(delta: float) -> Array:
 		_ai_goal_timer = randf_range(1.0, 2.5)
 		if game.mode == "arena" and game.arena.siege.on:
 			_ai_goal_timer = randf_range(0.3, 0.6)  # у турелей цель устаревает быстро
+		if poly and enemy and position.distance_to(enemy.position) < 700.0:
+			_ai_goal_timer = randf_range(0.25, 0.5)  # в бою цель меняется быстро
 	if st.get("class", "") in ["cls_ram", "cls_buckshot"] and enemy and position.distance_to(enemy.position) < 500.0:
 		_ai_goal = enemy.position  # таран идёт в лобовую
 	_ai_gate_cd -= delta
@@ -549,6 +561,10 @@ func _ai_think(delta: float) -> Array:
 		_ai_goal = Vector2(randf_range(r2.position.x, r2.end.x), randf_range(r2.position.y, r2.end.y))
 		_ai_goal_timer = 2.0
 	var boost := enemy != null and position.distance_to(enemy.position) < 250.0 and hp < float(st["max_hp"]) * 0.4
+	if poly and enemy != null and int(st.get("boost_cheap", 0)) > 0:
+		# таран разгоняется перед ударом, остальные — чтобы уйти от тарана
+		var ed := position.distance_to(enemy.position)
+		boost = boost or (ed < 420.0 and game.arena.poly.ai_distance(peer_id) <= 0.0) or (ed < 260.0 and float(enemy.st.get("ram_dmg", 0.0)) >= 45.0)
 	var ab := false
 	if ability_cd <= 0.0 and enemy != null and randf() < delta * 1.5:
 		var d := position.distance_to(enemy.position)

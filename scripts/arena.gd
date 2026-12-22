@@ -645,7 +645,7 @@ func _host_rams(delta: float) -> void:
 				# Таран: бьёт корпусом и не боится хвостов
 				if t.position.distance_to(o.position) < t.radius + o.radius + 6.0:
 					_ram_cd[id] = 0.5
-					game.host_damage(oid, ram, id)
+					game.host_damage(oid, ram * (1.0 - float(o.st.get("ram_res", 0.0))), id)
 					break
 				continue
 			for wp in o.wagon_positions:

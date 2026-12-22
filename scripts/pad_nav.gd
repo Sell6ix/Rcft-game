@@ -172,12 +172,17 @@ func _shop() -> bool:
 
 
 ## «Полигон» в бою: вверх/вниз — строка, вправо — вложить очко.
+## Строк в панели «Полигона»: у погибшего добавляется «Собрать танк заново».
+func _poly_count() -> int:
+	return 9 if game.poly_rows[9].visible else 8
+
+
 func _poly_button(b: int) -> bool:
 	if game.poly_panel == null or not game.poly_panel.is_visible_in_tree() or game.phase != game.Phase.FIGHT:
 		return false
 	match b:
-		JOY_BUTTON_DPAD_UP: poly_row = posmod(poly_row - 1, 8)
-		JOY_BUTTON_DPAD_DOWN: poly_row = posmod(poly_row + 1, 8)
+		JOY_BUTTON_DPAD_UP: poly_row = posmod(poly_row - 1, _poly_count())
+		JOY_BUTTON_DPAD_DOWN: poly_row = posmod(poly_row + 1, _poly_count())
 		JOY_BUTTON_DPAD_RIGHT: activate(game.poly_rows[poly_row + 1])
 		_: return false
 	return true
@@ -450,6 +455,7 @@ func _draw_overlay() -> void:
 	var vs := _overlay.size
 	if root == null and not _shop():
 		if game.poly_panel != null and game.poly_panel.is_visible_in_tree() and game.phase == game.Phase.FIGHT:
+			poly_row = mini(poly_row, _poly_count() - 1)
 			_overlay.draw_rect(rect_of(game.poly_rows[poly_row + 1]).grow(2), Color(1, 0.9, 0.4), false, 3.0)
 		return
 	if is_instance_valid(focus):
