@@ -779,6 +779,8 @@ func rpc_arena_respawn(id: int, pos: Vector2, reset: bool) -> void:
 	var k: float = t.size_k
 	var wag: int = t.wagons
 	t.reset_state(game.stats[id], pos, randf() * TAU)
+	if submode == "ffa" and not rounds_mode:
+		t.phoenix_used = false  # матч без раундов: «Феникс» — раз за жизнь
 	t.set_growth(k, wag)
 	if id == multiplayer.get_unique_id():
 		game.center_label.text = ""
@@ -1474,6 +1476,7 @@ func rpc_heal_full(id: int) -> void:
 	if game.tanks.has(id):
 		game.tanks[id].hp = float(game.stats[id]["max_hp"])
 		game.tanks[id].shield_left = int(game.stats[id]["shield"])
+		game.tanks[id].phoenix_used = false
 		game.tanks[id].wagons_lost = 0  # сбитые вагончики возвращаются после волны
 
 

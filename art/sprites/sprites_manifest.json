@@ -1429,6 +1429,1084 @@
     48.0
    ],
    "scale": 1.0
+  },
+  "icon_syn_boomerang": {
+   "files": {
+    "base": "icon_syn_boomerang.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_syn_cluster": {
+   "files": {
+    "base": "icon_syn_cluster.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_syn_rail": {
+   "files": {
+    "base": "icon_syn_rail.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_syn_bloodshield": {
+   "files": {
+    "base": "icon_syn_bloodshield.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_syn_squall": {
+   "files": {
+    "base": "icon_syn_squall.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_syn_storm": {
+   "files": {
+    "base": "icon_syn_storm.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_syn_hedgehog": {
+   "files": {
+    "base": "icon_syn_hedgehog.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_plate": {
+   "files": {
+    "base": "icon_plate.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_scatter": {
+   "files": {
+    "base": "icon_scatter.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_magnum": {
+   "files": {
+    "base": "icon_magnum.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_minigun": {
+   "files": {
+    "base": "icon_minigun.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_light": {
+   "files": {
+    "base": "icon_light.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_nano": {
+   "files": {
+    "base": "icon_nano.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_deadeye": {
+   "files": {
+    "base": "icon_deadeye.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_frag": {
+   "files": {
+    "base": "icon_frag.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_tactician": {
+   "files": {
+    "base": "icon_tactician.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_chain": {
+   "files": {
+    "base": "icon_chain.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_stun": {
+   "files": {
+    "base": "icon_stun.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_gravity": {
+   "files": {
+    "base": "icon_gravity.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_jet": {
+   "files": {
+    "base": "icon_jet.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_scope": {
+   "files": {
+    "base": "icon_scope.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_scavenger": {
+   "files": {
+    "base": "icon_scavenger.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_anchor": {
+   "files": {
+    "base": "icon_anchor.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_adrenaline": {
+   "files": {
+    "base": "icon_adrenaline.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_glance": {
+   "files": {
+    "base": "icon_glance.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_wg_armor": {
+   "files": {
+    "base": "icon_wg_armor.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_wg_guns": {
+   "files": {
+    "base": "icon_wg_guns.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_wg_long": {
+   "files": {
+    "base": "icon_wg_long.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_wg_repair": {
+   "files": {
+    "base": "icon_wg_repair.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_rc_tank": {
+   "files": {
+    "base": "icon_rc_tank.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_rc_pockets": {
+   "files": {
+    "base": "icon_rc_pockets.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_rc_luck": {
+   "files": {
+    "base": "icon_rc_luck.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_rc_gyro": {
+   "files": {
+    "base": "icon_rc_gyro.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_rc_tires": {
+   "files": {
+    "base": "icon_rc_tires.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_rc_engine": {
+   "files": {
+    "base": "icon_rc_engine.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_rc_drift": {
+   "files": {
+    "base": "icon_rc_drift.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_rc_magnet": {
+   "files": {
+    "base": "icon_rc_magnet.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_pc_twin": {
+   "files": {
+    "base": "icon_pc_twin.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_pc_long": {
+   "files": {
+    "base": "icon_pc_long.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_pc_gatling": {
+   "files": {
+    "base": "icon_pc_gatling.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_pc_ram": {
+   "files": {
+    "base": "icon_pc_ram.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_pc_hive": {
+   "files": {
+    "base": "icon_pc_hive.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_pc_triple": {
+   "files": {
+    "base": "icon_pc_triple.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_pc_flank": {
+   "files": {
+    "base": "icon_pc_flank.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_pc_hunter": {
+   "files": {
+    "base": "icon_pc_hunter.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_pc_howitzer": {
+   "files": {
+    "base": "icon_pc_howitzer.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_pc_storm": {
+   "files": {
+    "base": "icon_pc_storm.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_pc_buck": {
+   "files": {
+    "base": "icon_pc_buck.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_pc_dozer": {
+   "files": {
+    "base": "icon_pc_dozer.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_pc_mirage": {
+   "files": {
+    "base": "icon_pc_mirage.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_pc_queen": {
+   "files": {
+    "base": "icon_pc_queen.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_pc_miner": {
+   "files": {
+    "base": "icon_pc_miner.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_pc_star": {
+   "files": {
+    "base": "icon_pc_star.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_pc_titan": {
+   "files": {
+    "base": "icon_pc_titan.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_item_nitro": {
+   "files": {
+    "base": "icon_item_nitro.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_item_triple": {
+   "files": {
+    "base": "icon_item_triple.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_item_drone": {
+   "files": {
+    "base": "icon_item_drone.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_item_emp": {
+   "files": {
+    "base": "icon_item_emp.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_item_pulse": {
+   "files": {
+    "base": "icon_item_pulse.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_item_shield": {
+   "files": {
+    "base": "icon_item_shield.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_item_storm": {
+   "files": {
+    "base": "icon_item_storm.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_item_warp": {
+   "files": {
+    "base": "icon_item_warp.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_poison": {
+   "files": {
+    "base": "icon_poison.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_toxic": {
+   "files": {
+    "base": "icon_toxic.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_parasite": {
+   "files": {
+    "base": "icon_parasite.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_syn_plague": {
+   "files": {
+    "base": "icon_syn_plague.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_phase": {
+   "files": {
+    "base": "icon_phase.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_sticky": {
+   "files": {
+    "base": "icon_sticky.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_lastshot": {
+   "files": {
+    "base": "icon_lastshot.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_charge": {
+   "files": {
+    "base": "icon_charge.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_ab_mirror": {
+   "files": {
+    "base": "icon_ab_mirror.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_ab_wall": {
+   "files": {
+    "base": "icon_ab_wall.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_ab_blink": {
+   "files": {
+    "base": "icon_ab_blink.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_phoenix": {
+   "files": {
+    "base": "icon_phoenix.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_firetrail": {
+   "files": {
+    "base": "icon_firetrail.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_syn_toxblast": {
+   "files": {
+    "base": "icon_syn_toxblast.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_syn_shatter": {
+   "files": {
+    "base": "icon_syn_shatter.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
   }
  },
  "pixel": {
@@ -2913,6 +3991,1161 @@
     16.0
    ],
    "scale": 3.0
+  },
+  "icon_syn_boomerang": {
+   "files": {
+    "base": "icon_syn_boomerang.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_syn_cluster": {
+   "files": {
+    "base": "icon_syn_cluster.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_syn_rail": {
+   "files": {
+    "base": "icon_syn_rail.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_syn_bloodshield": {
+   "files": {
+    "base": "icon_syn_bloodshield.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_syn_squall": {
+   "files": {
+    "base": "icon_syn_squall.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_syn_storm": {
+   "files": {
+    "base": "icon_syn_storm.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_syn_hedgehog": {
+   "files": {
+    "base": "icon_syn_hedgehog.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_plate": {
+   "files": {
+    "base": "icon_plate.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_scatter": {
+   "files": {
+    "base": "icon_scatter.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_magnum": {
+   "files": {
+    "base": "icon_magnum.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_minigun": {
+   "files": {
+    "base": "icon_minigun.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_light": {
+   "files": {
+    "base": "icon_light.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_nano": {
+   "files": {
+    "base": "icon_nano.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_deadeye": {
+   "files": {
+    "base": "icon_deadeye.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_frag": {
+   "files": {
+    "base": "icon_frag.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_tactician": {
+   "files": {
+    "base": "icon_tactician.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_chain": {
+   "files": {
+    "base": "icon_chain.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_stun": {
+   "files": {
+    "base": "icon_stun.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_gravity": {
+   "files": {
+    "base": "icon_gravity.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_jet": {
+   "files": {
+    "base": "icon_jet.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_scope": {
+   "files": {
+    "base": "icon_scope.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_scavenger": {
+   "files": {
+    "base": "icon_scavenger.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_anchor": {
+   "files": {
+    "base": "icon_anchor.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_adrenaline": {
+   "files": {
+    "base": "icon_adrenaline.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_glance": {
+   "files": {
+    "base": "icon_glance.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_wg_armor": {
+   "files": {
+    "base": "icon_wg_armor.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_wg_guns": {
+   "files": {
+    "base": "icon_wg_guns.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_wg_long": {
+   "files": {
+    "base": "icon_wg_long.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_wg_repair": {
+   "files": {
+    "base": "icon_wg_repair.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_rc_tank": {
+   "files": {
+    "base": "icon_rc_tank.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_rc_pockets": {
+   "files": {
+    "base": "icon_rc_pockets.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_rc_luck": {
+   "files": {
+    "base": "icon_rc_luck.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_rc_gyro": {
+   "files": {
+    "base": "icon_rc_gyro.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_rc_tires": {
+   "files": {
+    "base": "icon_rc_tires.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_rc_engine": {
+   "files": {
+    "base": "icon_rc_engine.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_rc_drift": {
+   "files": {
+    "base": "icon_rc_drift.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_rc_magnet": {
+   "files": {
+    "base": "icon_rc_magnet.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_pc_twin": {
+   "files": {
+    "base": "icon_pc_twin.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_pc_long": {
+   "files": {
+    "base": "icon_pc_long.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_pc_gatling": {
+   "files": {
+    "base": "icon_pc_gatling.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_pc_ram": {
+   "files": {
+    "base": "icon_pc_ram.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_pc_hive": {
+   "files": {
+    "base": "icon_pc_hive.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_pc_triple": {
+   "files": {
+    "base": "icon_pc_triple.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_pc_flank": {
+   "files": {
+    "base": "icon_pc_flank.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_pc_hunter": {
+   "files": {
+    "base": "icon_pc_hunter.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_pc_howitzer": {
+   "files": {
+    "base": "icon_pc_howitzer.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_pc_storm": {
+   "files": {
+    "base": "icon_pc_storm.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_pc_buck": {
+   "files": {
+    "base": "icon_pc_buck.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_pc_dozer": {
+   "files": {
+    "base": "icon_pc_dozer.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_pc_mirage": {
+   "files": {
+    "base": "icon_pc_mirage.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_pc_queen": {
+   "files": {
+    "base": "icon_pc_queen.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_pc_miner": {
+   "files": {
+    "base": "icon_pc_miner.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_pc_star": {
+   "files": {
+    "base": "icon_pc_star.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_pc_titan": {
+   "files": {
+    "base": "icon_pc_titan.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_item_nitro": {
+   "files": {
+    "base": "icon_item_nitro.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_item_triple": {
+   "files": {
+    "base": "icon_item_triple.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_item_drone": {
+   "files": {
+    "base": "icon_item_drone.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_item_emp": {
+   "files": {
+    "base": "icon_item_emp.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_item_pulse": {
+   "files": {
+    "base": "icon_item_pulse.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_item_shield": {
+   "files": {
+    "base": "icon_item_shield.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_item_storm": {
+   "files": {
+    "base": "icon_item_storm.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_item_warp": {
+   "files": {
+    "base": "icon_item_warp.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_poison": {
+   "files": {
+    "base": "icon_poison.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_toxic": {
+   "files": {
+    "base": "icon_toxic.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_parasite": {
+   "files": {
+    "base": "icon_parasite.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_syn_plague": {
+   "files": {
+    "base": "icon_syn_plague.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_phase": {
+   "files": {
+    "base": "icon_phase.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_sticky": {
+   "files": {
+    "base": "icon_sticky.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_lastshot": {
+   "files": {
+    "base": "icon_lastshot.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_charge": {
+   "files": {
+    "base": "icon_charge.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_ab_mirror": {
+   "files": {
+    "base": "icon_ab_mirror.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_ab_wall": {
+   "files": {
+    "base": "icon_ab_wall.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_ab_blink": {
+   "files": {
+    "base": "icon_ab_blink.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_phoenix": {
+   "files": {
+    "base": "icon_phoenix.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_firetrail": {
+   "files": {
+    "base": "icon_firetrail.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_syn_toxblast": {
+   "files": {
+    "base": "icon_syn_toxblast.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_syn_shatter": {
+   "files": {
+    "base": "icon_syn_shatter.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
   }
  }
 }

@@ -20,6 +20,11 @@ const KILL_COINS := 8
 const STRUCT_KILL_COINS := 5
 const FLAG_RETURN_TIME := 20.0
 const RESPAWN := 4.0
+const AI_RALLY_R := 1000.0     # боты собираются на этом расстоянии от чужого флага
+const AI_LANE := Vector2(750, 850)  # фланговая точка: вперёд от базы и к краю карты
+const AI_RALLY_WAIT := 9.0     # дольше напарника не ждём, с
+const AI_CLEAR_TIME := 35.0    # сколько обстреливаем защитников, прежде чем рвануть к флагу, с
+const AI_STANDOFF := 580.0     # чуть дальше, чем достаёт турель (504)
 ## вид: [название, цена, лимит на команду]
 const ITEMS := {
 	"wall": ["Стена", 4, 40],
@@ -55,6 +60,7 @@ var last_deny_t := 0.0
 var tool_vertical := false
 var _t := 0.0
 var _round_over := false
+var _ai_plan: Dictionary = {}       # id бота -> {side: фланг, stage: 0 едет, 1 ждёт напарника, 2 атакует; t; left; target}
 
 
 ## Базы: 2 команды — слева и справа; «каждый сам» — по кругу у краёв карты.
@@ -234,6 +240,7 @@ func local_start(info: Dictionary) -> void:
 	structs = {}
 	round_kills = _zeros(BASES.size())
 	ready_ids.clear()
+	_ai_plan.clear()
 	_round_over = false
 	tool = ""
 	flags = []
@@ -591,6 +598,7 @@ func host_tick(delta: float) -> void:
 					_host_flag(t, "dropped", 0, f["pos"])
 				else:
 					f["pos"] = ct.position
+					f["t"] = float(f["t"]) + delta
 					var home_team := team_of(cid)
 					if ct.position.distance_to(BASES[home_team]) < CAPTURE_R:
 						_host_capture(home_team, cid)
@@ -754,6 +762,10 @@ func host_on_death(victim: int, attacker: int) -> void:
 	arena.rpc_scores.rpc(arena.score, arena.kills)
 	if game.autotest:
 		print("[siege] death %d by %d" % [victim, attacker])
+		for f in flags:
+			if int(f["carrier"]) == victim and f["state"] == "carried":
+				# журнал для проверки ботов: сколько пронёс флаг и кто остановил
+				print("[siege] carrier %d down t=%.0f from_flag=%d to_base=%d by=%s" % [victim, float(f["t"]), int(f["home"].distance_to(f["pos"])), int(BASES[vt].distance_to(f["pos"])), structs[attacker]["kind"] if structs.has(attacker) else "tank"])
 	arena._respawn_at[victim] = arena.clock + RESPAWN
 
 
@@ -786,9 +798,14 @@ func friendly_prop(sid: int, attacker: int) -> bool:
 
 # ---------- ИИ ----------
 
-func _enemy_flag(from: Vector2, t: int) -> int:
+func _enemy_flag(from: Vector2, t: int, my_id: int) -> int:
 	if BASES.size() == 2:
 		return 1 - t
+	# «своя база у каждого»: цель выбирается на весь заход случайно, иначе все идут на ближайшую базу
+	var plan: Dictionary = _ai_plan.get(my_id, {})
+	var picked := int(plan.get("target", -1))
+	if picked >= 0 and flags[picked]["state"] != "carried":
+		return picked
 	var best := -1
 	var bd := INF
 	for x in flags.size():
@@ -818,13 +835,19 @@ func ai_goal(from: Vector2, my_id: int) -> Variant:
 		return null
 	for f0 in flags:
 		if int(f0["carrier"]) == my_id:
-			return BASES[t]
-	var e := _enemy_flag(from, t)
+			return _ai_carry_home(from, my_id, BASES[t])
+	var e := _enemy_flag(from, t, my_id)
 	var defender := (absi(my_id) % 3) == 0 and not solo
 	if flags[t]["state"] == "carried":
 		var thief: Node2D = game.tanks.get(int(flags[t]["carrier"]))
 		if thief and (defender or from.distance_to(thief.position) < 700.0):
 			return thief.position
+	# свой несёт чужой флаг: прикрывают все, защитник выезжает навстречу
+	if e >= 0 and flags[e]["state"] == "carried":
+		var mate: Node2D = game.tanks.get(int(flags[e]["carrier"]))
+		if mate and team_of(mate.peer_id) == t:
+			# прикрываем сзади: держимся между носильщиком и чужой базой
+			return mate.position + (BASES[e] - mate.position).normalized() * 110.0 + Vector2(randf_range(-60, 60), randf_range(-60, 60))
 	if defender:
 		var foe2: Node2D = game.get_enemy_tank(my_id, BASES[t])
 		if foe2 and foe2.position.distance_to(BASES[t]) < BASE_R + 250.0:
@@ -835,14 +858,114 @@ func ai_goal(from: Vector2, my_id: int) -> Variant:
 		return BASES[t] + dir_in(t) * 240.0 + Vector2(randf_range(-200, 200), randf_range(-200, 200))
 	if e < 0:
 		return null
-	if flags[e]["state"] == "carried":
-		var mate: Node2D = game.tanks.get(int(flags[e]["carrier"]))
-		if mate and team_of(mate.peer_id) == t:
-			return mate.position + Vector2(randf_range(-80, 80), randf_range(-80, 80))
 	var coin2: Variant = arena.nearest_orb(from)
 	if coin2 != null and from.distance_to(coin2) < 180.0:
 		return coin2
-	return flags[e]["pos"]
+	return _ai_assault(from, my_id, e)
+
+
+## Атака чужой базы: объехать середину карты с фланга, дождаться напарника у места сбора,
+## с расстояния расчистить подход и только потом брать флаг. Напролом и поодиночке боты гибли
+## на полпути или в первые секунды после того, как подбирали флаг.
+func _ai_assault(from: Vector2, my_id: int, e: int) -> Vector2:
+	var goal: Vector2 = flags[e]["pos"]
+	var d := from.distance_to(goal)
+	var t := team_of(my_id)
+	var at_home := from.distance_to(BASES[t]) < BASE_R + 100.0
+	if not _ai_plan.has(my_id) or (at_home and bool(_ai_plan[my_id]["left"])):
+		_ai_plan[my_id] = {"side": _ai_pick_side(my_id), "stage": 0, "t": 0.0, "left": false, "target": _ai_pick_target(t) if solo else -1}
+		if solo:
+			e = int(_ai_plan[my_id]["target"])
+			goal = flags[e]["pos"]
+			d = from.distance_to(goal)
+	var plan: Dictionary = _ai_plan[my_id]
+	if not at_home:
+		plan["left"] = true  # вернулся или возродился дома — новый заход
+	if flags[e]["state"] == "dropped" and d < 1200.0:
+		return goal
+	if BASES.size() == 2 and int(plan["stage"]) == 0:
+		var via := _lane_point(t, float(plan["side"]))
+		if from.distance_to(via) > 160.0 and from.distance_to(BASES[t]) < BASES[0].distance_to(BASES[1]) * 0.45:
+			return via
+		plan["stage"] = 1
+	if int(plan["stage"]) <= 1:
+		var rally: Vector2 = _lane_point(e, float(plan["side"])) if BASES.size() == 2 else BASES[e] + (from - BASES[e]).normalized() * AI_RALLY_R
+		if from.distance_to(rally) > 180.0 and d > AI_RALLY_R - 100.0:
+			return rally
+		if float(plan["t"]) == 0.0:
+			plan["t"] = _t
+		if _t - float(plan["t"]) < AI_RALLY_WAIT and _ai_mate_coming(my_id, goal):
+			return rally + Vector2.RIGHT.rotated(_t * 0.8 + my_id) * 90.0
+		plan["stage"] = 2
+		plan["t"] = _t
+	if d < 160.0:
+		return goal
+	var me: Node2D = game.tanks[my_id]
+	if d < 600.0 and me.hp < 60.0:
+		for id in coins:  # раненый уступает флаг целому напарнику и прикрывает его
+			var m: Node2D = game.tanks.get(id)
+			if int(id) != my_id and m and not m.dead and team_of(int(id)) == t and m.hp > me.hp and m.position.distance_to(goal) < 900.0:
+				return goal + (from - goal).normalized() * 200.0
+	var foe: Node2D = game.get_enemy_tank(my_id, from)
+	if foe and _t - float(plan["t"]) < AI_CLEAR_TIME and foe.position.distance_to(goal) < BASE_R + 200.0 and from.distance_to(foe.position) < AI_STANDOFF + 90.0:
+		var side := (from - foe.position).normalized().rotated(sin(_t * 0.5 + my_id) * 0.35)
+		return foe.position + side * AI_STANDOFF  # кружим на дистанции, а не едем под турели
+	return goal
+
+
+func _ai_pick_target(t: int) -> int:
+	var list: Array = range(BASES.size())
+	list.erase(t)
+	return int(list.pick_random())
+
+
+## Точка на фланге перед базой b: side −1 — верхний край карты, 1 — нижний.
+func _lane_point(b: int, side: float) -> Vector2:
+	return BASES[b] + Vector2(dir_in(b).x * AI_LANE.x, side * AI_LANE.y)
+
+
+## Фланг для нового захода: тот же, по которому уже едет напарник, иначе случайный.
+func _ai_pick_side(my_id: int) -> float:
+	for id in _ai_plan:
+		var m: Node2D = game.tanks.get(id)
+		if int(id) != my_id and m and not m.dead and team_of(int(id)) == team_of(my_id) and int(_ai_plan[id]["stage"]) < 2:
+			return float(_ai_plan[id]["side"])
+	return 1.0 if randf() < 0.5 else -1.0
+
+
+## С флагом домой едем змейкой: по прямой догоняющие попадают почти каждым снарядом.
+func _ai_carry_home(from: Vector2, my_id: int, base: Vector2) -> Vector2:
+	var d := from.distance_to(base)
+	if d < 350.0:
+		return base
+	var to := base
+	if BASES.size() == 2 and d > 1300.0 and _ai_plan.has(my_id):
+		to = _lane_point(team_of(my_id), float(_ai_plan[my_id]["side"]))  # домой тем же флангом
+	var dir := (to - from).normalized()
+	for id in game.tanks:  # врагов впереди объезжаем стороной, от догоняющих уходим
+		var foe: Node2D = game.tanks[id]
+		if foe.dead or team_of(id) == team_of(my_id):
+			continue
+		var gap := from.distance_to(foe.position)
+		if gap < 850.0:
+			dir += (from - foe.position).normalized() * (1.0 - gap / 850.0) * 1.3
+	if dir.length() < 0.2:
+		dir = (base - from).normalized().orthogonal()
+	var goal := from + dir.normalized().rotated(sin(_t * 4.0 + my_id) * 0.45) * 300.0
+	var w: Rect2 = arena.WORLD.grow(-70)
+	return goal.clamp(w.position, w.end)
+
+
+## Есть ли напарник, которого стоит подождать: жив, тоже атакует и ещё не доехал.
+func _ai_mate_coming(my_id: int, goal: Vector2) -> bool:
+	for id in coins:
+		if int(id) == my_id or team_of(int(id)) != team_of(my_id) or not game.ai_driven(int(id)) or absi(int(id)) % 3 == 0:
+			continue
+		var m: Node2D = game.tanks.get(id)
+		if m == null or m.dead or m.position.distance_to(goal) > AI_RALLY_R + 200.0:
+			return true
+	return false
+
 
 
 # ---------- Ввод и отрисовка (у себя) ----------
