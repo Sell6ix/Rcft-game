@@ -73,6 +73,8 @@ var _last_track := Vector2.INF
 var _sync_flip := false
 
 # память бота
+var _ai_sense: RefCounted = preload("res://scripts/bot_sense.gd").new(self)
+var _ai_escape := INF        # стоим в опасном месте: куда выезжать (INF — всё спокойно)
 var _ai_goal := Vector2.ZERO
 var _ai_goal_timer := 0.0
 var _ai_fire_delay := 0.0
@@ -488,9 +490,12 @@ func _ai_think(delta: float) -> Array:
 		var orb: Variant = game.ai_point_of_interest(position, peer_id)
 		if orb != null:
 			_ai_goal = orb
-		else:
+		if orb == null or (_ai_sense.inside(orb) and not (game.mode == "arena" and game.arena.siege.on)):
 			var r: Rect2 = game.world_rect.grow(-80)
-			_ai_goal = Vector2(randf_range(r.position.x, r.end.x), randf_range(r.position.y, r.end.y))
+			for i in 4:
+				_ai_goal = Vector2(randf_range(r.position.x, r.end.x), randf_range(r.position.y, r.end.y))
+				if not _ai_sense.inside(_ai_goal):
+					break
 		_ai_goal_timer = randf_range(1.0, 2.5)
 		if game.mode == "arena" and game.arena.siege.on:
 			_ai_goal_timer = randf_range(0.3, 0.6)  # у турелей цель устаревает быстро
@@ -508,6 +513,8 @@ func _ai_think(delta: float) -> Array:
 	_ai_steer_timer -= delta
 	if _ai_steer_timer <= 0.0:
 		_ai_steer_timer = 0.12
+		_ai_sense.update(0.12)
+		_ai_escape = _ai_sense.escape_angle() if _ai_sense.inside(position) else INF
 		_ai_detour = _ai_pick_detour((_ai_goal - position).angle(), position.distance_to(_ai_goal))
 	var want_dir := (_ai_goal - position).angle() + _ai_detour
 	if game.live.on:
@@ -515,6 +522,13 @@ func _ai_think(delta: float) -> Array:
 	var diff := wrapf(want_dir - rotation, -PI, PI)
 	var turn := clampf(diff * 2.0, -1.0, 1.0)
 	var fwd := 1.0 if absf(diff) < 0.8 else 0.25
+	if _ai_escape != INF:
+		var out := wrapf(_ai_escape - rotation, -PI, PI)
+		var back := absf(out) > PI / 2.0   # выезд позади — сдаём назад, а не разворачиваемся в облаке
+		if back:
+			out = wrapf(out + PI, -PI, PI)
+		turn = clampf(out * 3.0, -1.0, 1.0)
+		fwd = (1.0 if absf(out) < 0.9 else 0.3) * (-1.0 if back else 1.0)
 	if get_real_velocity().length() < 10.0 and _ai_goal_timer < (0.1 if game.mode == "arena" and game.arena.siege.on else 1.0):
 		var r2: Rect2 = game.world_rect.grow(-80)
 		_ai_goal = Vector2(randf_range(r2.position.x, r2.end.x), randf_range(r2.position.y, r2.end.y))
@@ -529,10 +543,13 @@ func _ai_think(delta: float) -> Array:
 			"block": ab = d < 320.0 and hp < float(st["max_hp"]) * 0.7
 			"mirror": pass   # ниже: по подлетающему снаряду
 			"wall": ab = d < 450.0 and hp < float(st["max_hp"]) * 0.8
-			"blink": ab = d < 420.0 and (hp < float(st["max_hp"]) * 0.5 or d > 260.0)
+			"blink": pass    # ниже: по обстановке
 			_: ab = d < 450.0
 	if ability_cd <= 0.0 and str(st.get("ability", "")) == "mirror" and randf() < delta * [2.0, 4.0, 9.0][skill]:
 		ab = _ai_shot_incoming()
+	if ability_cd <= 0.0 and enemy != null and str(st.get("ability", "")) == "blink" and game.can_act():
+		_ai_blink_to = _ai_sense.blink_target(delta, enemy)
+		ab = _ai_blink_to != Vector2.INF
 	return [fwd, turn, fire, boost, ab]
 
 
@@ -568,13 +585,20 @@ func _ai_pick_detour(want: float, dist: float) -> float:
 	var look := minf(dist, 110.0 + radius)
 	if look < 25.0:
 		return 0.0
-	if _ai_way_clear(want, look):
+	var straight := _ai_way_clear(want, look)
+	var dodging: bool = not _ai_sense.way_clear(want, look)
+	_ai_sense.count_detour(dodging, 0.12)
+	if straight and not dodging:
 		return 0.0
-	for off in [0.45, 0.9, 1.35, 1.8, 2.3]:
-		for side in [_ai_side, -_ai_side]:
-			if _ai_way_clear(want + off * side, 90.0 + radius):
-				_ai_side = side
-				return off * side
+	# сначала ищем путь мимо стен и опасных мест; если такого нет, то хотя бы мимо стен
+	for careful in ([false] if _ai_sense.spots.is_empty() else [true, false]):
+		if not careful and straight:
+			return 0.0
+		for off in [0.45, 0.9, 1.35, 1.8, 2.3]:
+			for side in [_ai_side, -_ai_side]:
+				if _ai_way_clear(want + off * side, 90.0 + radius) and (not careful or _ai_sense.way_clear(want + off * side, 90.0 + radius)):
+					_ai_side = side
+					return off * side
 	return 0.0
 
 
@@ -614,19 +638,27 @@ const BLINK_DIST := 220.0
 var blink_from := Vector2.ZERO
 
 
+var _ai_blink_to := Vector2.INF   # куда решил прыгнуть бот
+
+
 func _blink() -> bool:
-	var ang := turret_angle
-	if use_ai and hp < float(st["max_hp"]) * 0.5:
-		ang += PI   # бот с малым здоровьем отпрыгивает от врага
+	var p := _ai_blink_to if use_ai else blink_spot(turret_angle)
+	if p == Vector2.INF:
+		return false
+	blink_from = position
+	snap_to(p)
+	return true
+
+
+## Самая дальняя свободная точка в этом направлении. INF — прыгать некуда.
+func blink_spot(ang: float) -> Vector2:
 	var d := BLINK_DIST
 	while d >= 70.0:
 		var p := position + Vector2.RIGHT.rotated(ang) * d
 		if game.spot_free(p, radius + 3.0, get_rid()):
-			blink_from = position
-			snap_to(p)
-			return true
+			return p
 		d -= 15.0
-	return false
+	return Vector2.INF
 
 
 ## Мгновенно переставить танк (без «пролёта» через карту).

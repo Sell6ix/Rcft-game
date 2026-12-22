@@ -534,6 +534,13 @@ func _handle_cmdline() -> void:
 			pt2.call_deferred("run")
 		elif a == "--pad":
 			call_deferred("_force_pad")   # отладка: вид «играют с геймпада» (для скриншотов)
+		elif a == "--bots-test":
+			autotest = true
+			Profile.persist = false
+			var bt: Node = load("res://scripts/bot_tests.gd").new()
+			bt.game = self
+			add_child(bt)
+			bt.call_deferred("run")
 		elif a == "--poison-test":
 			autotest = true
 			Profile.persist = false
