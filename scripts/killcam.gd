@@ -10,6 +10,9 @@ const REC_LEN := 3.0        # хранить последние 3 с
 const PLAY_LEN := 2.6       # сколько секунд показываем
 const SPEED := 0.55         # замедление
 const HOLD := 0.8           # пауза на моменте гибели
+const PLAY_SHORT := 1.3     # раунд уже решён, и все ждут: показываем только сам выстрел
+const HOLD_SHORT := 0.4
+const HURRY := 2.0          # пора выбирать карточки: повтору остаётся не больше стольких секунд
 const GHOST_LAYER := 2      # бит видимости призраков
 const LIVE_LAYER := 4       # бит живых танков/снарядов/эффектов (в killcam их не видно)
 
@@ -23,6 +26,7 @@ var _play: Array = []
 var _t := 0.0
 var _t0 := 0.0
 var _t1 := 0.0
+var _hold := HOLD
 var _killer := 0
 var _victim := 0
 var _vp: SubViewport
@@ -157,7 +161,9 @@ func start(victim: int, killer: int) -> void:
 	_victim = victim
 	_killer = killer
 	_t1 = float(_play[-1]["t"])
-	_t0 = maxf(float(_play[0]["t"]), _t1 - PLAY_LEN)
+	var over: bool = game.phase == game.Phase.ROUND_END
+	_hold = HOLD_SHORT if over else HOLD
+	_t0 = maxf(float(_play[0]["t"]), _t1 - (PLAY_SHORT if over else PLAY_LEN))
 	_t = _t0
 	var kname: String = game._spec_name(killer) if game.has_method("_spec_name") else str(killer)
 	_title.text = tr("Вас уничтожил: %s") % kname
@@ -172,6 +178,11 @@ func start(victim: int, killer: int) -> void:
 	_cam.limit_bottom = int(wr.end.y)
 	if game.autotest:
 		print("[killcam] старт: убийца %d, кадров %d" % [killer, _play.size()])
+
+
+## Все ждут нашего выбора: перематываем повтор ближе к концу.
+func hurry() -> void:
+	_t = maxf(_t, _t1 + _hold - HURRY * SPEED)
 
 
 func stop() -> void:
@@ -189,7 +200,7 @@ func _process(delta: float) -> void:
 		return
 	_t += delta * SPEED
 	_bar.value = clampf((_t - _t0) / maxf(0.01, _t1 - _t0), 0.0, 1.0)
-	if _t > _t1 + HOLD:
+	if _t > _t1 + _hold:
 		stop()
 		return
 	var fr := _frame_at(minf(_t, _t1))

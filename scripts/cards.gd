@@ -371,6 +371,17 @@ func available_synergies(owned: Array) -> Array:
 	return out
 
 
+## Синергия, до которой игроку не хватает только этой карточки: [синергия, вторая карточка пары] или [].
+func synergy_step(card_id: String, owned: Array) -> Array:
+	if owned.has(card_id):
+		return []
+	for s in SYNERGIES:
+		var k: int = s["needs"].find(card_id)
+		if k >= 0 and owned.has(s["needs"][1 - k]) and not owned.has(s["id"]) and not off.has(s["id"]):
+			return [s["id"], s["needs"][1 - k]]
+	return []
+
+
 ## owned — карточки игрока: если собрана пара, с шансом 70% одна из опций станет синергией.
 ## Карточки для вагончиков есть только там, где у танков вагончики (арена, оборона).
 var arena_cards := false

@@ -806,6 +806,13 @@ func _draw() -> void:
 		var filled := i < ammo and reload_left <= 0.0
 		var strong: bool = i == 0 and n >= 2 and float(st.get("last_shot", 1.0)) > 1.0
 		draw_circle(Vector2(x, bottom), 4.0 if strong else 2.5, (Color(1, 0.8, 0.2) if strong else Color(1, 1, 1, 0.9)) if filled else Color(1, 1, 1, 0.2))
+	# перед раундом сторона каждый раз другая: стрелка показывает, где вы
+	if game != null and game.phase == game.Phase.COUNTDOWN and game.mode == "duel" and not use_ai and peer_id == multiplayer.get_unique_id():
+		var ay := -58.0 * size_k - 5.0 * absf(sin(Time.get_ticks_msec() * 0.006))
+		var tri := PackedVector2Array([Vector2(-17, ay - 19), Vector2(17, ay - 19), Vector2(0, ay)])
+		draw_colored_polygon(tri, Color.WHITE)
+		tri.append(tri[0])
+		draw_polyline(tri, Color(0, 0, 0, 0.9), 2.0)
 	# своя способность: название и перезарядка под танком
 	if game != null and not use_ai and peer_id == multiplayer.get_unique_id() and not (game.race.on and game.mode == "duel"):
 		var ab := str(st.get("ability", "block"))

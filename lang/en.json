@@ -1253,5 +1253,7 @@
  "Пиявка": "Leech",
  "отнятое у врага здоровье достаётся вам": "health taken from the enemy goes to you",
  "Кисель": "Jelly",
- "враг прилипает: в свой ход не едет и стреляет вполсилы": "the enemy gets stuck: cannot drive next turn and shoots at half damage"
+ "враг прилипает: в свой ход не едет и стреляет вполсилы": "the enemy gets stuck: cannot drive next turn and shoots at half damage",
+ "с «%s» откроет %s": "with “%s” unlocks %s",
+ "вместо способности «%s»": "replaces ability “%s”"
 }
