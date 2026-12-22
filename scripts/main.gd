@@ -410,6 +410,8 @@ func _handle_cmdline() -> void:
 				"--autotest-poly":
 					arena.match_time = 150.0
 					for la in OS.get_cmdline_user_args():
+						if la.begins_with("--poly-len="):
+							arena.match_time = float(la.substr(11))
 						if la == "--poly-teams":
 							arena.poly_teams = true
 					call_deferred("_start_bot_poly")
@@ -524,6 +526,17 @@ func _handle_cmdline() -> void:
 			var spec := a.substr(10).split(":") if a.length() > 10 else PackedStringArray(["40"])
 			var only: Array = Array(spec[1].split(",")) if spec.size() > 1 else []
 			call_deferred("_start_balance", int(spec[0]), only)
+		elif a.begins_with("--poly-lab"):
+			autotest = true
+			autopilot = true
+			Profile.persist = false
+			var plab: Node = preload("res://scripts/poly_lab.gd").new()
+			plab.game = self
+			add_child(plab)
+			var ls := a.substr(11).split(":")
+			names = {1: "A"}
+			profiles = {}
+			plab.call_deferred("start", maxi(2, int(ls[0])), Array(ls[1].split(",", false)) if ls.size() > 1 else [], int(ls[2]) if ls.size() > 2 else 45)
 		elif a.begins_with("--show-pick"):
 			var ids: Array = Array(a.substr(12).split(",")) if a.length() > 12 else ["twin", "syn_rail", "cls_hive"]
 			get_tree().create_timer(1.0).timeout.connect(func() -> void:
@@ -1230,11 +1243,11 @@ func ai_point_of_interest(from: Vector2, my_id: int) -> Variant:
 			return arena.siege.ai_goal(from, my_id)
 		if arena.submode == "poly":
 			var e2 := get_enemy_tank(my_id, from)
-			if e2 and from.distance_to(e2.position) < 450.0:
-				return e2.position + (from - e2.position).normalized() * 260.0
+			if e2 and from.distance_to(e2.position) < maxf(520.0, arena.poly.ai_distance(my_id) + 120.0) and tanks.has(my_id):
+				return arena.poly.ai_fight_goal(tanks[my_id], e2, 1.0 if fmod(arena.played + absf(my_id) * 1.7, 5.0) < 2.5 else -1.0)
 			var sh: Node2D = arena.poly.nearest_shape(from)
 			if sh:
-				return sh.position + (from - sh.position).normalized() * 200.0
+				return sh.position + (from - sh.position).normalized() * (0.0 if float(stats[my_id].get("ram_dmg", 0.0)) >= 30.0 else 200.0)
 			return null
 		if arena.submode == "coop":
 			var e := get_enemy_tank(my_id, from)
@@ -2313,8 +2326,8 @@ func _mode_bullet_rules(b: Node2D) -> void:
 			b.max_life = minf(b.max_life, ARENA_BULLET_RANGE / maxf(1.0, b.speed) * (1.0 + 0.25 * b.bounces_left))
 		"poly":
 			b.bounces_left = 0
-			# дальность растёт вместе с прокачкой скорости снаряда, как в io-играх
-			b.max_life = minf(b.max_life, POLY_BULLET_RANGE / 560.0 * (1.0 + (b.speed / 560.0 - 1.0) * 0.6))
+			b.max_life = minf(b.max_life, arena.poly.shot_life(b.speed))
+			b.pen = int(stats[b.owner_id].get("pen", 0))
 
 ## wagon = -1 для основного орудия, иначе номер вагона-турели.
 func local_fire(t: Node2D, wagon: int, pos: Vector2, angle: float, power: float = 1.0) -> void:
@@ -2464,11 +2477,14 @@ func host_check_bullet(b: Node2D) -> void:
 			var shatter: bool = b.effects and not own and int(os.get("shatter", 0)) > 0 and t.slow_left > 0.0
 			if shatter:
 				mult *= 1.3
-			if hit_mult >= 1.0 and not own and randf() < float(t.st.get("glance", 0.0)):
+			var slid: bool = mode == "arena" and arena.submode == "poly" and not own and arena.poly.dodged(os, t)
+			if slid or (hit_mult >= 1.0 and not own and randf() < float(t.st.get("glance", 0.0))):
 				rpc_remove_bullet.rpc(String(b.name), b.position)
 				rpc_float.rpc(t.position + Vector2(0, -30), "соскользнул", Color(0.75, 0.85, 0.95))
 				return
 			var dmg: float = b.damage * mult * hit_mult
+			if mode == "arena" and arena.submode == "poly":
+				dmg = arena.poly.bullet_damage(dmg, os, t, b.dir)
 			var pos: Vector2 = b.position
 			var owner_id: int = b.owner_id
 			var explode: float = b.explode
@@ -3290,7 +3306,7 @@ func _host_tick_effects(delta: float) -> void:
 		var regen := float(t.st.get("regen", 0.0))
 		if regen <= 0.0 or t.dead or t.hp >= float(t.st["max_hp"]):
 			continue
-		if _fx_clock - float(_last_hit.get(id, -10.0)) < 3.0:
+		if _fx_clock - float(_last_hit.get(id, -10.0)) < float(t.st.get("regen_wait", 3.0)):
 			continue
 		_regen_acc[id] = float(_regen_acc.get(id, 0.0)) + delta
 		if _regen_acc[id] >= 0.5:
@@ -5225,8 +5241,11 @@ func _refresh_poly_panel() -> void:
 		var bar := ""
 		for j in arena.poly.STAT_MAX:
 			bar += "■" if j < n else "□"
-		b.text = "%d  %-18s %s" % [i + 1, arena.poly.STATS[i][1], bar]
+		if n >= arena.poly.STAT_MAX:
+			bar = "★ " + tr(arena.poly.MASTERY[i][0])
+		b.text = "%d  %-18s %s" % [i + 1, tr(arena.poly.STATS[i][1]), bar]
 		b.disabled = pts <= 0 or n >= arena.poly.STAT_MAX
+	poly_rows[9].visible = arena.poly.can_rebuild(me)
 
 
 func _cards_text(id: int) -> String:
@@ -5705,8 +5724,19 @@ func _build_ui() -> void:
 		sb.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.75))
 		var si: int = i
 		sb.pressed.connect(func() -> void: arena.poly.request_stat(si))
+		sb.tooltip_text = tr(arena.poly.STAT_HINTS[i]) + "\n★ " + tr(arena.poly.MASTERY[i][0]) + ": " + tr(arena.poly.MASTERY[i][1])
 		poly_panel.add_child(sb)
 		poly_rows.append(sb)
+	var rb := Button.new()   # видна, пока ждём возрождения
+	rb.text = "Собрать танк заново"
+	rb.custom_minimum_size = Vector2(290, 25)
+	rb.add_theme_font_size_override("font_size", 14)
+	rb.focus_mode = Control.FOCUS_NONE
+	_style_bar(rb, Color("4a4f66"))
+	rb.visible = false
+	rb.pressed.connect(func() -> void: arena.poly.request_rebuild())
+	poly_panel.add_child(rb)
+	poly_rows.append(rb)
 	# --- «Штурм»: панель стройки ---
 	siege_panel = Control.new()
 	siege_panel.position = Vector2(0, 588)
@@ -5939,7 +5969,7 @@ const HINTS := {
 	"teams": "2 на 2: союзники не ранят друг друга. Проигравшая команда берёт карточки.\nДержитесь вместе и прикрывайте напарника. Колёсико мыши (G) — метка: нажать — «Сюда/Враг», держать — меню.",
 	"ffa_arena": "«Арена»: собирайте жёлтую энергию — растёт уровень, за уровни копятся карточки (выбор — Tab или после гибели).\nНа 5-м уровне — класс. Shift — ускорение за энергию. У лидера корона: за него больше очков.",
 	"coop": "«Оборона»: вместе против волн врагов. После каждой волны все берут карточку, павшие возвращаются.\nКаждая 5-я волна — босс, за него трофей-способность. Колёсико мыши (G) — метка для союзников.",
-	"poly": "«Полигон»: стреляйте по фигурам за опыт. Клавиши 1–8 или панель слева — прокачка характеристик.\nНа 15, 30 и 45 уровне — новый класс (Tab). После гибели остаётся 60% опыта.",
+	"poly": "«Полигон»: стреляйте по фигурам за опыт. Очков прокачки (клавиши 1–8) хватит на три характеристики из восьми — решайте, какой у вас танк.\nНа 15, 30 и 45 уровне — новый класс (Tab). После гибели остаётся 60% опыта, а танк можно собрать заново.",
 	"race": "«Гонки»: проезжайте чекпоинты по порядку (жёлтое кольцо и стрелка у танка) — первый на финише выигрывает заезд.\nСтрельбы нет: подбирайте капсулы с предметами и применяйте их ЛКМ или E (нитро, дрон, ЭМИ-мина, щит…). Отстающим выпадают предметы сильнее. Грязь тормозит, на льду заносит, жёлтые стрелки ускоряют.",
 	"live": "Живая карта: в портал заезжайте танком или стреляйте — вылетит из второго того же цвета.\nСтальные стены с полосами ездят и толкают танки, снаряды от них отскакивают. Лента тащит по стрелкам.",
 	"football": "«Футбол»: забейте мяч в чужие ворота — его толкают и корпус, и выстрелы, и взрывы. Нужное число голов написано вверху.\nПосле гола пропустившие берут карточку. Уничтоженный танк вернётся через 3 секунды: это шанс для атаки, но очков за него нет.",

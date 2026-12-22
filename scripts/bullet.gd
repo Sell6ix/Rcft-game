@@ -21,6 +21,7 @@ var dead := false
 var owner_immune := false
 var split := 0
 var pierce := false
+var pen := 0         # «Полигон»: сколько чужих снарядов собьёт и полетит дальше (считает хост)
 const PHASE_DMG := 0.5   # урон после прохода сквозь стену
 var phase := 0        # сквозь сколько внутренних стен ещё пройдёт
 var _phasing := false # сейчас внутри стены, которую проходит
