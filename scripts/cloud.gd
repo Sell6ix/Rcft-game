@@ -1,9 +1,11 @@
 extends Node2D
-## Ядовитое облако («Токсичное облако»). У всех только рисуется, урон считает хост (main._host_tick_poison).
+## Опасное место на земле: ядовитое облако («Токсичное облако») или огонь («Огненный след»).
+## У всех только рисуется, урон считает хост (main._host_tick_poison).
 
 var game: Node
 var key := ""
 var owner_id := 0
+var fire := false
 var radius := 55.0
 var life := 3.0
 var age := 0.0
@@ -11,7 +13,7 @@ var _seed := 0.0
 
 
 func _ready() -> void:
-	self_modulate.a = 0.62
+	self_modulate.a = 0.85 if fire else 0.62
 	_seed = position.x * 0.13 + position.y * 0.07
 
 
@@ -38,7 +40,21 @@ func _draw_skull(r: float, ink: Color, hole: Color) -> void:
 		draw_line(Vector2(sx * r * 0.2, r * 0.75), Vector2(sx * r * 0.2, r * 1.15), hole, r * 0.14)
 
 
+func _draw_fire() -> void:
+	var k := minf(1.0, (life - age) / 0.5)
+	draw_circle(Vector2.ZERO, radius, Color(0.12, 0.05, 0.02, 0.35 * k))
+	for i in 3:
+		var w := sin(age * 11.0 + i * 2.1 + _seed)
+		var p := Vector2((i - 1) * radius * 0.75, w * 2.0 + (4.0 if i == 1 else 0.0))
+		var h := radius * (1.15 + 0.3 * w) * k
+		draw_colored_polygon(PackedVector2Array([p + Vector2(-h * 0.5, h * 0.4), p + Vector2(w * 2.0, -h), p + Vector2(h * 0.5, h * 0.4)]), Color(1.0, 0.4, 0.08, k))
+		draw_circle(p + Vector2(0, h * 0.2), h * 0.32, Color(1.0, 0.85, 0.3, k))
+
+
 func _draw() -> void:
+	if fire:
+		_draw_fire()
+		return
 	var k := minf(1.0, age / 0.25) * minf(1.0, (life - age) / 0.5)
 	var col: Color = game.POISON_COL
 	var r := radius * (0.7 + 0.3 * minf(1.0, age / 0.25))

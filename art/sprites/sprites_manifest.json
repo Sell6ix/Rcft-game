@@ -1485,6 +1485,160 @@
     48.0
    ],
    "scale": 1.0
+  },
+  "icon_phase": {
+   "files": {
+    "base": "icon_phase.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_sticky": {
+   "files": {
+    "base": "icon_sticky.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_lastshot": {
+   "files": {
+    "base": "icon_lastshot.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_charge": {
+   "files": {
+    "base": "icon_charge.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_ab_mirror": {
+   "files": {
+    "base": "icon_ab_mirror.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_ab_wall": {
+   "files": {
+    "base": "icon_ab_wall.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_ab_blink": {
+   "files": {
+    "base": "icon_ab_blink.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_phoenix": {
+   "files": {
+    "base": "icon_phoenix.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_firetrail": {
+   "files": {
+    "base": "icon_firetrail.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_syn_toxblast": {
+   "files": {
+    "base": "icon_syn_toxblast.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_syn_shatter": {
+   "files": {
+    "base": "icon_syn_shatter.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
   }
  },
  "pixel": {
@@ -3018,6 +3172,171 @@
   "icon_syn_plague": {
    "files": {
     "base": "icon_syn_plague.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_phase": {
+   "files": {
+    "base": "icon_phase.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_sticky": {
+   "files": {
+    "base": "icon_sticky.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_lastshot": {
+   "files": {
+    "base": "icon_lastshot.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_charge": {
+   "files": {
+    "base": "icon_charge.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_ab_mirror": {
+   "files": {
+    "base": "icon_ab_mirror.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_ab_wall": {
+   "files": {
+    "base": "icon_ab_wall.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_ab_blink": {
+   "files": {
+    "base": "icon_ab_blink.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_phoenix": {
+   "files": {
+    "base": "icon_phoenix.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_firetrail": {
+   "files": {
+    "base": "icon_firetrail.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_syn_toxblast": {
+   "files": {
+    "base": "icon_syn_toxblast.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_syn_shatter": {
+   "files": {
+    "base": "icon_syn_shatter.png"
    },
    "size_px": [
     32,

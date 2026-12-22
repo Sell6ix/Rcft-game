@@ -21,6 +21,11 @@ var dead := false
 var owner_immune := false
 var split := 0
 var pierce := false
+const PHASE_DMG := 0.5   # урон после прохода сквозь стену
+var phase := 0        # сквозь сколько внутренних стен ещё пройдёт
+var _phasing := false # сейчас внутри стены, которую проходит
+var sticky := false   # «Липкая бомба»: прилипает к первой же стене
+var power := 1.0      # «Заряд» и «Последний патрон»: усиленный выстрел
 var venom := false   # ядовитый: зелёные капли в следе
 var hit_ids: Array = []
 var trail: Array = []
@@ -56,18 +61,36 @@ func _physics_process(delta: float) -> void:
 	travel += remaining
 	var space := get_world_2d().direct_space_state
 	var guard := 0
-	while remaining > 0.01 and guard < 4:
+	var skip: Array[RID] = []   # блоки стены, которую проходит фазовый снаряд
+	while remaining > 0.01 and guard < (12 if phase > 0 or _phasing else 4):
 		guard += 1
 		var to := position + dir * remaining
-		var q := PhysicsRayQueryParameters2D.create(position, to, ray_mask)
+		var q := PhysicsRayQueryParameters2D.create(position, to, ray_mask, skip)
 		var hit := space.intersect_ray(q)
 		if hit.is_empty():
 			position = to
 			break
+		if (phase > 0 or _phasing) and hit.collider.has_method("set_hp"):
+			# край карты — не ящик и не блок (нет set_hp), сквозь него снаряд не пройдёт
+			if not _phasing:
+				phase -= 1
+				_phasing = true
+				damage *= PHASE_DMG
+				game.spawn_fx(hit.position, 14.0, Color("a98aff"), 0.25, false)
+			skip.append(hit.rid)
+			continue
 		remaining -= position.distance_to(hit.position)
 		position = hit.position + hit.normal * 0.5
 		var col: Object = hit.get("collider")
-		if col != null and col.has_method("set_hp") and not col.is_queued_for_deletion():
+		if sticky:
+			if multiplayer.is_server():
+				game.host_bomb(position, owner_id, damage, 0)
+			die()
+			return
+		var springy: bool = col != null and col.get("kind") == "wall"   # «Стена»: от неё снаряды отскакивают
+		if springy and multiplayer.is_server():
+			game.host_damage_prop(col.prop_id, damage, owner_id)
+		if not springy and col != null and col.has_method("set_hp") and not col.is_queued_for_deletion():
 			# ящик или бочка: снаряд застревает и наносит урон
 			if multiplayer.is_server():
 				game.host_damage_prop(col.prop_id, damage, owner_id)
@@ -88,6 +111,13 @@ func _physics_process(delta: float) -> void:
 			_split()
 		game.spawn_fx(position, 8.0, color, 0.15, true)
 		Sfx.play("bounce", position, -8.0)
+	if _phasing:
+		var pq := PhysicsPointQueryParameters2D.new()
+		pq.position = position
+		pq.collision_mask = ray_mask
+		if space.intersect_point(pq, 1).is_empty():
+			_phasing = false
+			game.spawn_fx(position, 14.0, Color("a98aff"), 0.25, false)
 	trail.push_front(position)
 	if trail.size() > 6:
 		trail.pop_back()
@@ -150,6 +180,13 @@ func _draw_cb_ring() -> void:
 
 func _draw() -> void:
 	_draw_cb_ring()
+	if power > 1.4:
+		draw_circle(Vector2.ZERO, radius + 3.5, Color(1.0, 0.85, 0.25, 0.55))
+	if phase > 0 or _phasing:
+		draw_arc(Vector2.ZERO, radius + 3.0, 0, TAU, 14, Color("a98aff"), 2.0)
+	if sticky:
+		for i in 3:
+			draw_circle(Vector2.RIGHT.rotated(life * 9.0 + TAU * i / 3.0) * (radius + 1.0), radius * 0.45, Color("7a2a1a"))
 	if venom:
 		for i in range(1, trail.size(), 2):
 			var side := dir.orthogonal() * radius * (0.7 if i % 4 == 1 else -0.7)
@@ -167,3 +204,22 @@ func _draw() -> void:
 		draw_circle(to_local(trail[i]), radius * (1.0 - 0.1 * i), c)
 	draw_circle(Vector2.ZERO, radius, color)
 	draw_circle(Vector2.ZERO, radius * 0.5, Color(1, 1, 1, 0.9))
+
+
+## «Отражатель»: снаряд летит обратно и теперь принадлежит отразившему.
+func reflect(new_owner: int, pos: Vector2, new_dir: Vector2, col: Color) -> void:
+	owner_id = new_owner
+	position = pos
+	dir = new_dir
+	color = col
+	trail.clear()
+	life = 0.0
+	bounces_done = 0
+	owner_immune = true
+	effects = false   # эффекты карточек стрелка на него самого не переходят
+	venom = false
+	sticky = false
+	phase = 0
+	hit_ids.clear()
+	_hostile = -1
+	ray_mask = 1 | game.enemy_wall_bits(new_owner)
