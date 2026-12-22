@@ -976,5 +976,6 @@
  "Стереть": "Erase",
  "Отмена": "Cancel",
  "Пробел": "Space",
- "Геймпад: стики — езда и прицел, RT — огонь, LT — способность, A — ускорение, X — перезарядка, Y — карточки, Start — пауза, R3 — метка, Back — таблица сети. В меню: крестовина или левый стик — выбор, A — нажать, B — назад, LB/RB — вкладки, правый стик — прокрутка.": "Gamepad: sticks — drive and aim, RT — fire, LT — ability, A — boost, X — reload, Y — cards, Start — pause, R3 — ping, Back — network table. In menus: D-pad or left stick — move, A — select, B — back, LB/RB — tabs, right stick — scroll."
+ "Геймпад: стики — езда и прицел, RT — огонь, LT — способность, A — ускорение, X — перезарядка, Y — карточки, Start — пауза, R3 — метка, Back — таблица сети. В меню: крестовина или левый стик — выбор, A — нажать, B — назад, LB/RB — вкладки, правый стик — прокрутка.": "Gamepad: sticks — drive and aim, RT — fire, LT — ability, A — boost, X — reload, Y — cards, Start — pause, R3 — ping, Back — network table. In menus: D-pad or left stick — move, A — select, B — back, LB/RB — tabs, right stick — scroll.",
+ "Живая карта: в портал заезжайте танком или стреляйте — вылетит из второго того же цвета.\nСтальные стены с полосами ездят и толкают танки, снаряды от них отскакивают. Лента тащит по стрелкам.": "Live map: drive into a portal or shoot at it — you come out of the other one of the same colour.\nStriped steel walls move and push tanks, shells bounce off them. Belts carry you along the arrows."
 }

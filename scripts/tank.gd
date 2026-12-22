@@ -43,6 +43,10 @@ var _poison_t := 0.0
 var reflect_left := 0.0      # «Отражатель»
 var phoenix_used := false    # «Феникс» уже сработал в этом раунде
 var charge := 0.0            # «Заряд»: 0..1
+var carry := Vector2.ZERO    # скорость, с которой танк толкает движущаяся стена
+var gate_from := Vector2.INF # где был в прошлом кадре (для порталов)
+var gate_lock := false       # только что из портала: пока не отъедет, назад не затянет
+var _ai_gate_cd := 0.0
 var run_t := 0.0             # «Огненный след»: сколько секунд едем без остановки
 var _ai_charging := false
 var push := Vector2.ZERO     # отбрасывание
@@ -97,6 +101,8 @@ func reset_state(p_stats: Dictionary, pos: Vector2, rot: float) -> void:
 	_target_vel = Vector2.ZERO
 	_since_sync = 0.0
 	wagons_lost = 0
+	gate_from = pos
+	gate_lock = false
 	ability_cd = 0.0
 	block_left = 0.0
 	reflect_left = 0.0
@@ -177,7 +183,7 @@ func _physics_process(delta: float) -> void:
 	if is_local():
 		_local_control(delta)
 	if int(st.get("fire_trail", 0)) > 0:
-		var v: float = (get_real_velocity() if is_local() else _target_vel).length()
+		var v: float = ((get_real_velocity() if is_local() else _target_vel) - game.live.belt_at(position)).length()   # лента разгона не даёт
 		run_t = minf(1.5, run_t + delta) if v > float(st["speed"]) * 0.6 else maxf(0.0, run_t - delta * 5.0)
 	_record_trail()
 	_record_tracks()
@@ -206,6 +212,9 @@ func _record_tracks() -> void:
 		_last_track = position
 		return
 	if position.distance_to(_last_track) < 8.0:
+		return
+	if game.live.belt_at(position) != Vector2.ZERO:
+		_last_track = position   # на ленте следов не остаётся
 		return
 	var side := Vector2(0, 14.0 * size_k).rotated(rotation)
 	if Profile.fx_low:
@@ -334,6 +343,8 @@ func _local_control(delta: float) -> void:
 		spd_mult *= 1.0 - slow_amt
 	rotation += turn * float(st["turn_speed"]) * delta * (1.0 - slow_amt * 0.5 if slow_left > 0.0 else 1.0)
 	velocity = Vector2.RIGHT.rotated(rotation) * fwd * float(st["speed"]) * spd_mult + push
+	if game.live.on and game.can_act():
+		velocity += game.live.belt_at(position)
 	if surf == "ice" and int(st.get("all_terrain", 0)) == 0:
 		velocity = _slide.lerp(velocity, minf(1.0, 2.2 * delta))  # лёд: танк скользит
 	_slide = velocity
@@ -383,7 +394,7 @@ func _local_control(delta: float) -> void:
 	_sync_flip = not _sync_flip
 	if _sync_flip:
 		# номер = время процесса отправителя: растёт всегда, даже если танк пересоздан в новом раунде
-		game.rpc_tank_sync.rpc(peer_id, Time.get_ticks_usec(), position, rotation, turret_angle, boosting, get_real_velocity(), charge)  # 30 раз в секунду
+		game.rpc_tank_sync.rpc(peer_id, Time.get_ticks_usec(), position, rotation, turret_angle, boosting, get_real_velocity() + carry, charge)  # 30 раз в секунду
 
 
 const CHARGE_TIME := 0.7
@@ -452,6 +463,8 @@ func _ai_think(delta: float) -> Array:
 		var clear := space.intersect_ray(q).is_empty()
 		if not clear and _ai_fire_delay <= 0.0 and int(st.get("phase_walls", 0)) > 0:
 			clear = _ai_walls_between(enemy.position) <= int(st["phase_walls"])
+		if clear and game.live.on and not game.live.gate_on_path(position, enemy.position, -1).is_empty():
+			clear = false   # снаряд улетит в портал
 		_ai_fire_delay -= delta
 		if clear and absf(wrapf(want - turret_angle, -PI, PI)) < [0.22, 0.12, 0.07][skill] and _ai_fire_delay <= 0.0:
 			fire = true
@@ -483,13 +496,23 @@ func _ai_think(delta: float) -> Array:
 			_ai_goal_timer = randf_range(0.3, 0.6)  # у турелей цель устаревает быстро
 	if st.get("class", "") in ["cls_ram", "cls_buckshot"] and enemy and position.distance_to(enemy.position) < 500.0:
 		_ai_goal = enemy.position  # таран идёт в лобовую
+	_ai_gate_cd -= delta
+	if game.live.on and enemy and _ai_gate_cd <= 0.0 and not gate_lock:
+		var g: Variant = game.live.ai_goal(position, enemy.position)
+		_ai_gate_cd = 3.0
+		if g != null:
+			_ai_goal = g
+			_ai_goal_timer = 3.0
 	if game.race.on and game.mode == "duel":
 		return _ai_race(delta, enemy, fire)
 	_ai_steer_timer -= delta
 	if _ai_steer_timer <= 0.0:
 		_ai_steer_timer = 0.12
 		_ai_detour = _ai_pick_detour((_ai_goal - position).angle(), position.distance_to(_ai_goal))
-	var diff := wrapf((_ai_goal - position).angle() + _ai_detour - rotation, -PI, PI)
+	var want_dir := (_ai_goal - position).angle() + _ai_detour
+	if game.live.on:
+		want_dir = game.live.ai_heading(position, want_dir, float(st["speed"]))
+	var diff := wrapf(want_dir - rotation, -PI, PI)
 	var turn := clampf(diff * 2.0, -1.0, 1.0)
 	var fwd := 1.0 if absf(diff) < 0.8 else 0.25
 	if get_real_velocity().length() < 10.0 and _ai_goal_timer < (0.1 if game.mode == "arena" and game.arena.siege.on else 1.0):
@@ -614,6 +637,12 @@ func snap_to(p: Vector2) -> void:
 	trail = [p]
 	_last_track = Vector2.INF
 	reset_physics_interpolation()
+
+
+## Проехал через портал.
+func on_gate() -> void:
+	_ai_goal_timer = 0.0   # прежняя цель осталась на той стороне
+	_ai_gate_cd = 4.0
 
 
 ## Разогнался («Огненный след»): за танком остаётся огонь.

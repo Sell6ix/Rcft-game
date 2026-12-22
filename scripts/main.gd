@@ -12,6 +12,7 @@ const FxScript := preload("res://scripts/fx.gd")
 const MineScript := preload("res://scripts/mine.gd")
 const CloudScript := preload("res://scripts/cloud.gd")
 const BombScript := preload("res://scripts/bomb.gd")
+const LiveMapScript := preload("res://scripts/live_map.gd")
 const MINE_RADIUS := 75.0
 const MINE_DAMAGE := 55.0
 var debug_god := false
@@ -54,6 +55,9 @@ var bugreport: Control
 var mutator_btn: Button
 var recap_box: VBoxContainer
 var race: Node2D
+var live: Node2D            # порталы, движущиеся стены, конвейеры (карты LiveMapScript.MAPS)
+var live_maps := true       # брать ли живые карты в случайный выбор
+var debug_layouts: Array = []   # отладка: --layout=N[,N]
 const MapEditorScript := preload("res://scripts/editor.gd")
 const ControlsScript := preload("res://scripts/controls.gd")
 const SettingsScript := preload("res://scripts/settings.gd")
@@ -389,6 +393,19 @@ func _handle_cmdline() -> void:
 			bot_skill = int(a.substr(8))
 		elif a.begins_with("--map="):
 			custom_map = MapEditorScript.load_map(a.substr(6))
+		elif a.begins_with("--layout="):
+			# 0–4 обычные карты дуэли, 5 и дальше — живые
+			debug_layouts = Array(a.substr(9).split(","))
+		elif a.begins_with("--live-test") or a == "--live-net-test":
+			autotest = true
+			Profile.persist = false
+			var lt: Node = load("res://scripts/live_tests.gd").new()
+			lt.game = self
+			add_child(lt)
+			if a == "--live-net-test":
+				lt.call_deferred("net")
+			else:
+				lt.call_deferred("run", a.substr(12))   # --live-test или --live-test=часть
 		elif a == "--open-progress":
 			get_tree().create_timer(0.3).timeout.connect(func() -> void: progress.open())
 		elif a == "--open-settings":
@@ -647,6 +664,10 @@ func _build_world() -> void:
 	world = Node2D.new()
 	world.name = "World"
 	add_child(world)
+	live = LiveMapScript.new()
+	live.name = "LiveMap"
+	live.game = self
+	world.add_child(live)
 	wall_layer = Node2D.new()
 	wall_layer.name = "Walls"
 	world.add_child(wall_layer)
@@ -659,6 +680,10 @@ func _build_world() -> void:
 	prop_layer = Node2D.new()
 	prop_layer.name = "Props"
 	world.add_child(prop_layer)
+	live.mover_layer = Node2D.new()
+	live.mover_layer.name = "Movers"
+	live.mover_layer.draw.connect(func() -> void: live.draw_movers(live.mover_layer, live.clock))
+	world.add_child(live.mover_layer)
 	tank_layer = Node2D.new()
 	tank_layer.name = "Tanks"
 	world.add_child(tank_layer)
@@ -691,10 +716,11 @@ var world_gen := 0
 
 func _clear_world() -> void:
 	world_gen += 1
+	live.clear()
 	if killcam:
 		killcam.reset()
 	for c in world.get_children():
-		if c not in [wall_layer, tank_layer, bullet_layer, fx_layer, cloud_layer, tracks, prop_layer, race] and c.name != "KillcamGhosts":
+		if c not in [wall_layer, tank_layer, bullet_layer, fx_layer, cloud_layer, tracks, prop_layer, race, live, live.mover_layer] and c.name != "KillcamGhosts":
 			world.remove_child(c)
 			c.queue_free()
 	props.clear()
@@ -767,6 +793,7 @@ func _add_wall(r: Rect2) -> void:
 
 ## Строит рамку мира и стены. Камера: в дуэли стоит по центру, на арене следует за танком.
 func set_world(rect: Rect2, inner_walls: Array) -> void:
+	live.clear()
 	for c in wall_layer.get_children():
 		wall_layer.remove_child(c)
 		c.queue_free()
@@ -1641,9 +1668,19 @@ func team_color(id: int) -> Color:
 func _host_next_round() -> void:
 	if quick and mode == "duel" and not quick_queue.is_empty():
 		_quick_swap_in()
-	var layout := rng.randi_range(0, (race.TRACKS.size() if race.on else LAYOUTS.size()) - 1)
+	var layout := rng.randi_range(0, race.TRACKS.size() - 1) if race.on else _pick_layout()
 	round_over_sent = false
 	rpc_start_round.rpc(layout, round_num + 1, stats, wins, randi(), custom_map)
+
+
+## Номера после LAYOUTS — живые карты. Обучение и проверки карточек идут на обычных.
+func _pick_layout() -> int:
+	if not debug_layouts.is_empty():
+		return int(debug_layouts[rng.randi_range(0, debug_layouts.size() - 1)])
+	var n := LAYOUTS.size()
+	if live_maps and not tutorial.on:
+		n += LiveMapScript.MAPS.size()
+	return rng.randi_range(0, n - 1)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -1665,8 +1702,10 @@ func rpc_start_round(layout: int, rnum: int, s: Dictionary, w: Dictionary, seed:
 	if rnum == 1:
 		maybe_show_hint("ffa" if is_ffa() else ("teams" if players.size() > 2 else "duel"))
 	_clear_world()
-	var walls: Array = LAYOUTS[layout]["walls"]
-	var spawns: Array = LAYOUTS[layout]["spawns"]
+	var live_idx := layout - LAYOUTS.size() if cmap.is_empty() else -1
+	var lay: Dictionary = LiveMapScript.MAPS[live_idx] if live_idx >= 0 else LAYOUTS[layout % LAYOUTS.size()]
+	var walls: Array = lay["walls"]
+	var spawns: Array = lay["spawns"]
 	if not cmap.is_empty():
 		walls = []
 		for wr in cmap.get("walls", []):
@@ -1675,6 +1714,10 @@ func rpc_start_round(layout: int, rnum: int, s: Dictionary, w: Dictionary, seed:
 		for sp0 in cmap.get("spawns", []):
 			spawns.append(Vector2(sp0[0], sp0[1]))
 	set_world(DUEL_RECT, walls)
+	if live_idx >= 0:
+		live.build(live_idx)
+		if rnum > 1:
+			maybe_show_hint("live")
 	var tids := team_ids()
 	if tids.size() > 2:
 		# каждый сам за себя: точки по углам и краям, которые не задевают стены
@@ -1684,8 +1727,8 @@ func rpc_start_round(layout: int, rnum: int, s: Dictionary, w: Dictionary, seed:
 			for q in cand:
 				if q.distance_to(p) < 250.0:
 					ok = false
-			for wr in walls:
-				if wr.grow(50).has_point(p):
+			for wr in walls + live.reserved():
+				if wr.grow(50 if wr in walls else 30).has_point(p):
 					ok = false
 			if ok:
 				cand.append(p)
@@ -1700,7 +1743,9 @@ func rpc_start_round(layout: int, rnum: int, s: Dictionary, w: Dictionary, seed:
 			var off := (float(k) - float(members.size() - 1) / 2.0) * 90.0
 			var sp := Vector2(base.x, clampf(base.y + off, 60, 660))
 			spawn_tank(members[k], sp, 0.0 if sp.x < 640 else PI)
-	if cmap.is_empty():
+	if live.on:
+		live.spawn_props(seed, walls, spawns)
+	elif cmap.is_empty():
 		spawn_props(seed, 9, 5, Rect2(180, 60, 920, 600), walls, spawns)
 	else:
 		_place_map_props(cmap)
@@ -1960,13 +2005,13 @@ func host_bomb(pos: Vector2, owner_id: int, dmg: float, stuck: int) -> void:
 	if tanks.has(stuck):
 		off = (pos - tanks[stuck].position).limit_length(tanks[stuck].radius).rotated(-tanks[stuck].rotation)
 	var key := "K_%d" % _bomb_counter
-	rpc_bomb.rpc(key, owner_id, pos, stuck, off)
+	rpc_bomb.rpc(key, owner_id, pos, stuck, off, live.mover_at(pos, 3.0) if stuck == 0 else -1)
 	if bombs.has(key):
 		bombs[key].damage = dmg * float(stats[owner_id].get("sticky", 1.0))
 
 
 @rpc("authority", "call_local", "reliable")
-func rpc_bomb(key: String, owner_id: int, pos: Vector2, stuck: int, off: Vector2) -> void:
+func rpc_bomb(key: String, owner_id: int, pos: Vector2, stuck: int, off: Vector2, mover: int = -1) -> void:
 	if not can_act():
 		return
 	var m: Node2D = BombScript.new()
@@ -1974,6 +2019,9 @@ func rpc_bomb(key: String, owner_id: int, pos: Vector2, stuck: int, off: Vector2
 	m.owner_id = owner_id
 	m.stuck_to = stuck
 	m.offset = off
+	if mover >= 0 and mover < live.movers.size():
+		m.mover = mover
+		m.offset = pos - live.movers[mover]["pos"]
 	m.position = pos
 	m.color = tanks[owner_id].color if tanks.has(owner_id) else Color.WHITE
 	bombs[key] = m
@@ -5045,6 +5093,7 @@ const HINTS := {
 	"coop": "«Оборона»: вместе против волн врагов. После каждой волны все берут карточку, павшие возвращаются.\nКаждая 5-я волна — босс, за него трофей-способность. Колёсико мыши (G) — метка для союзников.",
 	"poly": "«Полигон»: стреляйте по фигурам за опыт. Клавиши 1–8 или панель слева — прокачка характеристик.\nНа 15, 30 и 45 уровне — новый класс (Tab). После гибели остаётся 60% опыта.",
 	"race": "«Гонки»: проезжайте чекпоинты по порядку (жёлтое кольцо и стрелка у танка), 2 круга — первый на финише выигрывает заезд.\nСтрельбы нет: подбирайте капсулы с предметами и применяйте их ЛКМ или E (нитро, дрон, ЭМИ-мина, щит…). Отстающим выпадают предметы сильнее. Грязь тормозит, на льду заносит, жёлтые стрелки ускоряют.",
+	"live": "Живая карта: в портал заезжайте танком или стреляйте — вылетит из второго того же цвета.\nСтальные стены с полосами ездят и толкают танки, снаряды от них отскакивают. Лента тащит по стрелкам.",
 	"siege": "«Штурм»: сейчас стройка. Выберите внизу постройку и ставьте ЛКМ на своей базе (ПКМ или R — повернуть стену).\n«Улучшить танк» — карточка до конца матча. В бою везите вражеский флаг к себе на базу; монеты копятся до следующей стройки. Свои стены пропускают своих. Колёсико (G) — метка союзникам.",
 }
 
@@ -5338,6 +5387,7 @@ var _volley_seen := 0
 
 
 func _ability_test() -> void:
+	live_maps = false
 	_start_bot_match()
 	while phase != Phase.FIGHT:
 		await get_tree().process_frame
@@ -5427,6 +5477,7 @@ func _poison_demo() -> void:
 
 ## Отладка: `--poison-test` — проверяет правила яда: урон, сложение, щиты, облака, лечение, заражение, сброс.
 func _poison_test() -> void:
+	live_maps = false
 	names = {1: my_name(), BOT_ID: "B", BOT_ID - 1: "C"}
 	_start_duel([1, BOT_ID, BOT_ID - 1], {1: 0, BOT_ID: 1, BOT_ID - 1: 2})
 	var fails := [0]
