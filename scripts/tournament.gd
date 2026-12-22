@@ -283,6 +283,8 @@ func _host_spin() -> void:
 	paused = false
 	total = debug_spin if game.autotest else RouletteScript.TOTAL
 	left = total
+	if game.autotest:
+		print("[tour] рулетка %d: %s" % [idx + 1, game.MENU_MODES[plan[idx]][0]])
 	broadcast()
 
 
@@ -465,6 +467,8 @@ func rpc_state(d: Dictionary) -> void:
 	on = true
 	for k in d:
 		set(k, d[k])
+	if game.autotest and not multiplayer.is_server():
+		print("[tour] у игрока %d: %s, матч %d, режимы %s, осталось %.1f, очки %s" % [multiplayer.get_unique_id(), state, idx, plan, left, points])
 	if state == "play":
 		hide_panel()
 		return
@@ -486,8 +490,6 @@ func rpc_state(d: Dictionary) -> void:
 	if state == "final" and was != "final":
 		game.rejoin.forget()
 		Sfx.play("victory" if winners().has(multiplayer.get_unique_id()) else "defeat")
-	if game.autotest and not multiplayer.is_server():
-		print("[tour] у игрока %d: %s, матч %d, очки %s" % [multiplayer.get_unique_id(), state, idx, points])
 
 
 ## Задания и достижения. Турнир, который оборвали раньше MIN_COUNT матчей, не в счёт.
@@ -578,10 +580,16 @@ func hide_panel() -> void:
 func _build_spin() -> void:
 	_spin = game._overlay(0.95)
 	_spin.visible = false
+	var mid := Control.new()   # на высоком экране всё остаётся посередине
+	mid.set_anchors_and_offsets_preset(Control.PRESET_HCENTER_WIDE)
+	mid.offset_top = -360
+	mid.offset_bottom = 360
+	mid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_spin.add_child(mid)
 	_reel = RouletteScript.new()
-	_spin.add_child(_reel)
+	mid.add_child(_reel)
 	_reel.setup(game)
-	_spin_row = _row(_spin)
+	_spin_row = _row(mid)
 	_spin_row.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_spin_row.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_spin_row.offset_top = 604
@@ -593,7 +601,7 @@ func _build_spin() -> void:
 	_spin_timer.modulate = Color(1, 1, 1, 0.65)
 	_spin_timer.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	_spin_timer.offset_top = 660
-	_spin.add_child(_spin_timer)
+	mid.add_child(_spin_timer)
 
 
 func _show_spin() -> void:
