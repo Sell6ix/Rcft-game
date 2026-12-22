@@ -21,8 +21,31 @@ var lobby_id := 0
 var mode := "offline"  # offline | enet | steam
 
 
+const SlotMultiplayer := preload("res://scripts/slot_multiplayer.gd")
+var api := SlotMultiplayer.new()   # сеть с постоянными «местами» игроков (возврат в матч)
+var join_addr := ""                # куда подключались по IP
+
+
+func _enter_tree() -> void:
+	get_tree().set_multiplayer(api)
+
+
 func _ready() -> void:
+	multiplayer.peer_connected.connect(func(id: int) -> void:
+		if multiplayer.is_server() and not api.alias.is_empty():
+			rpc_aliases.rpc_id(id, api.alias))
 	_init_steam()
+
+
+## Хост: место в матче -> настоящий сетевой id вернувшегося игрока.
+func set_aliases(table: Dictionary) -> void:
+	api.set_aliases(table)
+	rpc_aliases.rpc(table)
+
+
+@rpc("authority", "call_remote", "reliable")
+func rpc_aliases(table: Dictionary) -> void:
+	api.set_aliases(table)
 
 
 var rtt := {}  # peer_id -> время туда-обратно до хоста, с (хост знает всех и рассылает таблицу)
@@ -105,6 +128,7 @@ func host_enet() -> bool:
 
 
 func join_enet(address: String) -> bool:
+	join_addr = address
 	var peer := ENetMultiplayerPeer.new()
 	var port := PORT
 	if address.count(":") == 1:  # «адрес:порт»
@@ -124,7 +148,7 @@ func join_enet(address: String) -> bool:
 func tune_timeout(id: int) -> void:
 	var peer := multiplayer.multiplayer_peer
 	if peer is ENetMultiplayerPeer:
-		var pp: ENetPacketPeer = (peer as ENetMultiplayerPeer).get_peer(id)
+		var pp: ENetPacketPeer = (peer as ENetMultiplayerPeer).get_peer(api.real(id))
 		if pp:
 			pp.set_timeout(0, 3000, 8000)
 

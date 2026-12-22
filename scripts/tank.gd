@@ -444,6 +444,18 @@ func sync_state(seq: int, p: Vector2, r: float, ta: float, boost: bool, v: Vecto
 	charge = ch
 
 
+## Игрок вернулся: танк от бота хоста снова переходит к владельцу.
+func release_to_owner() -> void:
+	use_ai = false
+	boosting = false
+	_target_pos = position
+	_target_rot = rotation
+	_target_turret = turret_angle
+	_target_vel = Vector2.ZERO
+	_since_sync = 0.0
+	_last_seq = -1  # после перезапуска игры его часы идут с нуля
+
+
 func muzzle_position() -> Vector2:
 	return position + Vector2.RIGHT.rotated(turret_angle) * 12.0 * size_k
 

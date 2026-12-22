@@ -66,6 +66,9 @@ const ProgressScript := preload("res://scripts/progress.gd")
 const PadNavScript := preload("res://scripts/pad_nav.gd")
 const NetDiagScript := preload("res://scripts/net_diag.gd")
 const PingsScript := preload("res://scripts/pings.gd")
+const RejoinScript := preload("res://scripts/rejoin.gd")
+var rejoin: Node
+var rejoin_btn: Button
 var pings: Node2D
 var diag: Node
 const CardButtonScript := preload("res://scripts/card_button.gd")
@@ -285,6 +288,10 @@ func _ready() -> void:
 	pings.name = "Pings"
 	pings.game = self
 	add_child(pings)
+	rejoin = RejoinScript.new()
+	rejoin.name = "Rejoin"
+	rejoin.game = self
+	add_child(rejoin)
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
@@ -486,6 +493,30 @@ func _handle_cmdline() -> void:
 		elif a == "--netlog":
 			# отладка сети: реальное время, 10 раз в секунду печатает позиции всех танков с unix-временем
 			call_deferred("_start_netlog")
+		elif a == "--persist":
+			Profile.set_deferred("persist", true)   # отладка: сохранять профиль и в автотесте
+		elif a == "--rejoin-click":
+			# отладка: нажать в меню «Вернуться в матч»
+			autotest = true
+			autopilot = true
+			Engine.time_scale = 2.0
+			get_tree().create_timer(1.0).timeout.connect(func() -> void:
+				print("[rejoin] кнопка видна: %s" % rejoin_btn.visible)
+				rejoin_btn.pressed.emit())
+		elif a.begins_with("--rejoin-drop="):
+			# отладка: через N с выйти в меню, не закрывая игру, и вернуться кнопкой
+			get_tree().create_timer(float(a.substr(14)), true, false, true).timeout.connect(func() -> void:
+				Net.leave()
+				_show_menu("")
+				get_tree().create_timer(2.0).timeout.connect(func() -> void: rejoin_btn.pressed.emit()))
+		elif a == "--rejoin-check":
+			# отладка: 4 раза в секунду сводка матча (сравнить у хоста и у вернувшегося)
+			var rt := Timer.new()
+			rt.wait_time = 0.25
+			rt.ignore_time_scale = true
+			rt.autostart = true
+			add_child(rt)
+			rt.timeout.connect(func() -> void: print("[rc] %d %s" % [int(Time.get_unix_time_from_system() * 1000), JSON.stringify(rejoin.summary())]))
 		elif a == "--netcheck":
 			# отладка сети: раз в 3 с печатает, где этот экземпляр видит каждый танк
 			var t := Timer.new()
@@ -553,7 +584,7 @@ func _handle_cmdline() -> void:
 			call_deferred("_poison_test")
 		elif a == "--no-relay":
 			# воспроизводит старый баг Steam: хост не пересылает пакеты между клиентами
-			(multiplayer as SceneMultiplayer).server_relay = false
+			Net.api.base.server_relay = false
 		elif a == "--show-pause":
 			get_tree().create_timer(2.0, true, false, true).timeout.connect(func() -> void: _set_pause(true))
 		elif a == "--cos-demo":
@@ -1137,6 +1168,7 @@ func begin_mode(p_mode: String, p_players: Array, p_names: Dictionary) -> void:
 	_shield_timers.clear()
 	players = p_players.duplicate()  # копия: постройки/враги дописываются в players, а исходный список хост переиспользует
 	recap.reset(players)
+	rejoin.remember()
 	teams = {}
 	pending_picks = {}
 	for k in p_names:
@@ -3417,11 +3449,11 @@ func _on_hosting_started() -> void:
 func _kick(id: int, reason: String) -> void:
 	rpc_kicked.rpc_id(id, reason)
 	if multiplayer.multiplayer_peer is ENetMultiplayerPeer:
-		(multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(id).peer_disconnect_later()
+		(multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(Net.api.real(id)).peer_disconnect_later()
 	else:
 		get_tree().create_timer(0.5).timeout.connect(func() -> void:
 			if multiplayer.multiplayer_peer and multiplayer.get_peers().has(id):
-				multiplayer.multiplayer_peer.disconnect_peer(id))
+				multiplayer.multiplayer_peer.disconnect_peer(Net.api.real(id)))
 
 
 func _on_peer_connected(id: int) -> void:
@@ -3432,16 +3464,19 @@ func _on_peer_connected(id: int) -> void:
 	if quick and phase != Phase.WAITING:
 		_quick_enqueue(id)
 		return
-	if phase != Phase.WAITING or names.size() >= MAX_PLAYERS:
-		# матч уже идёт или мест нет: объясняем и отключаем
-		rpc_kicked.rpc_id(id, "Матч уже идёт — подождите конца матча." if phase != Phase.WAITING else tr("В лобби нет мест (максимум %d).") % MAX_PLAYERS)
+	if phase != Phase.WAITING:
+		rejoin.hold(id)  # матч уже идёт: пустим, если это вернулся его участник
+		return
+	if names.size() >= MAX_PLAYERS:
+		# мест нет: объясняем и отключаем
+		rpc_kicked.rpc_id(id, tr("В лобби нет мест (максимум %d).") % MAX_PLAYERS)
 		if multiplayer.multiplayer_peer is ENetMultiplayerPeer:
 			# отключить сразу после отправки причины
-			(multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(id).peer_disconnect_later()
+			(multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(Net.api.real(id)).peer_disconnect_later()
 		else:
 			get_tree().create_timer(0.5).timeout.connect(func() -> void:
 				if multiplayer.multiplayer_peer and multiplayer.get_peers().has(id):
-					multiplayer.multiplayer_peer.disconnect_peer(id))
+					multiplayer.multiplayer_peer.disconnect_peer(Net.api.real(id)))
 		return
 	names[id] = tr("Игрок %d") % (id % 1000)
 	rpc_lobby.rpc(names, profiles)
@@ -3460,6 +3495,13 @@ func rpc_register_profile(info: Dictionary) -> void:
 		_kick(sender, tr("Разные версии игры: у хоста v%s, у вас %s.\nСкачайте одну и ту же сборку и подключитесь снова.") % [Profile.GAME_VERSION, ("v" + ver) if ver != "" else tr("старая версия")])
 		rpc_lobby.rpc(names, profiles)
 		return
+	if rejoin.on_register(sender, info):
+		return
+	_lobby_accept(sender, info)
+
+
+func _lobby_accept(sender: int, info: Dictionary) -> void:
+	var ver := str(info.get("ver", ""))
 	if quick_queue.has(sender):
 		var qn := str(info.get("name", "Игрок")).substr(0, 24)
 		quick_profiles[sender] = {"name": qn, "color": str(info.get("color", "ffffff")), "skin": str(info.get("skin", "plain")),
@@ -3511,6 +3553,7 @@ func _on_peer_disconnected(id: int) -> void:
 	diag.log_event(tr("Отключился игрок %s (id %d)") % [str(names.get(id, "?")), id])
 	if not multiplayer.is_server():
 		return
+	rejoin.on_peer_gone(id)
 	if quick_queue.has(id):
 		quick_queue.erase(id)
 		quick_profiles.erase(id)
@@ -3537,6 +3580,8 @@ func rpc_player_left(id: int) -> void:
 	names[id] = n + " (бот)"
 	if tanks.has(id):
 		tanks[id].use_ai = multiplayer.is_server()
+	if race.on and race.next_cp.has(id):
+		race.ai_idx[id] = race.cps()[race.next_cp[id]]  # бот едет к текущему чекпоинту, а не к началу трассы
 		tanks[id].display_name = names[id]
 	flash_text(tr("%s вышел, его танк ведёт бот") % n)
 	if mode == "arena":
@@ -3553,7 +3598,9 @@ func rpc_kicked(reason: String) -> void:
 func _on_connected_to_server() -> void:
 	Net.tune_timeout(1)
 	lobby_status.text = "Подключено. Ждём, пока хост начнёт игру."
-	rpc_register_profile.rpc_id(1, Profile.public_info())
+	var info := Profile.public_info()
+	info["uid"] = Profile.uid  # только хосту: public_info() видят все
+	rpc_register_profile.rpc_id(1, info)
 
 
 func _on_connection_failed() -> void:
@@ -3561,7 +3608,7 @@ func _on_connection_failed() -> void:
 
 
 func _on_server_disconnected() -> void:
-	var msg := _kick_reason if _kick_reason != "" else "Хост отключился."
+	var msg := _kick_reason if _kick_reason != "" else (tr("Связь с хостом пропала. Если матч ещё идёт, нажмите «Вернуться в матч».") if rejoin.available() else tr("Хост отключился."))
 	_kick_reason = ""
 	if autotest:
 		print("[autotest] disconnected: ", msg)
@@ -4033,6 +4080,7 @@ func host_back_to_lobby() -> void:
 
 @rpc("authority", "call_local", "reliable")
 func rpc_back_to_lobby() -> void:
+	rejoin.forget()
 	hide_round_panel()
 	close_card_screen()
 	arena_tab_open = false
@@ -4211,6 +4259,9 @@ func _back_to_menu(msg: String) -> void:
 # ---------- Интерфейс ----------
 
 func _show_menu(msg: String) -> void:
+	if phase == Phase.MATCH_OVER and over_panel.visible:
+		rejoin.forget()  # матч доигран — возвращаться некуда
+	rejoin_btn.visible = rejoin.available()
 	phase = Phase.MENU
 	refresh_progress_btn()
 	hide_round_panel()
@@ -4617,6 +4668,11 @@ func _build_ui() -> void:
 	mid.position = Vector2(0, 492)
 	mid.size = Vector2(1280, 40)
 	menu_panel.add_child(mid)
+	rejoin_btn = _bar_button("Вернуться в матч", 220, Color("3fae5a"), func() -> void: rejoin.return_to_match())
+	rejoin_btn.custom_minimum_size = Vector2(220, 38)
+	rejoin_btn.add_theme_font_size_override("font_size", 16)
+	rejoin_btn.tooltip_text = "Ваш танк пока ведёт бот. Карточки и счёт сохранятся."
+	mid.add_child(rejoin_btn)
 	progress_btn = _bar_button("", 280, Color(0.36, 0.28, 0.12), func() -> void: progress.open())
 	progress_btn.custom_minimum_size = Vector2(280, 38)
 	progress_btn.add_theme_font_size_override("font_size", 16)
