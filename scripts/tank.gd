@@ -428,6 +428,8 @@ func _ai_think(delta: float) -> Array:
 			var r: Rect2 = game.world_rect.grow(-80)
 			_ai_goal = Vector2(randf_range(r.position.x, r.end.x), randf_range(r.position.y, r.end.y))
 		_ai_goal_timer = randf_range(1.0, 2.5)
+		if game.mode == "arena" and game.arena.siege.on:
+			_ai_goal_timer = randf_range(0.3, 0.6)  # у турелей цель устаревает быстро
 	if st.get("class", "") in ["cls_ram", "cls_buckshot"] and enemy and position.distance_to(enemy.position) < 500.0:
 		_ai_goal = enemy.position  # таран идёт в лобовую
 	if game.race.on and game.mode == "duel":
@@ -439,7 +441,7 @@ func _ai_think(delta: float) -> Array:
 	var diff := wrapf((_ai_goal - position).angle() + _ai_detour - rotation, -PI, PI)
 	var turn := clampf(diff * 2.0, -1.0, 1.0)
 	var fwd := 1.0 if absf(diff) < 0.8 else 0.25
-	if get_real_velocity().length() < 10.0 and _ai_goal_timer < 1.0:
+	if get_real_velocity().length() < 10.0 and _ai_goal_timer < (0.1 if game.mode == "arena" and game.arena.siege.on else 1.0):
 		var r2: Rect2 = game.world_rect.grow(-80)
 		_ai_goal = Vector2(randf_range(r2.position.x, r2.end.x), randf_range(r2.position.y, r2.end.y))
 		_ai_goal_timer = 2.0
