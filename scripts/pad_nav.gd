@@ -7,6 +7,7 @@ extends Node
 ##   "pad_back"   — её нажимает B ("focus" вместо true: B только переводит на неё, а не нажимает).
 ##                  Без метки B ищет кнопку «Назад» / «Закрыть» / «Готово»
 ##   "pad_skip"   — не подсвечивать
+##   "pad_alt"    — Callable, вызывается по Y (карточка режима: в любимые)
 ##   "pad_focus"  — Callable, вызывается, когда игрок сам перешёл на кнопку
 
 const C := preload("res://scripts/controls.gd")
@@ -153,6 +154,8 @@ func _on_button(b: int) -> bool:
 			else:
 				# поверх паузы открыто другое окно — Start его не закрывает
 				return game.pause_open and root != game.pause_panel
+		JOY_BUTTON_Y when root != null and is_instance_valid(focus) and focus.has_meta("pad_alt"):
+			(focus.get_meta("pad_alt") as Callable).call()
 		JOY_BUTTON_Y, JOY_BUTTON_BACK:
 			return false
 	return true

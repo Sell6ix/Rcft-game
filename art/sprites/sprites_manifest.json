@@ -3212,6 +3212,34 @@
     27
    ],
    "scale": 0.33333
+  },
+  "icon_mode_tour": {
+   "files": {
+    "base": "icon_mode_tour.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_mode_random": {
+   "files": {
+    "base": "icon_mode_random.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
   }
  },
  "pixel": {
@@ -6576,6 +6604,36 @@
     9
    ],
    "scale": 1.0
+  },
+  "icon_mode_tour": {
+   "files": {
+    "base": "icon_mode_tour.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_mode_random": {
+   "files": {
+    "base": "icon_mode_random.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
   }
  }
 }
