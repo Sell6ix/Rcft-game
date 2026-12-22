@@ -440,6 +440,8 @@ func muzzle_position() -> Vector2:
 func _ai_think(delta: float) -> Array:
 	if game.tutorial.on and peer_id < 0:
 		return game.tutorial.ai(self, delta)
+	if game.football.on:
+		return game.football.ai(self, delta)
 	var enemy: Node2D = game.get_enemy_tank(peer_id, position)
 	var fire := false
 	var fire_range := float(st.get("bullet_speed", 560.0)) * minf(1.2, float(st.get("bullet_life", 6.0)) * 0.9) if float(st.get("bullet_life", 6.0)) < 2.0 else 700.0

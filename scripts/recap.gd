@@ -123,6 +123,8 @@ func _mode_name() -> String:
 	if game.mode == "duel":
 		if game.race.on:
 			return "Гонки"
+		if game.score_mode():
+			return game.score_mode().mode_name()
 		return "Раунды" if game.is_ffa() else ("2 на 2" if game.players.size() > 2 else "Дуэль")
 	match str(game.arena.submode):
 		"coop": return "Оборона"

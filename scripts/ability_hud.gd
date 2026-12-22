@@ -14,6 +14,9 @@ func _draw() -> void:
 	var t: Node2D = game.tanks.get(multiplayer.get_unique_id())
 	if t == null or t.dead or (game.siege_panel != null and game.siege_panel.visible):
 		return
+	# «Футбол» и «Царь горы»: поле занимает весь экран — плашка не прячет мяч и свой танк
+	var sm: Node2D = game.score_mode()
+	modulate.a = 0.2 if sm and sm.under_hud(get_global_rect().grow(16.0)) else 1.0
 	if game.race.on and game.mode == "duel":
 		var rr := Rect2(Vector2(-60, 0), size + Vector2(120, 0))
 		var has: bool = not game.race.held.get(t.peer_id, []).is_empty()
