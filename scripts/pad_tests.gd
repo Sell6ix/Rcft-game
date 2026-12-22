@@ -682,6 +682,8 @@ func test_hill() -> void:
 func test_tour() -> void:
 	var tour: Node = game.tour
 	Profile.tour = tour.clean_cfg({"modes": [0, 8], "count": 3, "shuffle": false})
+	for g in ["duel", "football"]:
+		Profile.rules["wins"][g] = 0   # правила хоста «без конца» турниру не мешают
 	await btn(JOY_BUTTON_DPAD_RIGHT)
 	await press(find_btn(game.menu_panel, "Турнир"))
 	ok("турнир: окно", tour._setup.visible)
@@ -720,8 +722,12 @@ func test_tour() -> void:
 	ok("турнир: очки в таблице матча", sb.visible and sb.value(1, "tour") == "6" and sb.goal_text().begins_with("Турнир: матч 2 из 5"), sb.goal_text())
 	await screen_shot("турнир таб")
 	await key(KEY_TAB, false)
+	await btn(JOY_BUTTON_START)
+	ok("турнир: из паузы матч не закончить", game.pause_open and not game.pause_finish_btn.visible)
+	await btn(JOY_BUTTON_B)
 	game.rpc_match_over(1)
 	await wait(0.5)
+	await btn(JOY_BUTTON_DPAD_RIGHT)   # после клавиши подсветка возвращается с первым нажатием на геймпаде
 	await press(tour._btns["finish"])
 	await wait(0.3)
 	ok("турнир: закончен раньше", tour.finished() and tour.plan.size() == 2)
