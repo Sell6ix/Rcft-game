@@ -2,7 +2,7 @@ extends Node
 
 ## Версия игры: у всех игроков в лобби должна совпадать (иначе хост не пустит).
 ## Повышать при каждой новой сборке: X.Y.Z — Y для новых режимов/механик, Z для правок.
-const GAME_VERSION := "0.17.0"
+const GAME_VERSION := "0.18.0"
 const BUILD_DATE := "22.12.2026"
 var sent_version := GAME_VERSION   # отладка: --fake-version=X
 
