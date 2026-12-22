@@ -129,6 +129,7 @@ var countdown := 0.0
 var shot_counter := 0
 var round_over_sent := false
 var pending_picks: Dictionary = {}   # дуэль: id -> варианты карточек
+var pick_view: Dictionary = {}       # чужой выбор после раунда: id -> [варианты, что взял]
 var teams: Dictionary = {}           # id -> номер команды (0/1); нет записи — каждый сам за себя
 var autopilot := false
 var autotest := false
@@ -650,6 +651,12 @@ func _handle_cmdline() -> void:
 			lt.only = a.substr(13)
 			add_child(lt)
 			lt.call_deferred("run")
+		elif a.begins_with("--pick-test"):
+			var pk: Node = load("res://scripts/pick_tests.gd").new()
+			pk.game = self
+			pk.shots = a.ends_with("=shots")
+			add_child(pk)
+			pk.call_deferred("run")
 		elif a == "--pad":
 			call_deferred("_force_pad")   # отладка: вид «играют с геймпада» (для скриншотов)
 		elif a == "--bots-test":
@@ -1453,6 +1460,7 @@ func open_card_screen(options: Array, title: String, src: String, cb: Callable) 
 	var kk: float = minf(1.3, (1240.0 - gap * (n_opts - 1)) / (220.0 * n_opts))
 	for i in options.size():
 		var btn: Button = CardButtonScript.new()
+		_set_ribbon(btn, options[i], owned)
 		btn.setup(options[i], str(i + 1), kk)
 		btn.disabled = true
 		var idx: int = i
@@ -1475,6 +1483,70 @@ func open_card_screen(options: Array, title: String, src: String, cb: Callable) 
 	pick_panel.move_to_front()
 	if pause_panel.visible:
 		pause_panel.move_to_front()
+
+
+## Ленточка над карточкой: до какой синергии она доводит или какую способность заменит.
+func _set_ribbon(btn: Button, card_id: String, owned: Array) -> void:
+	var step: Array = Cards.synergy_step(card_id, owned)
+	if not step.is_empty():
+		btn.ribbon = tr("с «%s» откроет %s") % [tr(Cards.get_card(step[1])["name"]), tr(Cards.get_card(step[0])["name"])]
+		return
+	var now := str(stats.get(multiplayer.get_unique_id(), {}).get("ability", "block"))
+	if card_id.begins_with("ab_") and card_id != "ab_" + now and Cards.ABILITIES.has(now):
+		btn.ribbon = tr("вместо способности «%s»") % tr(Cards.ABILITIES[now][0])
+		btn.ribbon_col = Color("9ad8ff")
+
+
+## Пока другие выбирают, видно, из чего они выбирают и что взяли.
+func _show_others_picks() -> void:
+	_cs_opts = []
+	_cs_src = "duel"
+	_cs_gen += 1
+	pick_title.text = "Соперники выбирают карточки…"
+	pick_hint.text = ""
+	pick_owned.text = ""
+	pick_confirm.visible = false
+	for c in pick_row.get_children():
+		pick_row.remove_child(c)
+		c.queue_free()
+	var ids: Array = pick_view.keys().filter(func(x): return x != multiplayer.get_unique_id())
+	var total := 0
+	for id in ids:
+		total += pick_view[id][0].size()
+	pick_row.add_theme_constant_override("separation", 28)
+	var kk: float = minf(1.0, (1200.0 - 28.0 * (ids.size() - 1) - 8.0 * total) / (220.0 * maxi(1, total)))
+	for id in ids:
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 10)
+		box.set_meta("picker", id)
+		var who := _make_label(20)
+		who.text = _player_name(id)
+		who.add_theme_color_override("font_color", team_color(id))
+		box.add_child(who)
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 8)
+		box.add_child(line)
+		for card_id in pick_view[id][0]:
+			var btn: Button = CardButtonScript.new()
+			btn.view_only = true
+			btn.setup(card_id, "", kk)
+			btn.disabled = true
+			btn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			line.add_child(btn)
+		pick_row.add_child(box)
+	_mark_others_picks()
+	pick_panel.visible = true
+
+
+func _mark_others_picks() -> void:
+	for box in pick_row.get_children():
+		if not box.has_meta("picker"):
+			continue
+		var took := str(pick_view.get(box.get_meta("picker"), [[], ""])[1])
+		for b in box.get_child(1).get_children():
+			b.selected = took != "" and b.card_id == took
+			b.modulate = Color(0.45, 0.45, 0.45) if took != "" and not b.selected else Color.WHITE
+			b.queue_redraw()
 
 
 func _refresh_pick_hint() -> void:
@@ -3381,6 +3453,9 @@ func rpc_show_pick(picks: Dictionary) -> void:
 		return
 	phase = Phase.PICK
 	pending_picks = picks
+	pick_view = {}
+	for id in picks:
+		pick_view[id] = [picks[id], ""]
 	center_label.text = ""
 	for c in pick_row.get_children():
 		pick_row.remove_child(c)
@@ -3388,6 +3463,7 @@ func rpc_show_pick(picks: Dictionary) -> void:
 	var me := multiplayer.get_unique_id()
 	var mine := picks.has(me)
 	if killcam.active:
+		killcam.hurry()
 		var gen := world_gen
 		await killcam.finished
 		if phase != Phase.PICK or gen != world_gen:
@@ -3398,10 +3474,7 @@ func rpc_show_pick(picks: Dictionary) -> void:
 		if autopilot:
 			get_tree().create_timer(0.5).timeout.connect(func() -> void: rpc_request_pick.rpc_id(1, rng.randi_range(0, options.size() - 1)))
 	else:
-		_cs_opts = []
-		_cs_src = "duel"
-		pick_title.text = "Соперники выбирают карточки…"
-		pick_panel.visible = true
+		_show_others_picks()
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -3427,7 +3500,9 @@ func _host_apply_pick(picker: int, idx: int) -> void:
 	if pending_picks.is_empty():
 		var gen := world_gen
 		var tok := _round_tok
-		await get_tree().create_timer(0.8).timeout
+		# тем, кто смотрит на чужой выбор, нужно успеть прочитать взятую карточку
+		var watched := players.any(func(x): return x != picker and not ai_driven(x))
+		await get_tree().create_timer(1.5 if watched else 0.8).timeout
 		if mode == "duel" and phase != Phase.MENU and gen == world_gen and tok == _round_tok:
 			_host_next_round()
 
@@ -3445,9 +3520,17 @@ func rpc_card_applied(picker: int, card_id: String) -> void:
 		progress.event("card")
 		if card_id.begins_with("syn_"):
 			progress.event("synergy")
-	if picker == multiplayer.get_unique_id() or pending_picks.is_empty():
-		pick_panel.visible = false
-	center_label.text = "%s: «%s»" % [_player_name(picker), Cards.get_card(card_id)["name"]]
+	if pick_view.has(picker):
+		pick_view[picker][1] = card_id
+	if picker == multiplayer.get_unique_id():
+		if pending_picks.is_empty():
+			pick_panel.visible = false
+		else:
+			_show_others_picks()
+	else:
+		_mark_others_picks()
+	if not pick_panel.visible:   # иначе взятая карточка отмечена на экране, а надпись просвечивает под ней
+		center_label.text = "%s: «%s»" % [_player_name(picker), tr(Cards.get_card(card_id)["name"])]
 	if picker == multiplayer.get_unique_id():
 		Sfx.play("card_pick")
 	if autotest:

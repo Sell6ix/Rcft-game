@@ -1,0 +1,146 @@
+extends Node
+## Отладка: `--pick-test` — что происходит между раундами: короткий повтор гибели, чужой выбор карточек,
+## ленточки на карточках и защита после оглушения в «Гонках». `--pick-test=shots` — ещё и снимки в /tmp/pick.
+## `godot --headless --fixed-fps 60 -- --pick-test --killcam-test`
+
+var game: Node
+var fails := 0
+var shots := false
+
+
+func ok(what: String, cond: bool, note: Variant = "") -> void:
+	print("[pick] %s %s %s" % ["OK  " if cond else "FAIL", what, note])
+	if not cond:
+		fails += 1
+
+
+func wait(sec: float) -> void:
+	await get_tree().create_timer(sec).timeout
+
+
+func until(f: Callable, sec: float) -> bool:
+	var left := sec
+	while left > 0.0:
+		if f.call():
+			return true
+		left -= get_process_delta_time()
+		await get_tree().process_frame
+	return false
+
+
+func shot(file: String) -> void:
+	if not shots:
+		return
+	await wait(0.2)
+	await RenderingServer.frame_post_draw
+	DirAccess.make_dir_recursive_absolute("/tmp/pick")
+	get_viewport().get_texture().get_image().save_png("/tmp/pick/%s.png" % file)
+
+
+## Раунды с ботами, которые не стреляют и не выбирают карточки сами.
+func start(bots: int) -> void:
+	game.bot_setting = bots
+	game._start_bot_ffa()
+	for id in game.tanks:
+		game.tanks[id].use_ai = false
+	await until(func(): return game.phase == game.Phase.FIGHT, 6.0)
+	for id in game.tanks:
+		game.tanks[id].use_ai = false
+	await wait(3.2)   # чтобы набралась история для повтора
+
+
+func run() -> void:
+	Profile.persist = false
+	game.autopilot = false
+	await wait(1.0)
+	var me := multiplayer.get_unique_id()
+	var a: int = game.BOT_ID
+	var b: int = game.BOT_ID + 1
+
+	# --- ленточки ---
+	ok("шаг к синергии", Cards.synergy_step("boom", ["frost"]) == ["syn_blizzard", "frost"])
+	ok("нет пары — нет ленточки", Cards.synergy_step("boom", ["mag"]).is_empty())
+	ok("синергия уже взята", Cards.synergy_step("boom", ["frost", "boom", "syn_blizzard"]).is_empty())
+
+	# --- последняя гибель раунда: повтор короткий, потом выбор ---
+	await start(1)
+	await shot("start")
+	game.host_damage(me, 9999.0, a)
+	ok("повтор начался", await until(func(): return game.killcam.active, 1.0))
+	var t := 0.0
+	while game.killcam.active and t < 10.0:
+		t += get_process_delta_time()
+		await get_tree().process_frame
+	ok("повтор последней гибели до 3,3 с", t < 3.3, "%.2f с" % t)
+	ok("после повтора открылся выбор", await until(func(): return game.card_screen_open(), 1.0))
+	await wait(1.2)
+	var opts: Array = game._cs_opts.duplicate()
+	game._card_screen_choose(0)
+	ok("карточка взята", game.cards_taken.get(me, []) == [opts[0]])
+	ok("следующий раунд", await until(func(): return game.phase == game.Phase.COUNTDOWN, 3.0))
+	await wait(0.6)
+	await shot("arrow")
+
+	# --- гибель в середине раунда: повтор длинный, но выбор карточек его поторопит ---
+	await start(2)
+	game.host_damage(me, 9999.0, a)
+	await until(func(): return game.killcam.active, 1.0)
+	ok("пока бой идёт, повтор полный", is_equal_approx(game.killcam._t1 - game.killcam._t0, game.killcam.PLAY_LEN) or game.killcam._hold == game.killcam.HOLD)
+	game.host_damage(b, 9999.0, a)
+	await until(func(): return game.phase == game.Phase.PICK, 3.0)
+	t = 0.0
+	while game.killcam.active and t < 10.0:
+		t += get_process_delta_time()
+		await get_tree().process_frame
+	ok("выбор ждёт повтора не дольше 2 с", t < 2.1, "%.2f с" % t)
+
+	# --- победитель видит чужой выбор ---
+	await start(2)
+	game.host_damage(a, 9999.0, me)
+	game.host_damage(b, 9999.0, me)
+	await until(func(): return game.phase == game.Phase.PICK, 3.0)
+	await get_tree().process_frame
+	var boxes: Array = game.pick_row.get_children()
+	ok("видно карточки обоих соперников", game.pick_panel.visible and boxes.size() == 2 and boxes[0].get_child(1).get_child_count() == 3)
+	ok("чужие карточки не нажать", not game.card_screen_open())
+	await shot("others")
+	await until(func(): return game.pending_picks.is_empty(), 3.0)
+	var marked := 0
+	for bx in game.pick_row.get_children():
+		for c in bx.get_child(1).get_children():
+			if c.selected and game.cards_taken[bx.get_meta("picker")].has(c.card_id):
+				marked += 1
+	ok("взятые карточки отмечены", marked == 2, marked)
+	ok("взятое не пропадает сразу", game.pick_panel.visible)
+	await shot("taken")
+	ok("следующий раунд после чужого выбора", await until(func(): return game.phase == game.Phase.COUNTDOWN and not game.pick_panel.visible, 3.0))
+
+	# --- я выбрал, другой ещё думает ---
+	game.cards_taken[me] = ["frost"]
+	game.takeover = {}
+	game.phase = game.Phase.PICK
+	game.rpc_show_pick({me: ["boom", "ab_dash", "mag"], a: ["twin", "rail", "syn_rail"]})
+	await wait(1.2)
+	var rb: Array = game.pick_row.get_children().map(func(x): return x.ribbon)
+	ok("ленточки: синергия, замена способности, пусто", rb[0].contains(tr("★ Вьюга")) and rb[1].contains(tr("Щит")) and rb[2] == "", rb)
+	await shot("ribbons")
+	game._card_screen_choose(2)
+	ok("после своего выбора видно чужой", game.pick_panel.visible and game.pick_row.get_child_count() == 1 and game.pick_row.get_child(0).get_meta("picker") == a)
+	game._host_apply_pick(a, 1)
+	await until(func(): return game.phase == game.Phase.COUNTDOWN, 3.0)
+
+	# --- «Гонки»: два оглушения подряд ---
+	game._start_bot_race()
+	await until(func(): return game.phase == game.Phase.FIGHT, 6.0)
+	var tk: Node2D = game.tanks[me]
+	game.race._host_stun(me, 1.3)
+	ok("гонки: оглушён", tk.spin_left > 1.2)
+	await wait(1.0)
+	game.race._host_stun(me, 1.3)
+	ok("гонки: второе оглушение подряд не продлевает", tk.spin_left < 0.4, "%.2f" % tk.spin_left)
+	await wait(2.0)
+	game.race._host_stun(me, 1.3)
+	ok("гонки: потом снова можно", tk.spin_left > 1.2)
+
+	print("[pick] ГОТОВО, ошибок: %d" % fails)
+	get_tree().quit(1 if fails > 0 else 0)

@@ -1267,5 +1267,7 @@
  "Бои по раундам": "Round battles",
  "Большие карты": "Big maps",
  "Необычные режимы": "Unusual modes",
- "несколько режимов\nподряд с общим\nсчётом": "several modes\nin a row with\na shared score"
+ "несколько режимов\nподряд с общим\nсчётом": "several modes\nin a row with\na shared score",
+ "с «%s» откроет %s": "with “%s” unlocks %s",
+ "вместо способности «%s»": "replaces ability “%s”"
 }

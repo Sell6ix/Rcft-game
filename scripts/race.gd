@@ -7,6 +7,7 @@ var game: Node
 var on := false
 var laps := 2
 const WINS := 3
+const STUN_SAFE := 1.5   # секунд защиты после оглушения
 const REACH := 190.0        # радиус засчёта чекпоинта
 const SPEED_K := 1.3         # на трассе всё быстрее
 const BOX_R := 38.0
@@ -344,10 +345,13 @@ func rpc_use_item(id: int) -> void:
 			ai_idx[id] = cps()[n]
 
 
+## После оглушения танк недолго неуязвим (мигает кольцо): иначе две капсулы подряд держат на месте.
 func _host_stun(id: int, dur: float) -> void:
 	if not game.tanks.has(id):
 		return
 	var t: Node2D = game.tanks[id]
+	if t.protect_left > 0.0:
+		return
 	if t.block_left > 0.0:
 		game.rpc_float.rpc(t.position + Vector2(0, -40), "щит!", Color(0.6, 0.9, 1.0))
 		return
@@ -358,6 +362,7 @@ func _host_stun(id: int, dur: float) -> void:
 func rpc_stun(id: int, dur: float) -> void:
 	if game.tanks.has(id):
 		game.tanks[id].spin_left = dur
+		game.tanks[id].protect_left = dur + STUN_SAFE
 		game.tanks[id].nitro_left = 0.0
 		game.spawn_fx(game.tanks[id].position, 40.0, Color(1, 0.9, 0.4), 0.3, false)
 		Sfx.play("hit", game.tanks[id].position, -4.0)
