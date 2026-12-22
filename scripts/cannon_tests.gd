@@ -4,7 +4,7 @@ extends Node
 
 const Sim := preload("res://scripts/cannon_sim.gd")
 const Mode := preload("res://scripts/cannon.gd")
-const ALL := ["sim", "kinds", "odd", "turn", "cards", "bots"]
+const ALL := ["sim", "kinds", "odd", "turn", "mouse", "cards", "bots"]
 
 var game: Node
 var fails := 0
@@ -188,7 +188,7 @@ func test_odd() -> void:
 	s = shot("push", -0.85, 60.0, 300.0, 400.0)
 	s["p"] = power_to(cliff, s, 860.0)
 	r = fire(cliff, s, 900.0)
-	ok("Пинок: сбрасывает с обрыва", r["events"].any(func(e): return e[1] == "fall" and e[2] == 2) and total(r, 2) > 60, total(r, 2))
+	ok("Пинок: сбрасывает с обрыва", r["events"].any(func(e): return e[1] == "fall" and e[2] == 2) and total(r, 2) == 59, total(r, 2))
 	s = shot("magnet", -0.85, 60.0)
 	s["p"] = power_to(flat(600), s, 1050.0)
 	var sim := Sim.new()
@@ -282,6 +282,64 @@ func test_turn() -> void:
 	m.rpc_script({"shells": [], "events": [[1, "boom", Vector2(800, 700), 1, 30, d, "ball"]], "len": 5}, {})
 	ok("все погибли — ничья и новый раунд", await until(func(): return game.round_num == 2, 10.0) and game.wins.values().max() == 0, game.wins)
 	game._show_menu("")
+
+
+## Настоящие события мыши и клавиш: прицел, выбор снаряда на панели, огонь.
+func test_mouse() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var m := await start()
+	await until(func(): return m.my_turn(), 40.0)
+	var t: Node2D = m.my_tank()
+	var vp := get_viewport()
+	var at: Vector2 = vp.get_canvas_transform() * (m.pivot(t) + Vector2.from_angle(-1.2) * 130.0)
+	await mouse(vp, at, true)
+	await wait(0.1)
+	await mouse(vp, at, false)
+	var d: Dictionary = m.aim[1]
+	ok("мышь: угол и сила", absf(d["a"] + 1.2) < 0.03 and absf(d["p"] - 50.0) < 1.5, "%.2f %.0f" % [d["a"], d["p"]])
+	var k: String = m.ammo[1].keys()[3]
+	var ui: Transform2D = m.hud.get_global_transform_with_canvas()
+	await mouse(vp, ui * m.hud._cells[k].get_center(), true)
+	await mouse(vp, ui * m.hud._cells[k].get_center(), false)
+	ok("мышь: снаряд с панели, прицел не сбит", d["k"] == k and absf(d["a"] + 1.2) < 0.03, d["k"])
+	await key(KEY_1)
+	ok("клавиша 1 — «Болванка»", d["k"] == "ball")
+	await key(KEY_SPACE)
+	ok("пробел — огонь", await until(func(): return m.stage == "fly", 2.0))
+	await until(func(): return m.my_turn(), 40.0)
+	await mouse(vp, ui * m.hud._fire.get_center(), true)
+	await mouse(vp, ui * m.hud._fire.get_center(), false)
+	ok("кнопка «Огонь»", await until(func(): return m.stage == "fly", 2.0))
+	game._show_menu("")
+
+
+func mouse(vp: Viewport, p: Vector2, down: bool) -> void:
+	var mv := InputEventMouseMotion.new()
+	mv.position = p
+	mv.global_position = p
+	Input.warp_mouse(p)          # прицел берёт место курсора у окна, поэтому нужен экран (xvfb-run)
+	vp.push_input(mv, true)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.position = p
+	ev.global_position = p
+	ev.pressed = down
+	vp.push_input(ev, true)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+
+
+func key(k: int) -> void:
+	for down in [true, false]:
+		var ev := InputEventKey.new()
+		ev.keycode = k
+		ev.physical_keycode = k
+		ev.pressed = down
+		get_viewport().push_input(ev, true)
+		await get_tree().physics_frame
 
 
 func test_cards() -> void:

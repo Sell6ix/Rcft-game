@@ -23,6 +23,7 @@ const BARREL_UP := 32.4            # ось ствола над землёй
 const BARREL_LEN := 43.0
 const FALL_FREE := 60.0            # с такой высоты падать не больно
 const FALL_DMG := 0.4
+const FALL_MAX := 45.0             # одним падением здоровый танк не убить
 const SELF := 0.5                  # свой взрыв бьёт вполсилы
 const MIN_X := 40.0
 
@@ -31,10 +32,10 @@ const MIN_X := 40.0
 const KINDS := {
 	"ball": {"name": "Болванка", "desc": "простой надёжный снаряд, не кончается", "n": -1, "dmg": 36, "r": 48, "col": Color("d6dbe6")},
 	"triple": {"name": "Тройчатка", "kit": "air", "desc": "три снаряда веером", "n": 2, "dmg": 18, "r": 34, "col": Color("ffb347")},
-	"cluster": {"name": "Гроздь", "kit": "air", "desc": "в верхней точке распадается на пять", "n": 1, "dmg": 16, "r": 30, "col": Color("c9a0ff")},
+	"cluster": {"name": "Гроздь", "kit": "air", "desc": "в верхней точке распадается на пять", "n": 1, "dmg": 20, "r": 30, "col": Color("c9a0ff")},
 	"mole": {"name": "Крот", "kit": "land", "desc": "зарывается в землю и взрывается внутри холма", "n": 2, "dmg": 40, "r": 66, "col": Color("c98a5a")},
 	"roller": {"name": "Каток", "kit": "land", "desc": "катится по склону, пока не упрётся в танк", "n": 2, "dmg": 38, "r": 50, "col": Color("ffe066")},
-	"bouncer": {"name": "Попрыгун", "kit": "air", "desc": "три прыжка, взрыв на каждом", "n": 2, "dmg": 15, "r": 32, "col": Color("7ee081")},
+	"bouncer": {"name": "Попрыгун", "kit": "air", "desc": "три прыжка, взрыв на каждом", "n": 2, "dmg": 18, "r": 32, "col": Color("7ee081")},
 	"dirt": {"name": "Насыпь", "kit": "help", "desc": "вырастает холм: укрытие для вас или стена перед врагом", "n": 1, "dmg": 0, "r": 72, "col": Color("a8794c")},
 	"needle": {"name": "Гвоздь", "kit": "air", "desc": "летит быстро и почти прямо, ветер не мешает; бьёт только точно в танк", "n": 1, "dmg": 54, "r": 15, "col": Color("9be7ff")},
 	"boomer": {"name": "Бумеранг", "kit": "air", "desc": "в верхней точке разворачивается и бьёт врага в спину, из-за холма", "n": 2, "dmg": 34, "r": 46, "col": Color("ffcf5a")},
@@ -46,9 +47,9 @@ const KINDS := {
 	"magnet": {"name": "Магнит", "kit": "trick", "desc": "стягивает все танки вокруг к месту падения", "n": 1, "dmg": 16, "r": 300, "col": Color("7a8cff")},
 	"leech": {"name": "Пиявка", "kit": "trick", "desc": "отнятое у врага здоровье достаётся вам", "n": 1, "dmg": 28, "r": 46, "col": Color("e0508f")},
 	"glue": {"name": "Кисель", "kit": "trick", "desc": "враг прилипает: в свой ход не едет и стреляет вполсилы", "n": 1, "dmg": 12, "r": 85, "col": Color("5fd6a0")},
-	"rain": {"name": "Ливень", "card": true, "desc": "отмечает место, и туда падают шесть снарядов", "n": 0, "dmg": 16, "r": 32, "col": Color("6ec6ff")},
-	"napalm": {"name": "Жидкий огонь", "card": true, "desc": "горящая лужа стекает по склону", "n": 0, "dmg": 34, "r": 26, "col": Color("ff7a2a")},
-	"seeker": {"name": "Ищейка", "card": true, "desc": "на спуске доворачивает к ближайшему врагу", "n": 0, "dmg": 30, "r": 44, "col": Color("ff5ad1")},
+	"rain": {"name": "Ливень", "card": true, "desc": "отмечает место, и туда падают шесть снарядов", "n": 0, "dmg": 20, "r": 32, "col": Color("6ec6ff")},
+	"napalm": {"name": "Жидкий огонь", "card": true, "desc": "горящая лужа стекает по склону", "n": 0, "dmg": 38, "r": 26, "col": Color("ff7a2a")},
+	"seeker": {"name": "Ищейка", "card": true, "desc": "на спуске доворачивает к ближайшему врагу", "n": 0, "dmg": 36, "r": 44, "col": Color("ff5ad1")},
 	"pit": {"name": "Провал", "card": true, "desc": "выбивает огромную яму: ранит падение", "n": 0, "dmg": 16, "r": 108, "col": Color("8f9bff")},
 	"fan": {"name": "Веер", "card": true, "desc": "семь осколков широким веером", "n": 0, "dmg": 10, "r": 24, "col": Color("ff6b6b")},
 }
@@ -565,7 +566,7 @@ static func fall_step(hh: PackedInt32Array, t: Dictionary) -> float:
 	t["from"] = g
 	t["vx"] = 0.0
 	t["vy"] = 0.0
-	return maxf(0.0, drop - FALL_FREE) * FALL_DMG
+	return minf(maxf(0.0, drop - FALL_FREE) * FALL_DMG, FALL_MAX)
 
 
 # ---------- Прицел ----------
