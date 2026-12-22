@@ -37,6 +37,9 @@ var spin_left := 0.0         # «Гонки»: оглушён (крутится)
 var _slide := Vector2.ZERO   # скольжение на льду
 var adren_left := 0.0        # «Адреналин»: ускорение после попадания
 var burn_left := 0.0         # горит (для отрисовки; урон считает хост)
+var poison_left := 0.0       # отравлен (для отрисовки; урон считает хост)
+var poison_pending := 0.0    # сколько здоровья яд ещё снимет
+var _poison_t := 0.0
 var push := Vector2.ZERO     # отбрасывание
 var stamina := 2.0           # запас ускорения Призрака
 var is_leader := false
@@ -105,11 +108,17 @@ func reset_state(p_stats: Dictionary, pos: Vector2, rot: float) -> void:
 	_slide = Vector2.ZERO
 	slow_left = 0.0
 	burn_left = 0.0
+	set_poison(0.0, 0.0)
 	push = Vector2.ZERO
 	protect_left = 4.0 if game.mode == "arena" else 0.0  # снимается первым выстрелом
 	_ai_goal = pos
 	trail = [pos]
 	set_growth(1.0, 0)
+
+
+func set_poison(left: float, pending: float) -> void:
+	poison_left = left
+	poison_pending = pending if left > 0.0 else 0.0
 
 
 func set_growth(k: float, p_wagons: int) -> void:
@@ -151,6 +160,8 @@ func _physics_process(delta: float) -> void:
 	block_left = maxf(0.0, block_left - delta)
 	slow_left = maxf(0.0, slow_left - delta)
 	burn_left = maxf(0.0, burn_left - delta)
+	poison_left = maxf(0.0, poison_left - delta)
+	_poison_t += delta
 	if dead:
 		queue_redraw()
 		return
@@ -550,6 +561,9 @@ func _draw() -> void:
 		for i in 3:
 			var fp := Vector2(randf_range(-14, 14), randf_range(-14, 8)) * size_k
 			draw_circle(fp, 3.0 + randf() * 3.0, Color(1, 0.45 + randf() * 0.3, 0.1, 0.75))
+	var poisoned: bool = poison_left > 0.0 and game != null and game.can_act()  # после раунда яд уже не действует
+	if poisoned:
+		_draw_poison()
 	if boosting and int(st.get("phase_boost", 0)) > 0:
 		draw_arc(Vector2.ZERO, 30.0 * size_k, 0, TAU, 24, Color(0.75, 0.65, 1.0, 0.6), 3.0)
 	if is_leader:
@@ -564,6 +578,15 @@ func _draw() -> void:
 	var w := 46.0
 	draw_rect(Rect2(-w / 2, top, w, 6), Color(0, 0, 0, 0.6))
 	draw_rect(Rect2(-w / 2, top, w * clampf(hp / maxhp, 0, 1), 6), color.lightened(0.1))
+	if poisoned and poison_pending > 0.0:
+		# «обречённое» здоровье: столько ещё снимет яд; полоски видны и без различения цветов
+		var hx := w * clampf(hp / maxhp, 0, 1)
+		var px := w * clampf((hp - poison_pending) / maxhp, 0, 1)
+		draw_rect(Rect2(-w / 2 + px, top, hx - px, 6), Color("5da81e"))
+		var sx := px + 2.0
+		while sx < hx - 1.0:
+			draw_line(Vector2(-w / 2 + sx, top), Vector2(-w / 2 + sx, top + 6), Color(0.05, 0.15, 0.0, 0.8), 1.5)
+			sx += 4.0
 	if Profile.colorblind and marker >= 0:
 		draw_marker(self, Vector2(-w / 2 - 10, top + 3), marker, color, 6.0 * Profile.ui_scale)
 	if display_name != "":
@@ -586,6 +609,21 @@ func _draw() -> void:
 	if reload_left > 0.0:
 		var k := 1.0 - reload_left / float(st["reload"])
 		draw_rect(Rect2(-w / 2, bottom + 6, w * k, 3), Color(1, 1, 1, 0.6))
+
+
+## Яд: зелёная дымка и пузыри с тёмным контуром, которые всплывают и лопаются.
+## От огня отличается формой (кольца, а не искры), поэтому читается и без различения цветов.
+func _draw_poison() -> void:
+	var col: Color = game.POISON_COL
+	draw_circle(Vector2.ZERO, 25.0 * size_k, Color(col, 0.28))
+	for i in 5:
+		var k := fposmod(_poison_t * 0.8 + i * 0.37, 1.0)
+		var bp := Vector2(sin(i * 2.4) * 17.0, cos(i * 1.7) * 9.0 + 8.0 - 26.0 * k) * size_k
+		var r := (2.5 + 3.0 * k) * size_k
+		var a := 1.0 - maxf(0.0, k - 0.75) * 4.0
+		draw_circle(bp, r + 1.2, Color(0.05, 0.15, 0.02, 0.85 * a))
+		draw_circle(bp, r, Color(col, 0.95 * a))
+		draw_circle(bp + Vector2(-0.3, -0.35) * r, r * 0.3, Color(1, 1, 1, 0.9 * a))
 
 
 ## Значок-фигура (режим для дальтоников): заливка цветом игрока и тёмная обводка.

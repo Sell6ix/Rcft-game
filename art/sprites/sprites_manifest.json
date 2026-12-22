@@ -1429,6 +1429,62 @@
     48.0
    ],
    "scale": 1.0
+  },
+  "icon_poison": {
+   "files": {
+    "base": "icon_poison.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_toxic": {
+   "files": {
+    "base": "icon_toxic.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_parasite": {
+   "files": {
+    "base": "icon_parasite.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_syn_plague": {
+   "files": {
+    "base": "icon_syn_plague.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
   }
  },
  "pixel": {
@@ -2913,6 +2969,66 @@
     16.0
    ],
    "scale": 3.0
+  },
+  "icon_poison": {
+   "files": {
+    "base": "icon_poison.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_toxic": {
+   "files": {
+    "base": "icon_toxic.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_parasite": {
+   "files": {
+    "base": "icon_parasite.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_syn_plague": {
+   "files": {
+    "base": "icon_syn_plague.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
   }
  }
 }

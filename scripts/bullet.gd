@@ -21,6 +21,7 @@ var dead := false
 var owner_immune := false
 var split := 0
 var pierce := false
+var venom := false   # ядовитый: зелёные капли в следе
 var hit_ids: Array = []
 var trail: Array = []
 var catch_up := 0.0  # на сколько секунд снаряд «опоздал» по сети: догоняет за несколько кадров
@@ -70,9 +71,13 @@ func _physics_process(delta: float) -> void:
 			# ящик или бочка: снаряд застревает и наносит урон
 			if multiplayer.is_server():
 				game.host_damage_prop(col.prop_id, damage, owner_id)
+				if effects:
+					game.host_cloud(position, owner_id)
 			die()
 			return
 		if bounces_left <= 0:
+			if effects and multiplayer.is_server():
+				game.host_cloud(position, owner_id)
 			die()
 			return
 		bounces_left -= 1
@@ -145,6 +150,10 @@ func _draw_cb_ring() -> void:
 
 func _draw() -> void:
 	_draw_cb_ring()
+	if venom:
+		for i in range(1, trail.size(), 2):
+			var side := dir.orthogonal() * radius * (0.7 if i % 4 == 1 else -0.7)
+			draw_circle(to_local(trail[i]) + side, radius * 0.5, Color(game.POISON_COL, 0.8 - 0.1 * i))
 	if Art.enabled():
 		for i in trail.size():
 			var c2 := color

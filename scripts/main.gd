@@ -10,6 +10,7 @@ const TankScript := preload("res://scripts/tank.gd")
 const BulletScript := preload("res://scripts/bullet.gd")
 const FxScript := preload("res://scripts/fx.gd")
 const MineScript := preload("res://scripts/mine.gd")
+const CloudScript := preload("res://scripts/cloud.gd")
 const MINE_RADIUS := 75.0
 const MINE_DAMAGE := 55.0
 var debug_god := false
@@ -117,6 +118,7 @@ var wall_layer: Node2D
 var tank_layer: Node2D
 var bullet_layer: Node2D
 var fx_layer: Node2D
+var cloud_layer: Node2D   # ядовитые облака и мины: на земле, под танками и ящиками
 var tracks: Node2D
 var prop_layer: Node2D
 var props: Dictionary = {}
@@ -484,6 +486,14 @@ func _handle_cmdline() -> void:
 			debug_god = true
 			Profile.persist = false
 			call_deferred("_ability_test")
+		elif a == "--poison-demo":
+			# отладка: отравленный, горящий и замёрзший танки, своё и чужое облако (для скриншота)
+			Profile.persist = false
+			get_tree().create_timer(0.5).timeout.connect(_poison_demo)
+		elif a == "--poison-test":
+			autotest = true
+			Profile.persist = false
+			call_deferred("_poison_test")
 		elif a == "--no-relay":
 			# воспроизводит старый баг Steam: хост не пересылает пакеты между клиентами
 			(multiplayer as SceneMultiplayer).server_relay = false
@@ -616,6 +626,9 @@ func _build_world() -> void:
 	tracks = TracksScript.new()
 	tracks.name = "Tracks"
 	world.add_child(tracks)
+	cloud_layer = Node2D.new()
+	cloud_layer.name = "Clouds"
+	world.add_child(cloud_layer)
 	prop_layer = Node2D.new()
 	prop_layer.name = "Props"
 	world.add_child(prop_layer)
@@ -654,11 +667,12 @@ func _clear_world() -> void:
 	if killcam:
 		killcam.reset()
 	for c in world.get_children():
-		if c not in [wall_layer, tank_layer, bullet_layer, fx_layer, tracks, prop_layer, race] and c.name != "KillcamGhosts":
+		if c not in [wall_layer, tank_layer, bullet_layer, fx_layer, cloud_layer, tracks, prop_layer, race] and c.name != "KillcamGhosts":
 			world.remove_child(c)
 			c.queue_free()
 	props.clear()
-	for layer in [wall_layer, tank_layer, bullet_layer, fx_layer, prop_layer]:
+	clouds.clear()
+	for layer in [wall_layer, tank_layer, bullet_layer, fx_layer, cloud_layer, prop_layer]:
 		for c in layer.get_children():
 			layer.remove_child(c)
 			c.queue_free()
@@ -968,12 +982,14 @@ func float_text(pos: Vector2, text: String, color: Color) -> void:
 ## при гибели, возрождении и в новом раунде, чтобы ничего не «переезжало» в новую жизнь.
 func clear_effects(id: int) -> void:
 	_burns.erase(id)
+	_poisons.erase(id)
 	_regen_acc.erase(id)
 	_shield_timers.erase(id)
 	_last_hit.erase(id)
 	if tanks.has(id) and is_instance_valid(tanks[id]):
 		var t: Node2D = tanks[id]
 		t.burn_left = 0.0
+		t.set_poison(0.0, 0.0)
 		t.slow_left = 0.0
 		t.push = Vector2.ZERO
 		t.overdrive_left = 0.0
@@ -985,6 +1001,7 @@ func spawn_tank(id: int, pos: Vector2, rot: float) -> void:
 	if killcam and id == multiplayer.get_unique_id():
 		killcam.stop()
 	_burns.erase(id)
+	_poisons.erase(id)
 	_regen_acc.erase(id)
 	_shield_timers.erase(id)
 	_last_hit.erase(id)
@@ -1006,6 +1023,7 @@ func begin_mode(p_mode: String, p_players: Array, p_names: Dictionary) -> void:
 	Cards.arena_cards = false
 	Cards.race_cards = false
 	_burns.clear()
+	_poisons.clear()
 	_shield_timers.clear()
 	players = p_players.duplicate()  # копия: постройки/враги дописываются в players, а исходный список хост переиспользует
 	recap.reset(players)
@@ -1041,6 +1059,7 @@ func begin_mode(p_mode: String, p_players: Array, p_names: Dictionary) -> void:
 func start_countdown(t: float) -> void:
 	phase = Phase.COUNTDOWN
 	_clear_mines()
+	_clear_clouds()
 	countdown = t
 
 
@@ -1738,6 +1757,7 @@ func rpc_spawn_shot(owner_id: int, pos: Vector2, angle: float, shot_id: int, wag
 			b.speed_cap = b.speed * 2.6  # из 0.7 базовой до 1.8
 		b.split = int(s.get("split", 0)) if wagon < 0 else 0
 		b.pierce = int(s.get("pierce", 0)) > 0
+		b.venom = b.effects and (float(s.get("poison", 0.0)) > 0.0 or float(s.get("cloud", 0.0)) > 0.0)
 		b.color = color
 		if int(s.get("no_self", 0)) > 0:
 			b.owner_immune = true
@@ -1828,8 +1848,12 @@ func host_check_bullet(b: Node2D) -> void:
 				b.hit_ids.append(id)  # рельсотрон: летит дальше
 			else:
 				rpc_remove_bullet.rpc(String(b.name), pos)
-			var pierced := host_damage(id, dmg, owner_id)
+			# «Ядовитые снаряды»: сразу наносится только часть урона, остальное — ядом
+			var pierced := host_damage(id, dmg * (float(os.get("direct", 1.0)) if fx_on and not own else 1.0), owner_id)
 			if fx_on:
+				if pierced and not own:
+					host_poison(id, owner_id, dmg * float(os.get("poison", 0.0)))
+					host_cloud(pos, owner_id)
 				if pierced:
 					host_hit_effects(id, owner_id, bdir)  # щит останавливает и лёд, и огонь
 				if float(os.get("chain", 0.0)) > 0.0:
@@ -1948,7 +1972,7 @@ func rpc_ability(owner_id: int, kind: String, salt: int, aim: float = 0.0) -> vo
 			m.owner_id = owner_id
 			m.color = t.color
 			m.position = t.position - Vector2.RIGHT.rotated(t.rotation) * (t.radius + 14.0)
-			bullet_layer.add_child(m)
+			cloud_layer.add_child(m)  # на земле, под танками (раньше мину закрывал пол и её не было видно)
 			mines[String(m.name)] = m
 			var own: Array = []
 			for k in mines:
@@ -2100,6 +2124,186 @@ func host_hit_effects(victim: int, attacker: int, dir: Vector2) -> void:
 		rpc_status.rpc(victim, slow, 1.5 if slow > 0.0 else 0.0, 3.0 if burn > 0.0 else 0.0, dir * knock * 7.0 * heavy)
 
 
+# ---------- Яд ----------
+# Отличие от огня: дозы складываются, часть здоровья на полоске сразу видна как «обречённая»,
+# а новое попадание не обновляет таймер старых доз. Всё считает хост.
+
+const POISON_TIME := 4.0
+const CLOUD_TIME := 3.0
+const CLOUD_RADIUS := 55.0
+const CLOUD_MAX := 4              # облаков на одного стрелка
+const PLAGUE_RADIUS := 170.0
+const PLAGUE_DAMAGE := 40.0
+const POISON_COL := Color("8fe03a")
+var _poisons: Dictionary = {}     # id -> [{left, dps, by, src}]; src "" — попадание, иначе источник, который не складывается сам с собой
+var clouds: Dictionary = {}       # имя -> облако
+var _cloud_counter := 0
+
+
+## Может ли яд этого стрелка подействовать на танк (щиты и защита после появления не пропускают).
+func _poison_ok(victim: int, attacker: int) -> bool:
+	if not can_act() or not stats.has(attacker) or not tanks.has(victim) or victim == attacker or same_team(victim, attacker):
+		return false
+	var t: Node2D = tanks[victim]
+	if t.dead or t.shield_left > 0 or t.protect_left > 0.0 or t.block_left > 0.0:
+		return false
+	return not (t.boosting and int(t.st.get("phase_boost", 0)) > 0)
+
+
+## Отравить: total урона за time секунд.
+func host_poison(victim: int, attacker: int, total: float, time: float = POISON_TIME, src: String = "") -> void:
+	if total <= 0.0 or not _poison_ok(victim, attacker):
+		return
+	if not _poisons.has(victim):
+		_poisons[victim] = []
+	var doses: Array = _poisons[victim]
+	if src != "":
+		for i in range(doses.size() - 1, -1, -1):
+			if doses[i]["src"] == src and int(doses[i]["by"]) == attacker:
+				doses.remove_at(i)
+	doses.append({"left": time, "dps": total / time, "by": attacker, "src": src})
+	_send_poison(victim)
+
+
+func _send_poison(id: int) -> void:
+	var left := 0.0
+	var pend := 0.0
+	for d in _poisons.get(id, []):
+		left = maxf(left, d["left"])
+		pend += float(d["left"]) * float(d["dps"])
+	rpc_poison.rpc(id, left, pend)
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_poison(id: int, left: float, pending: float) -> void:
+	if not tanks.has(id) or tanks[id].dead or not can_act():
+		return
+	tanks[id].set_poison(left, pending)
+
+
+## Раз в полсекунды (вместе с горением): облака травят, дозы наносят урон.
+func _host_tick_poison() -> void:
+	for k in clouds:
+		var c: Node2D = clouds[k]
+		if not is_instance_valid(c) or c.age >= CLOUD_TIME:
+			continue
+		var dps := float(stats.get(c.owner_id, {}).get("cloud", 0.0))
+		for id in tanks:
+			if tanks[id].position.distance_to(c.position) < c.radius + tanks[id].radius * 0.5:
+				host_poison(id, c.owner_id, dps, 1.0, "cloud")  # облака одного стрелка не складываются
+	for id in _poisons.keys():
+		if not _poisons.has(id):
+			continue  # чья-то гибель закончила раунд, яд уже сброшен
+		if not tanks.has(id) or tanks[id].dead:
+			_poisons.erase(id)
+			continue
+		var by := {}
+		var rest: Array = []
+		for d in _poisons[id]:
+			var dt := minf(0.5, d["left"])
+			by[d["by"]] = float(by.get(d["by"], 0.0)) + float(d["dps"]) * dt
+			d["left"] = float(d["left"]) - dt
+			if d["left"] > 0.01:
+				rest.append(d)
+		# дозы убираем после урона: гибель от последней капли тоже считается гибелью отравленного
+		for att in by:
+			if not can_act() or not tanks.has(id) or tanks[id].dead:
+				break
+			var dealt := minf(float(by[att]), tanks[id].hp)
+			if host_damage(id, float(by[att]), int(att), true, true):
+				_host_poison_heal(int(att), dealt)
+		if _poisons.has(id):
+			if rest.is_empty():
+				_poisons.erase(id)
+			else:
+				_poisons[id] = rest
+			_send_poison(id)
+
+
+func _host_poison_heal(attacker: int, dealt: float) -> void:
+	var k := float(stats.get(attacker, {}).get("poison_heal", 0.0))
+	if k <= 0.0 or not tanks.has(attacker) or tanks[attacker].dead:
+		return
+	var a: Node2D = tanks[attacker]
+	var max_hp := float(a.st["max_hp"])
+	if a.hp < max_hp:
+		rpc_set_hp.rpc(attacker, minf(a.hp + dealt * k, max_hp), a.shield_left, false)
+
+
+## «Токсичное облако» на месте попадания (вызывается у хоста).
+func host_cloud(pos: Vector2, owner_id: int) -> void:
+	if not can_act() or float(stats.get(owner_id, {}).get("cloud", 0.0)) <= 0.0:
+		return
+	var own: Array = []
+	for k in clouds:
+		if is_instance_valid(clouds[k]) and clouds[k].owner_id == owner_id:
+			if clouds[k].position.distance_to(pos) < CLOUD_RADIUS * 0.6:
+				rpc_cloud.rpc(k, owner_id, clouds[k].position, "")  # почти там же — обновляем старое
+				return
+			own.append(k)
+	_cloud_counter += 1
+	rpc_cloud.rpc("C_%d" % _cloud_counter, owner_id, pos, own[0] if own.size() >= CLOUD_MAX else "")
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_cloud(key: String, owner_id: int, pos: Vector2, drop: String) -> void:
+	if not can_act():
+		return
+	if drop != "":
+		_remove_cloud(drop)
+	if clouds.has(key) and is_instance_valid(clouds[key]):
+		clouds[key].age = minf(clouds[key].age, 0.25)
+		return
+	var c: Node2D = CloudScript.new()
+	c.game = self
+	c.key = key
+	c.owner_id = owner_id
+	c.radius = CLOUD_RADIUS
+	c.life = CLOUD_TIME
+	c.position = pos
+	clouds[key] = c
+	cloud_layer.add_child(c)
+
+
+func _remove_cloud(key: String) -> void:
+	if clouds.has(key):
+		var c = clouds[key]   # без типа: облако могло уже удалиться вместе с миром
+		clouds.erase(key)
+		if is_instance_valid(c):
+			c.queue_free()
+
+
+func _clear_clouds() -> void:
+	for k in clouds.keys():
+		_remove_cloud(k)
+
+
+## Кто из отравивших этот танк разносит «Эпидемию».
+func _plague_sources(victim: int) -> Array:
+	var out: Array = []
+	for d in _poisons.get(victim, []):
+		var by := int(d["by"])
+		if not out.has(by) and int(stats.get(by, {}).get("plague", 0)) > 0:
+			out.append(by)
+	return out
+
+
+func _host_infect(from: int, pos: Vector2, sources: Array) -> void:
+	if sources.is_empty():
+		return
+	rpc_plague_fx.rpc(pos)
+	for by in sources:
+		for id in tanks:
+			if id != from and tanks[id].position.distance_to(pos) < PLAGUE_RADIUS + tanks[id].radius:
+				host_poison(id, by, PLAGUE_DAMAGE, POISON_TIME, "plague")
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_plague_fx(pos: Vector2) -> void:
+	spawn_fx(pos, PLAGUE_RADIUS, Color(POISON_COL, 0.45), 0.5, true)
+	spawn_fx(pos, PLAGUE_RADIUS, POISON_COL, 0.6, false)
+
+
 @rpc("authority", "call_local", "reliable")
 func rpc_float(pos: Vector2, text: String, col: Color) -> void:
 	float_text(pos, text, col)
@@ -2129,6 +2333,7 @@ func rpc_status(id: int, slow: float, slow_t: float, burn_t: float, push: Vector
 func _host_tick_effects(delta: float) -> void:
 	if not can_act():
 		_burns.clear()  # вне боя (отсчёт, конец раунда, выбор карт) никто не горит
+		_poisons.clear()
 	_burn_acc += delta
 	if _burn_acc >= 0.5:
 		_burn_acc = 0.0
@@ -2141,6 +2346,7 @@ func _host_tick_effects(delta: float) -> void:
 				_burns.erase(id)
 				continue
 			host_damage(id, float(b[1]) * 0.5, int(b[2]), true)
+		_host_tick_poison()
 	_fx_clock += delta
 	for id in tanks:
 		var t: Node2D = tanks[id]
@@ -2156,8 +2362,9 @@ func _host_tick_effects(delta: float) -> void:
 
 
 ## Возвращает true, если урон дошёл до брони (не остановлен щитом, «Блоком» или защитой после появления).
-## dot — урон со временем (горение): щит им не снимается, а ответный залп «Ежа» не вызывается.
-func host_damage(victim: int, dmg: float, attacker: int, dot: bool = false) -> bool:
+## dot — урон со временем (горение, яд): щит им не снимается, а ответный залп «Ежа» не вызывается.
+## venom — урон ядом: показывается зелёным, без тряски и красной вспышки экрана.
+func host_damage(victim: int, dmg: float, attacker: int, dot: bool = false, venom: bool = false) -> bool:
 	var t: Node2D = tanks.get(victim)
 	if t == null or t.dead:
 		return false
@@ -2181,7 +2388,7 @@ func host_damage(victim: int, dmg: float, attacker: int, dot: bool = false) -> b
 		return false
 	var new_hp: float = t.hp - dmg
 	recap.on_damage(attacker, victim, minf(dmg, maxf(0.0, t.hp)))
-	rpc_set_hp.rpc(victim, new_hp, t.shield_left, true)
+	rpc_set_hp.rpc(victim, new_hp, t.shield_left, true, venom)
 	if attacker != victim and tanks.has(attacker) and not tanks[attacker].dead:
 		var ls := float(stats[attacker]["lifesteal"])
 		if ls > 0.0:
@@ -2199,8 +2406,10 @@ func host_damage(victim: int, dmg: float, attacker: int, dot: bool = false) -> b
 				rpc_ability_ready.rpc(attacker)
 		var blast := float(t.st.get("death_blast", 0.0))
 		var blast_pos: Vector2 = t.position
+		var plague := _plague_sources(victim)  # до гибели: она сбрасывает яд
 		recap.on_kill(attacker, victim)
 		rpc_tank_died.rpc(victim, attacker)  # сначала помечаем погибшим, иначе взрывы двух танков бьют друг друга бесконечно
+		_host_infect(victim, blast_pos, plague)
 		if blast > 0.0:
 			rpc_blast_fx.rpc(blast_pos, blast)
 			host_explosion(blast_pos, victim, float(t.st.get("death_dmg", 0.0)), blast, victim)
@@ -2281,14 +2490,16 @@ func rpc_ability_ready(id: int) -> void:
 
 
 @rpc("authority", "call_local", "reliable")
-func rpc_set_hp(id: int, hp: float, shield: int, was_hit: bool) -> void:
+func rpc_set_hp(id: int, hp: float, shield: int, was_hit: bool, venom: bool = false) -> void:
 	if not tanks.has(id):
 		return
 	var t: Node2D = tanks[id]
 	var delta_hp: float = hp - t.hp
 	t.hp = hp
 	t.shield_left = shield
-	if was_hit:
+	if venom:
+		float_text(t.position, str(int(round(-delta_hp))), POISON_COL)
+	elif was_hit:
 		t.hit_flash = 0.1
 		Sfx.play("hit", t.position, -3.0)
 		if delta_hp < -0.5:
@@ -4815,6 +5026,149 @@ func _ability_test() -> void:
 	if not reset_ok:
 		fails += 1
 	print("[abtest] DONE fails=%d" % fails)
+	get_tree().quit()
+
+
+func _poison_demo() -> void:
+	_start_bot_ffa()
+	while phase != Phase.FIGHT:
+		await get_tree().process_frame
+	var spots := [Vector2(430, 330), Vector2(640, 330), Vector2(850, 330)]
+	var i := 0
+	for id in tanks:
+		var t: Node2D = tanks[id]
+		t.use_ai = false
+		t.position = spots[i % 3]
+		t.rotation = 0.0
+		stats[id]["cloud"] = 12.0
+		i += 1
+	var foe := BOT_ID
+	host_cloud(Vector2(430, 480), 1)
+	host_cloud(Vector2(850, 480), foe)
+	host_poison(1, foe, 45.0)
+	for id in tanks:
+		if id != 1:
+			rpc_status(id, 0.4, 3.0 if id == foe else 0.0, 0.0 if id == foe else 3.0, Vector2.ZERO)
+
+
+## Отладка: `--poison-test` — проверяет правила яда: урон, сложение, щиты, облака, лечение, заражение, сброс.
+func _poison_test() -> void:
+	names = {1: my_name(), BOT_ID: "B", BOT_ID - 1: "C"}
+	_start_duel([1, BOT_ID, BOT_ID - 1], {1: 0, BOT_ID: 1, BOT_ID - 1: 2})
+	var fails := [0]
+	var check := func(what: String, ok: bool, info: String = "") -> void:
+		print("[poison] %s %s %s" % ["OK  " if ok else "FAIL", what, info])
+		if not ok:
+			fails[0] += 1
+	var b := BOT_ID
+	var c := BOT_ID - 1
+	var prep := func(cards: Array) -> void:
+		Cards.mutator = ""  # мутатор недели (например, «поджигает») исказил бы числа
+		_host_next_round()
+		countdown = 0.05
+		while phase != Phase.FIGHT:
+			await get_tree().process_frame
+		for id in tanks:
+			tanks[id].use_ai = false
+			tanks[id].protect_left = 0.0
+			stats[id] = Cards.base_stats()
+			tanks[id].st = stats[id]
+			tanks[id].hp = 100.0
+			tanks[id].shield_left = 0
+			tanks[id].position = {1: Vector2(100, 60), b: Vector2(640, 60), c: Vector2(1180, 660)}[id]
+		for card in cards:
+			Cards.apply(stats[1], card)
+	var hit := func(id: int) -> void:   # попадание снарядом игрока через обычный путь
+		var bl: Node2D = BulletScript.new()
+		bl.game = self
+		bl.owner_id = 1
+		bl.effects = true
+		bl.damage = float(stats[1]["damage"])
+		bl.position = tanks[id].position
+		bullet_layer.add_child(bl)
+		host_check_bullet(bl)
+	var wait := func(t: float) -> void:
+		await get_tree().create_timer(t).timeout
+	var base := float(Cards.BASE_STATS["damage"])
+
+	await prep.call(["poison"])
+	hit.call(b)
+	var instant: float = 100.0 - tanks[b].hp
+	check.call("сразу наносится 30%", absf(instant - base * 0.3) < 0.1, "%.1f" % instant)
+	check.call("обречённое здоровье видно", absf(tanks[b].poison_pending - base * 1.7) < 0.1)
+	await wait.call(5.0)
+	check.call("всего ×2", absf(100.0 - tanks[b].hp - base * 2.0) < 0.2, "%.1f" % (100.0 - tanks[b].hp))
+	check.call("яд закончился", not _poisons.has(b) and tanks[b].poison_left <= 0.0)
+
+	await prep.call(["poison"])
+	hit.call(b)
+	await wait.call(1.0)
+	hit.call(b)
+	tanks[b].hp = 200.0
+	var pend: float = tanks[b].poison_pending
+	await wait.call(5.0)
+	check.call("попадания складываются", _poisons.is_empty() and absf(200.0 - tanks[b].hp - pend) < 0.2 and pend > base * 1.7 * 1.5, "%.1f" % pend)
+
+	await prep.call(["poison", "toxic"])
+	tanks[b].shield_left = 1
+	hit.call(b)
+	check.call("щит не пропускает яд и облако", tanks[b].hp == 100.0 and tanks[b].shield_left == 0 and not _poisons.has(b) and clouds.is_empty())
+	tanks[b].shield_left = 1
+	host_cloud(tanks[b].position, 1)
+	await wait.call(1.2)
+	check.call("щит держит чужое облако", tanks[b].hp == 100.0 and tanks[b].shield_left == 1 and clouds.size() == 1)
+	tanks[b].shield_left = 0
+	tanks[b].block_left = 9.0
+	await wait.call(1.0)
+	check.call("«Блок» держит облако", tanks[b].hp == 100.0)
+
+	await prep.call(["toxic"])
+	host_cloud(tanks[b].position, 1)
+	host_cloud(tanks[b].position + Vector2(40, 0), 1)
+	host_cloud(tanks[1].position, 1)
+	check.call("облака создаются", clouds.size() == 3)
+	await wait.call(2.0)
+	var lost: float = 100.0 - tanks[b].hp
+	check.call("облака одного стрелка не складываются", lost > 11.0 and lost < 31.0, "%.1f за 2 с" % lost)
+	check.call("своё облако не ранит", tanks[1].hp == 100.0)
+	await wait.call(2.5)
+	check.call("облака исчезают", clouds.is_empty() and cloud_layer.get_child_count() == 0)
+	for i in 7:
+		host_cloud(Vector2(150 + i * 120, 400), 1)
+	check.call("не больше %d облаков" % CLOUD_MAX, clouds.size() == CLOUD_MAX)
+	teams[b] = teams[1]
+	host_cloud(tanks[b].position, 1)
+	tanks[b].hp = 100.0
+	_poisons.clear()
+	await wait.call(1.2)
+	check.call("союзника облако не ранит", tanks[b].hp == 100.0)
+	teams[b] = 1
+
+	await prep.call(["parasite"])
+	tanks[1].hp = 50.0
+	hit.call(b)
+	await wait.call(5.0)
+	check.call("паразит лечит на половину", absf(tanks[1].hp - 50.0 - base * 0.35 * 0.5) < 0.2, "+%.1f" % (tanks[1].hp - 50.0))
+
+	await prep.call(["poison", "toxic", "syn_plague"])
+	tanks[c].position = tanks[b].position + Vector2(120, 0)
+	tanks[b].hp = base * 0.3 + 3.0
+	hit.call(b)
+	await wait.call(1.0)
+	check.call("заражение соседа при гибели", tanks[b].dead and _poisons.has(c) and phase == Phase.FIGHT)
+	var c_hp: float = tanks[c].hp
+	await wait.call(1.0)
+	check.call("заражённый теряет здоровье", tanks[c].hp < c_hp)
+
+	hit.call(c)
+	_host_next_round()
+	check.call("новый раунд: яда и облаков нет", _poisons.is_empty() and clouds.is_empty() and tanks[c].poison_left == 0.0)
+	countdown = 0.05
+	for id in tanks:
+		tanks[id].use_ai = false
+	await wait.call(1.5)
+	check.call("после сброса урона нет", tanks[c].hp >= float(tanks[c].st["max_hp"]) - 0.1)
+	print("[poison] DONE fails=%d" % fails[0])
 	get_tree().quit()
 
 

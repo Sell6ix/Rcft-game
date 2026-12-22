@@ -66,6 +66,12 @@ const BASE_STATS := {
 	"knock_res": 0.0,      # сопротивление отбрасыванию и притягиванию
 	"adrenaline": 0.0,     # после попадания по вам +скорость на 1.5 с
 	"glance": 0.0,         # шанс, что вражеский снаряд соскользнёт с брони
+	# яд
+	"direct": 1.0,         # доля урона снаряда, которая наносится сразу
+	"poison": 0.0,         # доля урона снаряда, которая наносится ядом за 4 с
+	"poison_heal": 0.0,    # доля урона ядом, которая лечит стрелка
+	"cloud": 0.0,          # снаряд оставляет ядовитое облако: урон в секунду
+	"plague": 0,           # отравленный при гибели заражает врагов рядом
 	# «Гонки»
 	"nitro_k": 1.0,        # длительность нитро
 	"item_slots": 0,       # доп. место под предмет
@@ -89,6 +95,7 @@ const SYNERGIES := [
 	{"id": "syn_pinball", "needs": ["bouncer", "spring"], "name": "★ Пинбол", "desc": "+1 рикошет, +25% урона\nза каждый отскок\nсвои снаряды не ранят", "color": Color("ffd84a")},
 	{"id": "syn_supernova", "needs": ["nova", "boom"], "name": "★ Сверхновая", "desc": "взрыв при гибели\nвдвое больше и сильнее", "color": Color("ffd84a")},
 	{"id": "syn_storm", "needs": ["chain", "stun"], "name": "★ Гроза", "desc": "молния прыгает\nдважды, 60% урона\nи тоже контузит", "color": Color("9ae0ff")},
+	{"id": "syn_plague", "needs": ["poison", "toxic"], "name": "★ Эпидемия", "desc": "яд сильнее на 30%\nотравленный танк при\nгибели заражает врагов\nрядом", "color": Color("8fd14a")},
 	{"id": "syn_hedgehog", "needs": ["armor", "angry"], "name": "★ Ёж", "desc": "+30 здоровья; при попадании\nпо вам — 8 снарядов\nво все стороны", "color": Color("ffd84a")},
 ]
 
@@ -168,6 +175,9 @@ const CARDS := [
 	{"id": "anchor", "name": "Якорь", "desc": "+15 здоровья\nвас почти не сдвинуть:\nотброс −70%\n−5% скорости", "color": Color("7a8a9a")},
 	{"id": "adrenaline", "name": "Адреналин", "desc": "после попадания по вам\n+35% скорости на 1.5 с\n+10 здоровья", "color": Color("ff5a8a")},
 	{"id": "glance", "name": "Покатая броня", "desc": "20% шанс, что\nвражеский снаряд\nсоскользнёт без урона", "color": Color("a0b8c8")},
+	{"id": "poison", "name": "Ядовитые снаряды", "desc": "урон ×2, но почти\nвесь — ядом за 4 с\nпопадания складываются", "color": Color("7fc93f")},
+	{"id": "toxic", "name": "Токсичное облако", "desc": "снаряд оставляет там,\nкуда попал, облако яда:\n12 урона в секунду, 3 с", "color": Color("a8c832")},
+	{"id": "parasite", "name": "Паразит", "desc": "+35% урона ядом за 4 с\nваш яд лечит вас на\nполовину своего урона", "color": Color("4fae6a")},
 	{"id": "rc_tank", "race": true, "name": "Большой баллон", "desc": "ГОНКИ\nнитро длится\nвдвое дольше", "color": Color("ff9a3d")},
 	{"id": "rc_pockets", "race": true, "name": "Второй отсек", "desc": "ГОНКИ\nможно везти\nдва предмета", "color": Color("c9a0ff")},
 	{"id": "rc_luck", "race": true, "name": "Счастливая капсула", "desc": "ГОНКИ\nпредметы сильнее,\nкак у отстающих", "color": Color("ffe066")},
@@ -410,6 +420,18 @@ func apply(s: Dictionary, card_id: String) -> void:
 			s["max_hp"] += 10.0
 		"glance":
 			s["glance"] = minf(0.4, s["glance"] + 0.2)
+		"poison":
+			s["direct"] *= 0.3
+			s["poison"] += 1.7
+		"toxic":
+			s["cloud"] += 12.0
+		"parasite":
+			s["poison"] += 0.35
+			s["poison_heal"] += 0.5
+		"syn_plague":
+			s["poison"] *= 1.3
+			s["cloud"] *= 1.3
+			s["plague"] = 1
 		"syn_storm":
 			s["chain"] = 0.6
 			s["chain_jumps"] = 2
