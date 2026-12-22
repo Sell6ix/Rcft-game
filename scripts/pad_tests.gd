@@ -127,7 +127,7 @@ func run() -> void:
 
 ## В подсказках для геймпада не осталось названий клавиш и мыши (оба языка).
 func test_words() -> void:
-	var rx := RegEx.create_from_string("ЛКМ|ПКМ|WASD|мыш|клавиш|[Пп]робел|Колёсик|Tab|Shift|Esc|LMB|RMB|[Mm]ouse|[Kk]ey|[Ww]heel|[Ss]pace\\b|\\bR\\b")
+	var rx := RegEx.create_from_string("ЛКМ|ПКМ|WASD|мыш|клавиш|[Пп]робел|Колёсик|Tab|Shift|Esc|звёздочку|LMB|RMB|[Cc]lick the star|[Mm]ouse|[Kk]ey|[Ww]heel|[Ss]pace\\b|\\bR\\b")
 	var texts: Array = game.HINTS.values()
 	for s in game.TutorialScript.STEPS:
 		texts.append(s[1])
@@ -138,7 +138,7 @@ func test_words() -> void:
 		"\nНаблюдение: %s · ЛКМ / Пробел — следующий",
 		"Монеты: %d   ·   ЛКМ — поставить на своей базе (в кругу), ПКМ или R — повернуть стену, ещё раз на кнопку — отмена",
 		"WASD — езда · мышь — прицел · ЛКМ/пробел — огонь · ПКМ/E — способность · R — перезарядка · Shift — ускорение (арена) · Tab — таблица", "Держите Tab — таблица: счёт и карточки всех игроков.",
-		"Карточек ждёт выбора: %d — нажмите Tab коротко"])
+		"Карточек ждёт выбора: %d — нажмите Tab коротко", "Нажмите на звёздочку на карточке режима, и он встанет сюда"])
 	var was: String = TranslationServer.get_locale()
 	game.ControlsScript.pad = true
 	for loc in ["ru", "en"]:
@@ -155,13 +155,37 @@ func test_menus() -> void:
 	ok("геймпад распознан", game.ControlsScript.pad and Input.mouse_mode == Input.MOUSE_MODE_HIDDEN)
 	await screen("меню")
 	# режимы: каждая карточка открывает окно, B закрывает и возвращает подсветку на карточку
-	for i in game.menu_cards.get_child_count():
-		var card: Control = game.menu_cards.get_child(i)
+	for i in game.MENU_MODES.size():
+		var card: Control = game.menu_modes.cards[i]
 		await press(card)
 		ok("окно режима %d" % i, game.setup_panel.visible and game.setup_mode == i)
 		await screen("режим %d" % i)
 		await btn(JOY_BUTTON_B)
 		ok("B закрывает режим %d" % i, not game.setup_panel.visible and nav().focus == card)
+	# любимые: Y на карточке, ряд сверху, случайный режим
+	Profile.fav_modes = []
+	Profile.random_favs = false
+	game.refresh_mode_menus()
+	ok("подсказка про Y", game.menu_modes._hint.text == tr("Нажмите Y на карточке режима, и он встанет сюда"), game.menu_modes._hint.text)
+	for i in [8, 10]:
+		await go(game.menu_modes.cards[i])
+		await btn(JOY_BUTTON_Y)
+	ok("Y добавляет в любимые", Profile.fav_modes == [8, 10] and nav().focus == game.menu_modes.cards[10], str(Profile.fav_modes))
+	await screen("меню с любимыми")
+	await press(game.menu_modes.chips.get_child(1))
+	ok("любимый открывает окно", game.setup_panel.visible and game.setup_mode == 10)
+	await btn(JOY_BUTTON_B)
+	await press(game.menu_modes.pool_btn)
+	await press(game.menu_modes.random_btn)
+	ok("случайный из любимых", game.setup_panel.visible and game.setup_mode in [8, 10] and game.setup_again_btn.visible)
+	await screen("случайный режим")
+	var lucky: int = game.setup_mode
+	await press(game.setup_again_btn)
+	ok("другой режим", game.setup_mode != lucky and game.setup_mode in [8, 10])
+	await btn(JOY_BUTTON_B)
+	await go(game.menu_modes.chips.get_child(0))
+	await btn(JOY_BUTTON_Y)
+	ok("Y на любимом убирает его", Profile.fav_modes == [10] and nav().focus != null)
 	# после обрыва связи в меню есть кнопка возврата
 	Profile.last_match = {"kind": "ip", "addr": "127.0.0.1", "lobby": 0, "t": Time.get_unix_time_from_system()}
 	game._show_menu("")
@@ -241,9 +265,16 @@ func test_menus() -> void:
 	await wait(0.4)
 	ok("лобби открыто", game.lobby_panel.visible)
 	await screen("лобби")
-	await press(game.lobby_cards.get_child(3))
+	await press(game.lobby_modes.cards[3])
 	ok("режим в лобби", game.lobby_mode == 3)
 	await screen("лобби дуэль")
+	Profile.random_favs = false
+	for k in 12:
+		await press(game.lobby_modes.random_btn)
+		if game.lobby_mode == 3:
+			break
+	ok("случайный в лобби, одному дуэль не выпадает", game.lobby_mode != 3)
+	await press(game.lobby_modes.cards[3])
 	# правила лобби: победы, здоровье, выключенные карточки
 	var rb: Dictionary = game.lobby_opts["rules"]["btns"]
 	var w0: int = game.rules.limit_for("duel", "wins")
@@ -288,7 +319,7 @@ func test_menus() -> void:
 ## Меню → карточка режима → «Играть с ботами».
 func start(i: int) -> void:
 	await btn(JOY_BUTTON_DPAD_RIGHT)
-	await press(game.menu_cards.get_child(i))
+	await press(game.menu_modes.cards[i])
 	ok("старт режима %d: A сразу на «Играть»" % i, nav().focus == game.setup_play_btn)
 	await btn(JOY_BUTTON_A)
 	await wait(0.3)
@@ -722,7 +753,7 @@ func test_tour() -> void:
 	for g in ["duel", "football"]:
 		Profile.rules["wins"][g] = 0   # правила хоста «без конца» турниру не мешают
 	await btn(JOY_BUTTON_DPAD_RIGHT)
-	await press(find_btn(game.menu_panel, "Турнир"))
+	await press(game.menu_modes.cards[game.ModeMenuScript.TOUR])
 	ok("турнир: окно", tour._setup.visible)
 	await screen("турнир настройка")
 	await press(tour._cards[9])

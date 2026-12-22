@@ -93,6 +93,8 @@ var quest_day := ""
 var reroll_day := ""
 var persist := true
 var tour := {}                 # настройки турнира, см. tournament.gd
+var fav_modes: Array = []       # любимые режимы (номера main.MENU_MODES), в порядке добавления
+var random_favs := false        # «Случайный режим» выбирает только из любимых
 var uid := ""                  # тайная метка: по ней хост узнаёт вернувшегося в матч (другим игрокам не показываем)
 var last_result: Dictionary = {}  # последний засчитанный матч: {id, xp} — продолжение не считается вторым матчем
 var last_match: Dictionary = {}   # куда вернуться после обрыва (см. rejoin.gd)
@@ -137,6 +139,8 @@ func _ready() -> void:
 		quest_day = cfg.get_value("q", "quest_day", "")
 		reroll_day = cfg.get_value("q", "reroll_day", "")
 		tour = load("res://scripts/tournament.gd").clean_cfg(cfg.get_value("s", "tour", {}))
+		fav_modes = cfg.get_value("s", "fav_modes", [])   # чистит main: там известно, сколько режимов
+		random_favs = bool(cfg.get_value("s", "random_favs", false))
 		uid = str(cfg.get_value("n", "uid", ""))
 		last_result = cfg.get_value("n", "last_result", {})
 		last_match = cfg.get_value("n", "last_match", {})
@@ -192,6 +196,8 @@ func save() -> void:
 	cfg.set_value("s", "mutator_on", mutator_on)
 	cfg.set_value("s", "rules", rules)
 	cfg.set_value("s", "tour", tour)
+	cfg.set_value("s", "fav_modes", fav_modes)
+	cfg.set_value("s", "random_favs", random_favs)
 	for k in ["lang", "fps_cap", "vsync", "fx_low", "shake_on", "show_fps", "killcam_on", "colorblind", "ui_scale"]:
 		cfg.set_value("s", k, get(k))
 	cfg.set_value("s", "rating", rating)

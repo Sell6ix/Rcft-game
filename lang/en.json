@@ -1253,5 +1253,19 @@
  "Пиявка": "Leech",
  "отнятое у врага здоровье достаётся вам": "health taken from the enemy goes to you",
  "Кисель": "Jelly",
- "враг прилипает: в свой ход не едет и стреляет вполсилы": "the enemy gets stuck: cannot drive next turn and shoots at half damage"
+ "враг прилипает: в свой ход не едет и стреляет вполсилы": "the enemy gets stuck: cannot drive next turn and shoots at half damage",
+ "Любимые": "Favorites",
+ "Случайный режим": "Random mode",
+ "из любимых": "from favorites",
+ "из всех": "from all",
+ "Из каких режимов выбирать случайный.": "Which modes the random pick chooses from.",
+ "Нажмите на звёздочку на карточке режима, и он встанет сюда": "Click the star on a mode card to keep it here",
+ "В любимые": "Add to favorites",
+ "Убрать из любимых": "Remove favorite",
+ "Другой режим": "Another mode",
+ "Выпало: %s": "You got: %s",
+ "Бои по раундам": "Round battles",
+ "Большие карты": "Big maps",
+ "Необычные режимы": "Unusual modes",
+ "несколько режимов\nподряд с общим\nсчётом": "several modes\nin a row with\na shared score"
 }

@@ -28,7 +28,7 @@ const BARREL_RADIUS := 95.0
 const ArenaScript := preload("res://scripts/arena.gd")
 const MinimapScript := preload("res://scripts/minimap.gd")
 const PreviewScript := preload("res://scripts/garage_preview.gd")
-const ModeCardScript := preload("res://scripts/mode_card.gd")
+const ModeMenuScript := preload("res://scripts/mode_menu.gd")
 ## Режимы для карточек меню: название, описание, иконка, цвет, запуск с ботами, запуск в лобби.
 const MENU_MODES := [
 	["Раунды", "каждый сам за себя,\nкарточки после\nкаждого раунда", "cls_sniper", Color("ff8a3d"), "_start_bot_ffa", "_lobby_start_ffa"],
@@ -167,13 +167,6 @@ var ip_panel: ColorRect
 var lobby_panel: Control
 var lobby_label: Label
 var lobby_status: Label
-var duel_btn: Button
-var ffa_btn: Button
-var arena_btn: Button
-var teams_btn: Button
-var coop_btn: Button
-var poly_btn: Button
-var siege_btn: Control
 var poly_panel: VBoxContainer
 var siege_panel: Control
 var siege_btns: Dictionary = {}
@@ -229,19 +222,20 @@ var bot_setting := -1            # -1 — авто (добить до полно
 var bot_skill := 1               # 0 лёгкие, 1 обычные, 2 сложные (ИИ считается у хоста)
 var arena_format := 3            # 0 один матч, 1 раунды на время, 2/3/4 раунды на 1/3/5 жизней
 const ARENA_LIVES := [0, 0, 1, 3, 5]
-var lobby_cards: HFlowContainer
+var lobby_modes: Control      # выбор режима в лобби (mode_menu.gd)
 var lobby_mode := 0            # режим, выбранный хостом в лобби (индекс MENU_MODES)
 var lobby_opts: Dictionary = {}
 var rules: Node               # свои правила хоста: победы, здоровье, карточки
 var lobby_start_btn: Button
-var lobby_tour_btn: Button
+var setup_again_btn: Button
+var setup_fav_btn: Button
 var setup_panel: Control       # окно «Режим» в меню
 var setup_mode := 0
 var setup_title: Label
 var setup_desc: Label
 var setup_opts: Dictionary = {}
 var setup_play_btn: Button
-var menu_cards: HFlowContainer
+var menu_modes: Control       # он же в главном меню
 const SKILL_NAMES := ["лёгкие", "обычные", "сложные"]
 var garage_info: Label
 var garage_skins: HBoxContainer
@@ -736,8 +730,16 @@ func _handle_cmdline() -> void:
 			# отладка: меню → карточка «Арена» → «Боты» дважды → «Играть с ботами» (настоящими кликами)
 			Profile.persist = false
 			get_tree().create_timer(1.0).timeout.connect(func() -> void:
-				var cards: Node = menu_cards
-				await _click_at(_vp_pos(cards.get_child(1)))
+				await _click_at(_vp_pos(menu_modes.cards[8].get_child(0)))   # звёздочка «Футбола»
+				print("[setup] star: favs=%s open=%s chips=%d" % [Profile.fav_modes, setup_panel.visible, menu_modes.chips.get_child_count()])
+				await _click_at(_vp_pos(menu_modes.random_btn))
+				var first := setup_mode
+				await _click_at(_vp_pos(setup_again_btn))
+				print("[setup] random: open=%s again=%s other=%s title=%s" % [setup_panel.visible, setup_again_btn.visible, setup_mode != first, setup_title.text])
+				await _click_at(_vp_pos(setup_fav_btn))
+				print("[setup] fav from window: %s" % Profile.fav_modes.has(setup_mode))
+				setup_panel.visible = false
+				await _click_at(_vp_pos(menu_modes.cards[1]))
 				await get_tree().create_timer(0.3).timeout
 				print("[setup] open=%s mode=%d" % [setup_panel.visible, setup_mode])
 				await _click_at(_vp_pos(setup_opts["btns"]["bots"]))
@@ -747,6 +749,13 @@ func _handle_cmdline() -> void:
 				await get_tree().create_timer(2.0).timeout
 				print("[setup] mode=%s arena.mode=%s tanks=%d menu=%s" % [mode, arena.kind if "kind" in arena else "?", tanks.size(), menu_panel.visible])
 				get_tree().quit())
+		elif a == "--menu-test":
+			call_deferred("_run_menu_test")
+		elif a.begins_with("--favs="):
+			# отладка: любимые режимы, например --favs=0,8,10 (в профиль не пишется)
+			Profile.persist = false
+			Profile.fav_modes = ModeMenuScript.clean(Array(a.substr(7).split(",", false)).map(func(x): return int(x)), MENU_MODES.size())
+			call_deferred("refresh_mode_menus")
 		elif a.begins_with("--open-setup="):
 			call_deferred("_open_mode_setup", int(a.substr(13)))
 		elif a.begins_with("--lobby-mode="):
@@ -4047,7 +4056,7 @@ const MODE_NOTES := [
 func _build_mode_opts(parent: Control, solo: bool) -> Dictionary:
 	var panel := PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	panel.custom_minimum_size = Vector2(760, 0)
+	panel.custom_minimum_size = Vector2(760 if solo else 1060, 0)   # в лобби мало места по высоте: пояснение в одну строку
 	parent.add_child(panel)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
@@ -4062,7 +4071,7 @@ func _build_mode_opts(parent: Control, solo: bool) -> Dictionary:
 	var note := _make_label(15)
 	note.modulate = Color(1, 1, 1, 0.6)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note.custom_minimum_size = Vector2(700, 0)
+	note.custom_minimum_size = Vector2(700 if solo else 1020, 0)
 	box.add_child(note)
 	var tiles := {}
 	var btns := {}
@@ -4146,20 +4155,34 @@ func _refresh_settings() -> void:
 		bt["poly_teams"].text = tr("2 команды") if arena.poly_teams else tr("каждый сам")
 		bt["siege_solo"].text = tr("своя база у каждого") if arena.siege_solo else tr("2 команды")
 		bt["cannon_turns"].text = tr("залпом, все вместе") if cannon_salvo else tr("по очереди")
-	for i in lobby_cards.get_child_count() if lobby_cards else 0:
-		var c: Button = lobby_cards.get_child(i)
-		c.selected = i == lobby_mode
-		c.footer = "выбран" if i == lobby_mode else ""
-		c.queue_redraw()
+	if lobby_modes:
+		lobby_modes.refresh(lobby_mode)
 	if lobby_start_btn:
 		lobby_start_btn.text = tr("Начать: %s") % tr(MENU_MODES[lobby_mode][0])
 	_refresh_map_btns()
 	rules.broadcast()
 
 
-func _open_mode_setup(mi: int) -> void:
+func _run_menu_test() -> void:
+	var bad: int = await menu_modes.self_test()
+	bad += await lobby_modes.self_test()
+	print("[menu-test] ошибок: %d" % bad)
+	get_tree().quit(1 if bad > 0 else 0)
+
+
+## Любимые или вид значков сменились — обновить выбор режима в меню и лобби и звёздочку в окне режима.
+func refresh_mode_menus() -> void:
+	menu_modes.refresh()
+	lobby_modes.refresh(lobby_mode)
+	setup_fav_btn.text = "Убрать из любимых" if Profile.fav_modes.has(setup_mode) else "В любимые"
+
+
+## lucky — режим выпал случайно: рядом с «Играть» есть «Другой режим».
+func _open_mode_setup(mi: int, lucky := false) -> void:
 	setup_mode = mi
-	setup_title.text = MENU_MODES[mi][0]
+	setup_title.text = tr("Выпало: %s") % tr(MENU_MODES[mi][0]) if lucky else MENU_MODES[mi][0]
+	setup_again_btn.visible = lucky
+	refresh_mode_menus()
 	setup_desc.text = tr(MENU_MODES[mi][1]).replace("\n", " ")
 	_refresh_settings()
 	setup_panel.visible = true
@@ -4726,10 +4749,9 @@ func _show_lobby(is_host: bool) -> void:
 	over_panel.visible = false
 	hud.visible = false
 	lobby_panel.visible = true
-	lobby_cards.visible = is_host
+	lobby_modes.visible = is_host
 	lobby_opts["panel"].visible = is_host
 	lobby_start_btn.visible = is_host
-	lobby_tour_btn.visible = is_host
 	lobby_wait_label.visible = not is_host
 	_refresh_settings()
 	invite_btn.visible = is_host and Net.mode == "steam"
@@ -5073,44 +5095,37 @@ func _build_ui() -> void:
 	menu_panel = _overlay(0.8)
 	var title := Label.new()
 	title.text = "RCFT"
-	title.add_theme_font_size_override("font_size", 80)
+	title.add_theme_font_size_override("font_size", 56)
 	title.add_theme_color_override("font_outline_color", Color.BLACK)
 	title.add_theme_constant_override("outline_size", 12)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	title.position = Vector2(-300, 8)
-	title.size = Vector2(600, 100)
+	title.position = Vector2(-300, 2)
+	title.size = Vector2(600, 74)
 	menu_panel.add_child(title)
 	var sub := _make_label(18)
 	sub.text = "выберите режим — сыграть одному с ботами, или соберите друзей в лобби (Steam / IP)"
 	sub.modulate = Color(1, 1, 1, 0.65)
-	sub.position = Vector2(0, 108)
+	sub.position = Vector2(0, 76)
 	sub.size = Vector2(1280, 26)
 	menu_panel.add_child(sub)
-	var cards_row := HFlowContainer.new()  # шесть в ряд, неполный ряд встаёт по центру
-	menu_cards = cards_row
-	cards_row.alignment = FlowContainer.ALIGNMENT_CENTER
-	cards_row.last_wrap_alignment = FlowContainer.LAST_WRAP_ALIGNMENT_CENTER
-	cards_row.add_theme_constant_override("h_separation", 12)
-	cards_row.add_theme_constant_override("v_separation", 14)
-	cards_row.position = Vector2(20, 146)
-	cards_row.size = Vector2(1240, 300)
-	menu_panel.add_child(cards_row)
-	for mi in MENU_MODES.size():
-		var m: Array = MENU_MODES[mi]
-		var c: Button = ModeCardScript.new()
-		c.setup(m[0], m[1], m[2], m[3], "", 1.0, Vector2(196, 143))
-		c.pressed.connect(_open_mode_setup.bind(mi))
-		cards_row.add_child(c)
+	Profile.fav_modes = ModeMenuScript.clean(Profile.fav_modes, MENU_MODES.size())
+	menu_modes = ModeMenuScript.new()
+	menu_modes.position = Vector2(20, 108)
+	menu_modes.size = Vector2(1240, 380)
+	menu_panel.add_child(menu_modes)
+	menu_modes.setup(self, false)
+	menu_modes.picked.connect(_open_mode_setup)
+	menu_modes.tour_pressed.connect(func() -> void: tour.open_setup(true))
 	profile_label = _make_label(16)
 	profile_label.modulate = Color(1, 1, 1, 0.6)
-	profile_label.position = Vector2(0, 462)
+	profile_label.position = Vector2(0, 494)
 	profile_label.size = Vector2(1280, 24)
 	menu_panel.add_child(profile_label)
 	var mid := HBoxContainer.new()
 	mid.alignment = BoxContainer.ALIGNMENT_CENTER
 	mid.add_theme_constant_override("separation", 10)
-	mid.position = Vector2(0, 492)
+	mid.position = Vector2(0, 522)
 	mid.size = Vector2(1280, 40)
 	menu_panel.add_child(mid)
 	rejoin_btn = _bar_button("Вернуться в матч", 220, Color("3fae5a"), func() -> void: rejoin.return_to_match())
@@ -5122,11 +5137,6 @@ func _build_ui() -> void:
 	progress_btn.custom_minimum_size = Vector2(280, 38)
 	progress_btn.add_theme_font_size_override("font_size", 16)
 	mid.add_child(progress_btn)
-	var tb := _bar_button("Турнир", 130, Color(0.2, 0.36, 0.5), func() -> void: tour.open_setup(true))
-	tb.custom_minimum_size = Vector2(130, 38)
-	tb.add_theme_font_size_override("font_size", 16)
-	tb.tooltip_text = "Несколько разных режимов подряд с общим счётом."
-	mid.add_child(tb)
 	var mk := _bar_button("Рынок карт", 160, Color(0.18, 0.3, 0.24), func() -> void: market.open())
 	mk.custom_minimum_size = Vector2(160, 38)
 	mk.add_theme_font_size_override("font_size", 16)
@@ -5139,8 +5149,8 @@ func _build_ui() -> void:
 	mutator_btn.add_theme_font_size_override("font_size", 16)
 	mid.add_child(mutator_btn)
 	status_label = _make_label(16)
-	status_label.position = Vector2(140, 538)
-	status_label.size = Vector2(1000, 60)
+	status_label.position = Vector2(140, 564)
+	status_label.size = Vector2(1000, 44)
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	menu_panel.add_child(status_label)
 	var bar := HBoxContainer.new()
@@ -5287,14 +5297,14 @@ func _build_ui() -> void:
 	lobby_panel = _overlay(0.88)
 	var lbox := VBoxContainer.new()
 	lbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	lbox.offset_left = 30
-	lbox.offset_right = -30
-	lbox.offset_top = 18
-	lbox.offset_bottom = -14
+	lbox.offset_left = 20
+	lbox.offset_right = -20
+	lbox.offset_top = 8
+	lbox.offset_bottom = -8
 	lbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	lbox.add_theme_constant_override("separation", 10)
+	lbox.add_theme_constant_override("separation", 8)
 	lobby_panel.add_child(lbox)
-	var lt := _make_label(34)
+	var lt := _make_label(26)
 	lt.text = "Лобби"
 	lbox.add_child(lt)
 	lobby_label = _make_label(18)
@@ -5304,33 +5314,14 @@ func _build_ui() -> void:
 	lobby_wait_label.modulate = Color(1, 1, 1, 0.7)
 	lbox.add_child(lobby_wait_label)
 	rules.build_guest_box(lbox)
-	lobby_cards = HFlowContainer.new()
-	lobby_cards.alignment = FlowContainer.ALIGNMENT_CENTER
-	lobby_cards.last_wrap_alignment = FlowContainer.LAST_WRAP_ALIGNMENT_CENTER
-	lobby_cards.custom_minimum_size.x = 6 * 190 + 5 * 12
-	lobby_cards.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	lobby_cards.add_theme_constant_override("h_separation", 12)
-	lobby_cards.add_theme_constant_override("v_separation", 14)
-	lbox.add_child(lobby_cards)
-	var lbtns: Array = []
-	for mi in MENU_MODES.size():
-		var m: Array = MENU_MODES[mi]
-		var c: Button = ModeCardScript.new()
-		c.setup(m[0], m[1], m[2], m[3], "", 1.0, Vector2(190, 80))
-		c.pressed.connect(func() -> void:
-			lobby_mode = mi
-			lobby_status.text = ""
-			_refresh_settings())
-		lobby_cards.add_child(c)
-		lbtns.append(c)
-	ffa_btn = lbtns[0]
-	arena_btn = lbtns[1]
-	coop_btn = lbtns[2]
-	duel_btn = lbtns[3]
-	teams_btn = lbtns[4]
-	poly_btn = lbtns[5]
-	if lbtns.size() > 6:
-		siege_btn = lbtns[6]
+	lobby_modes = ModeMenuScript.new()
+	lbox.add_child(lobby_modes)
+	lobby_modes.setup(self, true)
+	lobby_modes.picked.connect(func(mi: int, _lucky: bool) -> void:
+		lobby_mode = mi
+		lobby_status.text = ""
+		_refresh_settings())
+	lobby_modes.tour_pressed.connect(func() -> void: tour.open_setup(false))
 	lobby_opts = _build_mode_opts(lbox, false)
 	var lrow := HBoxContainer.new()
 	lrow.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -5338,16 +5329,13 @@ func _build_ui() -> void:
 	lbox.add_child(lrow)
 	lobby_start_btn = _bar_button("", 340, Color("3fae5a"), func() -> void: call(MENU_MODES[lobby_mode][5]))
 	lrow.add_child(lobby_start_btn)
-	lobby_tour_btn = _bar_button("Турнир", 170, Color(0.2, 0.36, 0.5), func() -> void: tour.open_setup(false))
-	lobby_tour_btn.tooltip_text = "Несколько разных режимов подряд с общим счётом."
-	lrow.add_child(lobby_tour_btn)
 	invite_btn = _bar_button("Пригласить друга в Steam", 300, Color("ff8a3d"), Net.invite_friend)
 	lrow.add_child(invite_btn)
 	var lexit := _bar_button("Выйти из лобби", 200, Color(0.38, 0.14, 0.12), func() -> void: _back_to_menu(""))
 	lexit.set_meta("pad_back", "focus")  # B не выкидывает из лобби сразу
 	lrow.add_child(lexit)
 	lobby_status = _make_label(16)
-	lobby_status.custom_minimum_size = Vector2(520, 24)
+	lobby_status.custom_minimum_size = Vector2(1000, 24)
 	lobby_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lobby_status.add_theme_color_override("font_color", Color(1, 0.85, 0.55))
 	lbox.add_child(lobby_status)
@@ -5378,6 +5366,10 @@ func _build_ui() -> void:
 	setup_play_btn = play
 	play.set_meta("pad_first", true)
 	srow2.add_child(play)
+	setup_again_btn = _bar_button("Другой режим", 180, Color(0.36, 0.28, 0.12), func() -> void: menu_modes.pick_random())
+	srow2.add_child(setup_again_btn)
+	setup_fav_btn = _bar_button("", 210, Color(0.2, 0.24, 0.3), func() -> void: menu_modes.toggle_fav(setup_mode))
+	srow2.add_child(setup_fav_btn)
 	srow2.add_child(_bar_button("Назад", 160, Color(0.2, 0.24, 0.3), func() -> void: setup_panel.visible = false))
 	ui.remove_child(setup_panel)
 	menu_panel.add_child(setup_panel)
@@ -5745,6 +5737,7 @@ func maybe_show_hint(key: String) -> void:
 
 ## Подсказки с названиями кнопок: переписать, когда взяли геймпад или вернулись к мыши.
 func refresh_key_hints() -> void:
+	refresh_mode_menus()
 	help_label.text = ControlsScript.kt("WASD — езда · мышь — прицел · ЛКМ/пробел — огонь · ПКМ/E — способность · R — перезарядка · Shift — ускорение (арена) · Tab — таблица")
 	_refresh_pause()
 	tutorial.refresh_text()
