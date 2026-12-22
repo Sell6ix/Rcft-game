@@ -271,6 +271,8 @@ func stop() -> void:
 	on = false
 	building = false
 	tool = ""
+	shop_open = false
+	last_deny = ""
 
 
 func _struct_stats(kind: String, team: int) -> Dictionary:

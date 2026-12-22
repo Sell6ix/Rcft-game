@@ -663,6 +663,13 @@ func _handle_cmdline() -> void:
 			pt2.only = a.substr(11)
 			add_child(pt2)
 			pt2.call_deferred("run")
+		elif a == "--hud-test":
+			# после смены режима на экране не остаётся ничего от прошлого
+			Profile.persist = false
+			var ht: Node = load("res://scripts/hud_tests.gd").new()
+			ht.game = self
+			add_child(ht)
+			ht.call_deferred("run")
 		elif a == "--limit-test" or a.begins_with("--limit-test="):
 			# предел матча, «Продолжить» и «Закончить матч» во всех режимах
 			Profile.persist = false
@@ -1347,6 +1354,16 @@ func spawn_tank(id: int, pos: Vector2, rot: float) -> void:
 	tanks[id] = t
 
 
+## Убирает с экрана всё, что осталось от прошлого режима: своя панель режима обновляется,
+## только пока он идёт, поэтому новый режим должен спрятать её сам. Новая панель → добавить сюда.
+func reset_mode_hud() -> void:
+	arena.siege.stop()
+	refresh_siege_panel()
+	_refresh_poly_panel()
+	for l in [center_label, death_label, offer_hint, score_label, level_label]:
+		l.text = ""
+
+
 ## Общая подготовка к матчу любого режима (вызывается у всех).
 func begin_mode(p_mode: String, p_players: Array, p_names: Dictionary) -> void:
 	mode = p_mode
@@ -1383,7 +1400,10 @@ func begin_mode(p_mode: String, p_players: Array, p_names: Dictionary) -> void:
 	over_panel.visible = false
 	recap_panel.visible = false
 	tour.hide_panel()
-	pick_panel.visible = false
+	close_card_screen()
+	hide_round_panel()
+	arena_tab_open = false
+	reset_mode_hud()
 	hud.visible = true
 	var is_arena := mode == "arena"
 	Sfx.play_music("battle")

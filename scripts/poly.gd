@@ -236,6 +236,8 @@ func rpc_stat_up(idx: int) -> void:
 
 
 func _host_stat_up(id: int, idx: int) -> bool:
+	if game.mode != "arena" or arena.submode != "poly" or not arena.active:
+		return false   # запоздалое нажатие, когда уже идёт другой режим
 	if not stat_lv.has(id) or idx < 0 or idx >= STATS.size():
 		return false
 	if points_left(id) <= 0 or int(stat_lv[id][idx]) >= STAT_MAX:
