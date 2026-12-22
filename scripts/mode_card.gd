@@ -10,17 +10,19 @@ var tint := Color.WHITE
 var footer := ""
 var k := 1.0
 var _hover := false
+var wide := Vector2.ZERO   # лежачая карточка такого размера: иконка слева, текст справа
 var selected := false   # выбранный режим в лобби — золотая рамка
 
 
-func setup(p_title: String, p_desc: String, p_icon: String, p_tint: Color, p_footer: String, p_k: float = 1.0) -> void:
+func setup(p_title: String, p_desc: String, p_icon: String, p_tint: Color, p_footer: String, p_k: float = 1.0, p_wide: Vector2 = Vector2.ZERO) -> void:
 	title = p_title
 	desc = p_desc
 	icon_id = p_icon
 	tint = p_tint
 	footer = p_footer
 	k = p_k
-	custom_minimum_size = Vector2(200, 290) * k
+	wide = p_wide
+	custom_minimum_size = (wide if wide != Vector2.ZERO else Vector2(200, 290)) * k
 	pivot_offset = custom_minimum_size / 2.0
 	focus_mode = Control.FOCUS_NONE
 	size_flags_vertical = Control.SIZE_SHRINK_BEGIN  # ряд выше карточки: пустое место под ней не нажимается
@@ -41,7 +43,45 @@ func setup(p_title: String, p_desc: String, p_icon: String, p_tint: Color, p_foo
 	pressed.connect(func() -> void: Sfx.play("ui_click", null, -6.0))
 
 
+## Лежачая карточка: когда режимов много, они встают в два ряда. В низкой (лобби) — без описания.
+func _draw_wide() -> void:
+	var r := Rect2(Vector2.ZERO, wide)
+	var mod := Color(0.55, 0.55, 0.55) if disabled else Color.WHITE
+	if selected:
+		draw_rect(r.grow(5), Color(1, 0.78, 0.25), false, 6.0)
+	elif _hover and not disabled:
+		draw_rect(r.grow(4), Color(1, 0.9, 0.4, 0.8), false, 4.0)
+	draw_rect(Rect2(r.position + Vector2(3, 5), r.size), Color(0, 0, 0, 0.35))
+	draw_rect(r, Color("1c1814") * mod)
+	draw_rect(r.grow(-4), Color("efe6d2") * mod)
+	var full := wide.y > 110.0
+	var head := 60.0 if full else wide.y - 8.0
+	draw_rect(Rect2(4, 4, head + 4.0, head), tint * mod)
+	draw_rect(Rect2(4, head, wide.x - 8.0, 4.0) if full else Rect2(head + 6.0, 4, 3, head), tint.darkened(0.25) * mod)
+	var ic := Art.icon(icon_id)
+	if ic:
+		draw_texture_rect(ic, Rect2(10, 6, head - 6.0, head - 6.0) if full else Rect2(9, 7, head - 6.0, head - 6.0), false, mod)
+	var f := ThemeDB.fallback_font
+	var tw := wide.x - head - 22.0
+	var fs := 23
+	while fs > 13 and f.get_string_size(tr(title), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > tw:
+		fs -= 1
+	draw_string(f, Vector2(head + 15.0, (head + 4.0) / 2.0 + 10.0), tr(title), HORIZONTAL_ALIGNMENT_LEFT, tw + 4.0, fs, Color(0.1, 0.09, 0.08) * mod)
+	if not full:
+		if footer != "":
+			draw_string(f, Vector2(head + 15.0, wide.y - 11.0), tr(footer), HORIZONTAL_ALIGNMENT_LEFT, tw, 13, Color(0.4, 0.34, 0.28) * mod)
+		return
+	var lines := tr(desc).split("\n")
+	for j in lines.size():
+		draw_string(f, Vector2(12, head + 23.0 + j * 18.0), lines[j], HORIZONTAL_ALIGNMENT_LEFT, wide.x - 20.0, 15, Color(0.22, 0.2, 0.18) * mod)
+	if footer != "":
+		draw_string(f, Vector2(0, wide.y - 10.0), tr(footer), HORIZONTAL_ALIGNMENT_CENTER, wide.x, 12, Color(0.4, 0.34, 0.28) * mod)
+
+
 func _draw() -> void:
+	if wide != Vector2.ZERO:
+		_draw_wide()
+		return
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(k, k))
 	var r := Rect2(Vector2.ZERO, Vector2(200, 290))
 	var mod := Color(0.55, 0.55, 0.55) if disabled else Color.WHITE

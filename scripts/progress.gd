@@ -32,10 +32,10 @@ const ACHIEVEMENTS := [
 	["a_flag1", "Похититель", "Доставьте флаг в «Штурме»", "flag", 1],
 	["a_flag10", "Мастер штурма", "Доставьте 10 флагов", "flag", 10],
 	["a_build50", "Строитель", "Поставьте 50 построек", "build", 50],
-	["a_modes", "Всё перепробовал", "Сыграйте во все 7 режимов", "modes", 7],
+	["a_modes", "Всё перепробовал", "Сыграйте в 7 разных режимов", "modes", 7],
 ]
 const ACH_XP := 40
-const MODE_NAMES := {"duel": "Дуэль", "teams": "2 на 2", "ffa": "Раунды", "arena": "Арена", "coop": "Оборона", "poly": "Полигон", "siege": "Штурм"}
+const MODE_NAMES := {"duel": "Дуэль", "teams": "2 на 2", "ffa": "Раунды", "arena": "Арена", "coop": "Оборона", "poly": "Полигон", "siege": "Штурм", "football": "Футбол", "hill": "Царь горы"}
 
 var game: Node
 var panel: ColorRect
@@ -195,6 +195,10 @@ func friends_rows() -> Array:
 func mode_key() -> String:
 	if game.mode == "arena":
 		return "arena" if game.arena.submode == "ffa" else game.arena.submode
+	if game.football.on:
+		return "football"
+	if game.hill.on:
+		return "hill"
 	if game.is_ffa():
 		return "ffa"
 	return "teams" if game.players.size() > 2 else "duel"

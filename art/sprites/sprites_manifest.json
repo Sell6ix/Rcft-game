@@ -2566,6 +2566,34 @@
     72
    ],
    "scale": 0.33333
+  },
+  "icon_mode_football": {
+   "files": {
+    "base": "icon_mode_football.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_mode_hill": {
+   "files": {
+    "base": "icon_mode_hill.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
   }
  },
  "pixel": {
@@ -5264,6 +5292,36 @@
     24
    ],
    "scale": 1.0
+  },
+  "icon_mode_football": {
+   "files": {
+    "base": "icon_mode_football.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_mode_hill": {
+   "files": {
+    "base": "icon_mode_hill.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
   }
  }
 }

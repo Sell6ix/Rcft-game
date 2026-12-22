@@ -117,7 +117,7 @@ func find_btn(root: Node, text: String) -> Button:
 
 func run() -> void:
 	await wait(0.6)
-	var parts := ["words", "menus", "duel", "arena", "coop", "poly", "siege", "race", "tutorial"]
+	var parts := ["words", "menus", "duel", "arena", "coop", "poly", "siege", "race", "football", "hill", "tutorial"]
 	for p in parts:
 		if only == "" or only.split(",").has(p):
 			await call("test_" + p)
@@ -161,6 +161,15 @@ func test_menus() -> void:
 		await screen("режим %d" % i)
 		await btn(JOY_BUTTON_B)
 		ok("B закрывает режим %d" % i, not game.setup_panel.visible and nav().focus == card)
+	# после обрыва связи в меню есть кнопка возврата
+	Profile.last_match = {"kind": "ip", "addr": "127.0.0.1", "lobby": 0, "t": Time.get_unix_time_from_system()}
+	game._show_menu("")
+	await wait(0.2)
+	ok("«Вернуться в матч» достижима", game.rejoin_btn.visible and await go(game.rejoin_btn))
+	await screen("меню с возвратом")
+	game.rejoin.forget()
+	game._show_menu("")
+	await wait(0.2)
 	# настройки
 	await press(find_btn(m, "Настройки"))
 	ok("настройки открыты", game.settings_panel != null and game.settings_panel.visible)
@@ -553,7 +562,49 @@ func test_race() -> void:
 		await wait(0.2)
 		await axis(pair[0], 0.0)
 		ok("гонки: предмет %s" % pair[1], game.race.held[id] == ["storm"], str(game.race.held[id]))
+	await rematch("гонки", func(): return game.race.on)
 	await quit_to_menu("гонки")
+
+
+## Режим со счётом: свои правила лобби действуют, реванш запускает тот же режим.
+func score_match(i: int, name: String, group: String, m: Node2D) -> void:
+	Profile.rules["wins"][group] = 2
+	Profile.rules["hp"][group] = 200
+	await start(i)
+	await drive(name)
+	ok(name + ": правила лобби", game.wins_to_win() == 2 and is_equal_approx(me().st["max_hp"], 200.0), "%d, %s" % [game.wins_to_win(), me().st["max_hp"]])
+	ok(name + ": счёт в шапке", game.score_label.text.contains(tr("(до %d голов)") % 2) or game.cards_right.text.contains(tr("Раунды (до %d):") % 2), game.score_label.text)
+	await screen_shot(name)
+	var foe: int = game.players.filter(func(id): return game.teams[id] != game.teams[1])[0]
+	game._host_finish_round(int(game.teams[foe]))
+	await take_card(name)
+	ok(name + ": второй раунд", await fight(15.0) and m.on)
+	game._host_finish_round(int(game.teams[foe]))
+	ok(name + ": матч до двух побед", await until(func(): return game.over_panel.visible, 8.0))
+	await rematch(name, func(): return m.on)
+	await quit_to_menu(name)
+	ok(name + ": режим выключен в меню", not m.on)
+
+
+func test_football() -> void:
+	await score_match(8, "футбол", "football", game.football)
+
+
+func test_hill() -> void:
+	await score_match(9, "царь горы", "hill", game.hill)
+
+
+## Итоги матча → «Реванш» → снова тот же режим.
+func rematch(name: String, same: Callable) -> void:
+	if not game.over_panel.visible:
+		game.rpc_match_over(int(game.teams[1]))
+	await wait(1.0)
+	if game.recap_panel != null and game.recap_panel.visible:
+		await screen(name + " разбор")
+		await btn(JOY_BUTTON_B)
+	await screen_shot(name + " итог")
+	ok(name + ": реванш нажат", await press(game.rematch_btn))
+	ok(name + ": реванш того же режима", await fight(15.0) and same.call() and game.round_num == 1, "раунд %d" % game.round_num)
 
 
 func test_tutorial() -> void:

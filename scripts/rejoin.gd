@@ -25,6 +25,8 @@ const STATE := {
 	"siege": ["team_wins", "round_kills", "coins", "upgrades", "flags", "building", "ready_ids"],
 	"poly": ["total", "stat_lv", "classes"],
 	"race": ["next_cp", "lap", "held", "boxes_on", "drones", "mines"],
+	"football": ["clock", "respawn_at", "bpos", "bvel", "last_touch"],
+	"hill": ["clock", "respawn_at", "score", "holder"],
 	"live": ["clock"],  # живая карта: стены и порталы целиком зависят от этих часов
 }
 
@@ -229,7 +231,8 @@ func rpc_wait(p_names: Dictionary, p_profiles: Dictionary, p_mode: String, rules
 # ---------- Снимок матча ----------
 
 func _nodes() -> Dictionary:
-	return {"main": game, "arena": game.arena, "siege": game.arena.siege, "poly": game.arena.poly, "race": game.race, "live": game.live}
+	return {"main": game, "arena": game.arena, "siege": game.arena.siege, "poly": game.arena.poly, "race": game.race, "live": game.live,
+		"football": game.football, "hill": game.hill}
 
 
 ## Хост: всё, что нужно вернувшемуся, чтобы продолжить с этого места.
@@ -248,8 +251,9 @@ func snapshot(s: int) -> Dictionary:
 			used.append(arena.submode)
 	elif game.race.on:
 		used.append("race")
-	if game.live.on:
-		used.append("live")
+	for k in ["live", "football", "hill"]:
+		if _nodes()[k].on:
+			used.append(k)
 	var nodes := _nodes()
 	var state := {}
 	for k in used:
@@ -415,6 +419,13 @@ func summary() -> Dictionary:
 		out.merge({"lvl": a.level, "score": a.score, "kills": a.kills, "wave": a.wave, "lives": a.lives, "perm": a.perm,
 			"orbs": a.orbs_node.orbs.size() if is_instance_valid(a.orbs_node) else 0, "round_no": a.round_no, "coins": a.siege.coins, "structs": a.siege.structs.size(),
 			"poly": [a.poly.stat_lv, a.poly.classes]})
+	elif game.football.on:
+		out.merge({"clock": int(game.football.clock), "ball": game.football.bpos.round(), "wait": game.football.respawn_at.keys()})
+	elif game.hill.on:
+		var pts := {}
+		for k in game.hill.score:
+			pts[k] = int(game.hill.score[k])
+		out.merge({"clock": int(game.hill.clock), "pts": pts, "holder": game.hill.holder, "wait": game.hill.respawn_at.keys()})
 	elif game.live.on:
 		out["live"] = snappedf(game.live.clock, 0.1)
 	elif game.race.on:

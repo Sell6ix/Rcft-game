@@ -136,6 +136,8 @@ func _physics_process(delta: float) -> void:
 	trail.push_front(position)
 	if trail.size() > 6:
 		trail.pop_back()
+	if game.football.on and game.football.bullet_touch(self):
+		return
 	if multiplayer.is_server():
 		game.host_check_bullet(self)
 	queue_redraw()

@@ -15,9 +15,11 @@ const GROUPS := {
 	"poly": {"wins": 0, "hp": true, "cards": []},
 	"siege": {"wins": 3, "hp": true, "cards": COMMON + ["syn"]},
 	"race": {"wins": 3, "hp": false, "cards": ["race"]},
+	"football": {"wins": 5, "hp": true, "cards": COMMON + ["syn"]},   # побед = голов
+	"hill": {"wins": 3, "hp": true, "cards": COMMON + ["syn"]},
 }
 ## Группа режима по его номеру в main.MENU_MODES.
-const MODE_GROUPS := ["duel", "ffa", "coop", "duel", "duel", "poly", "siege", "race"]
+const MODE_GROUPS := ["duel", "ffa", "coop", "duel", "duel", "poly", "siege", "race", "football", "hill"]
 const WIN_CHOICES := [1, 2, 3, 5, 7, 10]
 const HP_CHOICES := [50, 75, 100, 150, 200, 300]
 const MIN_CARDS := 3   # столько вариантов показывает экран выбора
@@ -215,7 +217,7 @@ func _refresh_guest() -> void:
 	var lines: Array = [tr("Режим: %s") % tr(game.MENU_MODES[lobby_view["mode"]][0])]
 	var parts: Array = []
 	if int(info.get("wins", 0)) > 0:
-		parts.append(tr("побед для матча: %d") % lobby_view["wins"])
+		parts.append((tr("голов для победы: %d") if g == "football" else tr("побед для матча: %d")) % lobby_view["wins"])
 	if info.get("hp", false):
 		parts.append(tr("здоровье танков: %d") % lobby_view["hp"])
 	var off := off_in(g, lobby_view["off"])
@@ -237,7 +239,7 @@ func build_tiles(parent: Control, on_change: Callable, current_mode: Callable) -
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 14)
 	parent.add_child(row)
-	var set := {"row": row, "tiles": {}, "btns": {}}
+	var set := {"row": row, "tiles": {}, "btns": {}, "caps": {}}
 	for t in [["wins", "Побед для матча"], ["hp", "Здоровье танков"], ["cards", "Карточки"]]:
 		var key: String = t[0]
 		var box := VBoxContainer.new()
@@ -266,6 +268,7 @@ func build_tiles(parent: Control, on_change: Callable, current_mode: Callable) -
 		box.add_child(b)
 		row.add_child(box)
 		set["tiles"][key] = box
+		set["caps"][key] = cap
 		set["btns"][key] = b
 	set["btns"]["hp"].tooltip_text = "Обычно 100. Действует на танки игроков и ботов-соперников,\nно не на врагов и боссов «Обороны» и не на турели.\nЕсли мутатор недели меняет здоровье, он умножает это число."
 	return set
@@ -278,6 +281,7 @@ func refresh_tiles(set: Dictionary, mode_idx: int) -> void:
 	var has_cards: bool = not info.get("cards", []).is_empty()
 	set["row"].visible = not info.is_empty()
 	set["tiles"]["wins"].visible = has_wins
+	set["caps"]["wins"].text = "Голов для победы" if g == "football" else "Побед для матча"
 	set["tiles"]["hp"].visible = info.get("hp", false)
 	set["tiles"]["cards"].visible = has_cards
 	var n := off_in(g, Profile.rules["off"]).size()
