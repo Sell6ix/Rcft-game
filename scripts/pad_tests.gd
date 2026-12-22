@@ -117,7 +117,7 @@ func find_btn(root: Node, text: String) -> Button:
 
 func run() -> void:
 	await wait(0.6)
-	var parts := ["words", "menus", "duel", "arena", "coop", "poly", "siege", "race", "football", "hill", "tutorial"]
+	var parts := ["words", "menus", "score", "duel", "arena", "coop", "poly", "siege", "race", "football", "hill", "tutorial"]
 	for p in parts:
 		if only == "" or only.split(",").has(p):
 			await call("test_" + p)
@@ -137,7 +137,8 @@ func test_words() -> void:
 		"Доступен новый класс танка — нажмите Tab", "Улучшение ждёт выбора — Tab", "Карточек ждёт: %d — выбор после гибели%s (или Tab)",
 		"\nНаблюдение: %s · ЛКМ / Пробел — следующий",
 		"Монеты: %d   ·   ЛКМ — поставить на своей базе (в кругу), ПКМ или R — повернуть стену, ещё раз на кнопку — отмена",
-		"WASD — езда · мышь — прицел · ЛКМ/пробел — огонь · ПКМ/E — способность · R — перезарядка · Shift — ускорение (арена)"])
+		"WASD — езда · мышь — прицел · ЛКМ/пробел — огонь · ПКМ/E — способность · R — перезарядка · Shift — ускорение (арена) · Tab — таблица", "Держите Tab — таблица: счёт и карточки всех игроков.",
+		"Карточек ждёт выбора: %d — нажмите Tab коротко"])
 	var was: String = TranslationServer.get_locale()
 	game.ControlsScript.pad = true
 	for loc in ["ru", "en"]:
@@ -414,6 +415,74 @@ func test_duel() -> void:
 	await quit_to_menu("дуэль")
 
 
+## Таблица на Tab / Y: удержание показывает, отпускание прячет; накопленные карточки — коротким нажатием.
+func test_score() -> void:
+	var sb: Control = game.scoreboard
+	await start(0)
+	await key(KEY_TAB, true)
+	ok("таблица: Tab открывает", sb.visible)
+	await screen_shot("таблица")
+	await key(KEY_TAB, false)
+	ok("таблица: отпустили — закрылась", not sb.visible)
+	await btn(JOY_BUTTON_Y, 0.4)
+	ok("таблица: Y отпустили — закрылась", not sb.visible)
+	# в выборе карточки между раундами — поверх, выбор не сбивается
+	game.rpc_show_pick({1: ["twin", "ab_dash", "ab_mine"]})
+	await wait(1.3)
+	await key(KEY_TAB, true)
+	ok("таблица: видна поверх выбора карточки", sb.visible and sb.get_index() > game.pick_panel.get_index() and game.card_screen_open())
+	# пауза прячет таблицу, и она не возвращается сама
+	game._set_pause(true)
+	await wait(0.1)
+	ok("таблица: пауза прячет", not sb.visible)
+	game._set_pause(false)
+	await wait(0.1)
+	ok("таблица: после паузы не вернулась", not sb.visible)
+	await key(KEY_TAB, false)
+	await quit_to_menu("таблица")
+	await key(KEY_TAB, true)
+	ok("таблица: в меню не открывается", not sb.visible)
+	await key(KEY_TAB, false)
+	await start(1)
+	await drive("таблица, арена")
+	await key(KEY_TAB, true)
+	ok("арена: без карточек таблица сразу", sb.visible)
+	await key(KEY_TAB, false)
+	ok("арена: нечего выбирать — нажатие ничего не запомнило", not game.arena_tab_open)
+	game.arena.my_offers.append(["twin", "ab_dash", "ab_mine"])
+	await key(KEY_TAB, true)
+	ok("арена: с карточками таблица ждёт удержания", not sb.visible)
+	await wait(0.4)
+	ok("арена: удержание — таблица, не карточки", sb.visible and not game.card_screen_open())
+	await key(KEY_TAB, false)
+	await wait(0.1)
+	ok("арена: после удержания карточки не открылись", not sb.visible and not game.card_screen_open())
+	await tap(KEY_TAB)
+	ok("арена: короткий Tab открывает карточки", game.card_screen_open() and not sb.visible)
+	await tap(KEY_TAB)
+	ok("арена: короткий Tab закрывает карточки", not game.card_screen_open())
+	game.arena.my_offers.clear()
+	await quit_to_menu("таблица, арена")
+
+
+## Короткое нажатие: оба события в соседних кадрах, чтобы медленный кадр не превратил его в удержание.
+func tap(k: int) -> void:
+	key(k, true)
+	await get_tree().process_frame
+	await key(k, false)
+	await wait(0.1)
+
+
+func key(k: int, down: bool) -> void:
+	var ev := InputEventKey.new()
+	ev.physical_keycode = k
+	ev.keycode = k
+	ev.pressed = down
+	Input.parse_input_event(ev)
+	for i in 3:
+		await get_tree().process_frame
+
+
 func test_arena() -> void:
 	await start(1)
 	await drive("арена")
@@ -546,6 +615,13 @@ func test_siege() -> void:
 	ok("штурм: готов", sg.ready_ids.has(id) or not sg.building)
 	await until(func(): return game.phase == game.Phase.FIGHT, 40.0)
 	await drive("штурм")
+	# привезённый флаг — в таблице, и счёт переживает начало следующего раунда
+	var mid := multiplayer.get_unique_id()
+	game.recap.kills[mid] = 5
+	sg._host_capture(sg.team_of(mid), mid)
+	ok("штурм: флаг в таблице", game.scoreboard.value(mid, "obj") == "1")
+	ok("штурм: второй раунд", await until(func(): return sg.round_no == 2 and game.phase == game.Phase.COUNTDOWN, 10.0))
+	ok("штурм: таблица за весь матч", game.scoreboard.value(mid, "obj") == "1" and int(game.recap.kills.get(mid, 0)) >= 5)
 	await quit_to_menu("штурм")
 
 

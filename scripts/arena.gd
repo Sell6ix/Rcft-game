@@ -184,7 +184,10 @@ func _host_launch(ids: Array, names: Dictionary, p_sub: String) -> void:
 
 @rpc("authority", "call_local", "reliable")
 func rpc_arena_start(ids: Array, names: Dictionary, seed: int, spawns: Array, orb_list: Array, p_sub: String, rinfo: Dictionary = {}) -> void:
+	var carry: Dictionary = game.recap.pack()
 	game.begin_mode("arena", ids, names)
+	if int(rinfo["siege"].get("round", 1) if p_sub == "siege" else rinfo.get("no", 1)) > 1:
+		game.recap.restore(carry)  # матч продолжается: итоги и таблица — за все раунды
 	submode = p_sub
 	Cards.arena_cards = p_sub in ["ffa", "coop"]
 	if not rounds_mode or int(rinfo.get("no", 1)) <= 1:
