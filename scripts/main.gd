@@ -353,6 +353,7 @@ func _ready() -> void:
 		status_label.text = t
 		lobby_status.text = t)
 	Net.hosting_started.connect(_on_hosting_started)
+	Net.invited.connect(_on_invited)
 	_handle_cmdline()
 	_show_menu("")
 
@@ -448,6 +449,14 @@ func _handle_cmdline() -> void:
 			ct.game = self
 			add_child(ct)
 			ct.call_deferred("run", a.substr(14))
+		elif a.begins_with("--monkey="):
+			if not Array(OS.get_cmdline_user_args()).any(func(x): return str(x).begins_with("--test-")):
+				Engine.time_scale = 2.0
+			Profile.persist = false
+			var mk: Node = load("res://scripts/monkey_tests.gd").new()
+			mk.game = self
+			add_child(mk)
+			mk.call_deferred("run", a.substr(9))
 		elif a.begins_with("--fake-version="):
 			Profile.sent_version = a.substr(15)
 		elif a.begins_with("--quit-after="):
@@ -1294,6 +1303,7 @@ func begin_mode(p_mode: String, p_players: Array, p_names: Dictionary) -> void:
 	round_num = 0
 	arena.stop()
 	_clear_world()
+	close_windows()
 	menu_panel.visible = false
 	lobby_panel.visible = false
 	over_panel.visible = false
@@ -3970,9 +3980,9 @@ func rpc_player_left(id: int) -> void:
 	names[id] = n + " (бот)"
 	if tanks.has(id):
 		tanks[id].use_ai = multiplayer.is_server()
+		tanks[id].display_name = names[id]
 	if race.on and race.next_cp.has(id):
 		race.ai_idx[id] = race.cps()[race.next_cp[id]]  # бот едет к текущему чекпоинту, а не к началу трассы
-		tanks[id].display_name = names[id]
 	flash_text(tr("%s вышел, его танк ведёт бот") % n)
 	if mode == "arena":
 		refresh_arena_hud()
@@ -4718,7 +4728,25 @@ func _show_menu(msg: String) -> void:
 	_refresh_profile_label()
 
 
+## Окна меню (гараж, редактор, настройки…) — закрыть: игрока позвали в лобби или матч уже начался.
+func close_windows() -> void:
+	var fp: Control = progress._fpanel
+	for w in [garage_panel, editor, market, setup_panel, ip_panel, settings_panel, bugreport, progress.panel, fp, tour._setup, rules._win]:
+		if w != null:
+			w.visible = false
+	if is_instance_valid(offer_panel):
+		offer_panel.queue_free()
+
+
+## Принято приглашение в Steam: игрок мог быть в матче с ботами, в обучении или в любом окне.
+func _on_invited() -> void:
+	close_windows()
+	_show_menu("Входим в лобби…")
+
+
 func _show_lobby(is_host: bool) -> void:
+	if phase != Phase.WAITING:
+		close_windows()
 	phase = Phase.WAITING
 	if not is_host and not quick_waiting:
 		quick = false
@@ -5738,9 +5766,9 @@ func maybe_show_hint(key: String) -> void:
 	box.add_child(b)
 	ui.add_child(p)
 	hint_panel = p
-	get_tree().create_timer(25.0).timeout.connect(func() -> void:
-		if is_instance_valid(p):
-			p.queue_free())
+	var tw := p.create_tween()   # живёт вместе с подсказкой: закрыли раньше — таймера больше нет
+	tw.tween_interval(25.0)
+	tw.tween_callback(p.queue_free)
 
 
 ## Подсказки с названиями кнопок: переписать, когда взяли геймпад или вернулись к мыши.
@@ -6270,10 +6298,14 @@ func show_recap() -> void:
 
 
 ## Первый запуск: предложить обучение (можно пропустить).
+var offer_panel: Control
+
+
 func _offer_tutorial() -> void:
 	if phase != Phase.MENU or not menu_panel.visible:
 		return
 	var ov := _overlay(0.75)
+	offer_panel = ov
 	var box := VBoxContainer.new()
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", 16)

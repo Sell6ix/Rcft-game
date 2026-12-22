@@ -5,6 +5,7 @@ extends Node
 signal status(text: String)
 signal hosting_started
 signal lobby_ready
+signal invited                          # игрок принял приглашение: сейчас войдём в чужое лобби
 signal quick_result(lobby_id: int)   # быстрый онлайн: найденное лобби (0 — не нашли)
 
 const PORT := 24567
@@ -321,6 +322,7 @@ func _on_lobby_joined(id: int, _perms: int, _locked: bool, response: int) -> voi
 
 func _on_join_requested(id: int, _friend_id: int) -> void:
 	leave()
+	invited.emit()
 	join_steam_lobby(id)
 
 
@@ -328,6 +330,7 @@ func _on_join_game_requested(_friend: int, connect_str: String) -> void:
 	var parts := connect_str.split(" ", false)
 	if parts.size() >= 2 and parts[0] == "+connect_lobby":
 		leave()
+		invited.emit()
 		join_steam_lobby(int(parts[1]))
 
 
