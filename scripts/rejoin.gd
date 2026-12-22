@@ -28,6 +28,7 @@ const STATE := {
 	"race": ["next_cp", "lap", "held", "boxes_on", "drones", "mines"],
 	"football": ["clock", "respawn_at", "bpos", "bvel", "last_touch"],
 	"hill": ["clock", "respawn_at", "score", "holder"],
+	"cannon": ["clock", "wind", "turn_no", "active", "ready_ids", "left", "aim", "ammo", "start_x", "script_now", "play_t", "ev_i", "stage", "bombs", "stuck", "h"],
 	"live": ["clock"],  # живая карта: стены и порталы целиком зависят от этих часов
 }
 
@@ -246,7 +247,7 @@ func rpc_wait(p_names: Dictionary, p_profiles: Dictionary, p_mode: String, rules
 
 func _nodes() -> Dictionary:
 	return {"main": game, "recap": game.recap, "arena": game.arena, "siege": game.arena.siege, "poly": game.arena.poly, "race": game.race, "live": game.live,
-		"football": game.football, "hill": game.hill}
+		"football": game.football, "hill": game.hill, "cannon": game.cannon}
 
 
 ## Хост: всё, что нужно вернувшемуся, чтобы продолжить с этого места.
@@ -265,7 +266,7 @@ func snapshot(s: int) -> Dictionary:
 			used.append(arena.submode)
 	elif game.race.on:
 		used.append("race")
-	for k in ["live", "football", "hill"]:
+	for k in ["live", "football", "hill", "cannon"]:
 		if _nodes()[k].on:
 			used.append(k)
 	var nodes := _nodes()
@@ -442,6 +443,8 @@ func summary() -> Dictionary:
 		for k in game.hill.score:
 			pts[k] = int(game.hill.score[k])
 		out.merge({"clock": int(game.hill.clock), "pts": pts, "holder": game.hill.holder, "wait": game.hill.respawn_at.keys()})
+	elif game.cannon.on:
+		out.merge({"turn": game.cannon.turn_no, "stage": game.cannon.stage, "wind": game.cannon.wind, "ground": hash(game.cannon.h), "ammo": game.cannon.ammo})
 	elif game.live.on:
 		out["live"] = snappedf(game.live.clock, 0.1)
 	elif game.race.on:

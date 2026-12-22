@@ -41,9 +41,13 @@ const MENU_MODES := [
 	["Гонки", "трасса и круги,\nпредметы из капсул,\nкарточки после заезда", "turbo", Color("ffb000"), "_start_bot_race", "_lobby_start_race"],
 	["Футбол", "толкайте мяч корпусом\nи выстрелами в ворота,\nкарточки после гола", "mode_football", Color("5fd06a"), "_start_bot_football", "_lobby_start_football"],
 	["Царь горы", "держите центр карты\nв одиночку — очко\nза каждую секунду", "mode_hill", Color("ffd84a"), "_start_bot_hill", "_lobby_start_hill"],
+	["Канонада", "вид сбоку, холмы, ходы:\nугол, сила и ветер,\nвзрывы роют землю", "mode_cannon", Color("ff9a6b"), "_start_bot_cannon", "_lobby_start_cannon"],
 ]
 const FootballScript := preload("res://scripts/football.gd")
 const HillScript := preload("res://scripts/hill.gd")
+const CannonScript := preload("res://scripts/cannon.gd")
+const CannonTankScript := preload("res://scripts/cannon_tank.gd")
+const CannonHudScript := preload("res://scripts/cannon_hud.gd")
 const BallScript := preload("res://scripts/ball.gd")
 const RaceScript := preload("res://scripts/race.gd")
 const RulesScript := preload("res://scripts/rules.gd")
@@ -72,6 +76,8 @@ var live_maps := true       # брать ли живые карты в случ�
 var debug_layouts: Array = []   # отладка: --layout=N[,N]
 var football: Node2D
 var hill: Node2D
+var cannon: Node2D          # «Канонада»: вид сбоку, ходы (cannon.gd)
+var cannon_salvo := false   # настройка: все целятся и стреляют вместе
 const MapEditorScript := preload("res://scripts/editor.gd")
 const ControlsScript := preload("res://scripts/controls.gd")
 const SettingsScript := preload("res://scripts/settings.gd")
@@ -223,7 +229,7 @@ var bot_setting := -1            # -1 — авто (добить до полно
 var bot_skill := 1               # 0 лёгкие, 1 обычные, 2 сложные (ИИ считается у хоста)
 var arena_format := 3            # 0 один матч, 1 раунды на время, 2/3/4 раунды на 1/3/5 жизней
 const ARENA_LIVES := [0, 0, 1, 3, 5]
-var lobby_cards: GridContainer
+var lobby_cards: HFlowContainer
 var lobby_mode := 0            # режим, выбранный хостом в лобби (индекс MENU_MODES)
 var lobby_opts: Dictionary = {}
 var rules: Node               # свои правила хоста: победы, здоровье, карточки
@@ -235,7 +241,7 @@ var setup_title: Label
 var setup_desc: Label
 var setup_opts: Dictionary = {}
 var setup_play_btn: Button
-var menu_cards: GridContainer
+var menu_cards: HFlowContainer
 const SKILL_NAMES := ["лёгкие", "обычные", "сложные"]
 var garage_info: Label
 var garage_skins: HBoxContainer
@@ -312,7 +318,9 @@ func _ready() -> void:
 	football.name = "Football"
 	hill = HillScript.new()
 	hill.name = "Hill"
-	for sm in [football, hill]:
+	cannon = CannonScript.new()
+	cannon.name = "Cannon"
+	for sm in [football, hill, cannon]:
 		sm.game = self
 		sm.set_meta("keep", true)
 		world.add_child(sm)
@@ -365,10 +373,10 @@ func _handle_cmdline() -> void:
 			Engine.time_scale = 4.0
 			var cyc := int(a.substr(7)) if a.length() > 7 else 2
 			for i in cyc:
-				soak_list.append_array(["duel", "arena", "coop", "poly", "siege", "race", "football", "hill", "teams", "ffa", "rounds"])
+				soak_list.append_array(["duel", "arena", "coop", "poly", "siege", "race", "football", "hill", "cannon", "salvo", "teams", "ffa", "rounds"])
 			call_deferred("_soak_next")
 			continue
-		if a in ["--autotest", "--autotest-arena", "--autotest-coop", "--autotest-teams", "--autotest-rounds", "--autotest-ffa", "--autotest-poly", "--autotest-siege", "--autotest-race", "--autotest-football", "--autotest-hill", "--autotest-tutorial", "--autotest-tour"]:
+		if a in ["--autotest", "--autotest-arena", "--autotest-coop", "--autotest-teams", "--autotest-rounds", "--autotest-ffa", "--autotest-poly", "--autotest-siege", "--autotest-race", "--autotest-football", "--autotest-hill", "--autotest-cannon", "--autotest-tutorial", "--autotest-tour"]:
 			autotest = true
 			autopilot = true
 			Profile.persist = false
@@ -392,6 +400,7 @@ func _handle_cmdline() -> void:
 				"--autotest-race": call_deferred("_start_bot_race")
 				"--autotest-football": call_deferred("_start_bot_football")
 				"--autotest-hill": call_deferred("_start_bot_hill")
+				"--autotest-cannon": call_deferred("_start_bot_cannon")
 				"--autotest-tour": tour.call_deferred("start_solo")
 				"--autotest-tutorial": call_deferred("_start_tutorial")
 				"--autotest-poly":
@@ -427,6 +436,18 @@ func _handle_cmdline() -> void:
 		elif a.begins_with("--time-scale="):
 			# после --autotest*: 1 — точный расчёт физики (по умолчанию автотесты идут грубо, ×4)
 			Engine.time_scale = float(a.substr(13))
+		elif a == "--salvo":
+			cannon_salvo = true
+		elif a == "--cannon":
+			Profile.persist = false   # отладка: сразу «Канонада» с ботами, управление у игрока
+			call_deferred("_start_bot_cannon")
+		elif a.begins_with("--cannon-test"):
+			autotest = true
+			Profile.persist = false
+			var ct: Node = load("res://scripts/cannon_tests.gd").new()
+			ct.game = self
+			add_child(ct)
+			ct.call_deferred("run", a.substr(14))
 		elif a.begins_with("--fake-version="):
 			Profile.sent_version = a.substr(15)
 		elif a.begins_with("--quit-after="):
@@ -1232,7 +1253,7 @@ func spawn_tank(id: int, pos: Vector2, rot: float) -> void:
 	_regen_acc.erase(id)
 	_shield_timers.erase(id)
 	_last_hit.erase(id)
-	var t: CharacterBody2D = TankScript.new()
+	var t: CharacterBody2D = CannonTankScript.new() if cannon.on and mode == "duel" else TankScript.new()
 	var ai: bool = (ai_driven(id) and multiplayer.is_server()) or (autopilot and id == multiplayer.get_unique_id())
 	t.setup(self, id, team_color(id), stats[id], pos, rot, ai)
 	t.marker = team_marker(id)
@@ -1249,8 +1270,10 @@ func begin_mode(p_mode: String, p_players: Array, p_names: Dictionary) -> void:
 	race.on = false
 	football.stop()
 	hill.stop()
+	cannon.stop()
 	Cards.arena_cards = false
 	Cards.race_cards = false
+	Cards.cannon_cards = false
 	_burns.clear()
 	_poisons.clear()
 	_shield_timers.clear()
@@ -1298,7 +1321,7 @@ func start_countdown(t: float) -> void:
 
 
 func _process(delta: float) -> void:
-	if killcam and phase == Phase.FIGHT:
+	if killcam and phase == Phase.FIGHT and not cannon.on:
 		killcam.record(delta)
 	if fps_label and fps_label.visible:
 		fps_label.text = "FPS %d" % Engine.get_frames_per_second()
@@ -1695,7 +1718,7 @@ func _make_teams(humans: Array, want_2v2: bool) -> Array:
 ## p_sub — вариант раундов со счётом: "football", "hill" или "" (обычные раунды).
 func _start_duel(p_players: Array, p_teams: Dictionary, p_race: bool = false, p_sub: String = "") -> void:
 	host_sync_mutator(not p_race and p_sub == "" and not tutorial.on)
-	rules.host_apply("race" if p_race else (p_sub if p_sub != "" else "duel"), not tutorial.on and not quick)
+	rules.host_apply("race" if p_race else (p_sub.trim_suffix("_salvo") if p_sub != "" else "duel"), not tutorial.on and not quick)
 	rpc_duel_init.rpc(p_players, names, p_teams, p_race, p_sub)
 	_host_next_round()
 
@@ -1733,7 +1756,10 @@ func _lobby_start_race() -> void:
 func score_mode() -> Node2D:
 	if mode != "duel":
 		return null
-	return football if football.on else (hill if hill.on else null)
+	for m in [football, hill, cannon]:
+		if m.on:
+			return m
+	return null
 
 
 func _start_bot_football() -> void:
@@ -1768,6 +1794,42 @@ func _lobby_start_hill() -> void:
 	_start_duel(r[0], r[1], false, "hill")
 
 
+## «Канонада»: «авто» — вдвоём с ботом, вручную до четырёх танков.
+func _make_cannon(humans: Array) -> Array:
+	var ids: Array = humans.duplicate()
+	var add: int = 2 - ids.size() if bot_setting < 0 else mini(bot_setting, 4 - ids.size())
+	for i in maxi(0, add):
+		names[BOT_ID + i] = bot_name(i)
+		ids.append(BOT_ID + i)
+	var t := {}
+	for i in ids.size():
+		t[ids[i]] = i
+	return [ids, t]
+
+
+func _start_bot_cannon() -> void:
+	Net.leave()
+	names = {1: my_name()}
+	profiles = {1: Profile.public_info()}
+	var r := _make_cannon([1])
+	_start_duel(r[0], r[1], false, "cannon_salvo" if cannon_salvo else "cannon")
+
+
+func _lobby_start_cannon() -> void:
+	var r := _make_cannon(_lobby_humans())
+	if r[0].size() < 2:
+		lobby_status.text = "Нужно хотя бы двое: позовите друга или включите ботов."
+		return
+	_start_duel(r[0], r[1], false, "cannon_salvo" if cannon_salvo else "cannon")
+
+
+## Какой вариант раундов идёт — для рематча.
+func sub_mode() -> String:
+	if cannon.on:
+		return "cannon_salvo" if cannon.salvo else "cannon"
+	return "football" if football.on else ("hill" if hill.on else "")
+
+
 ## Побед до конца матча, 0 — без конца.
 func wins_to_win() -> int:
 	if tutorial.on:
@@ -1791,7 +1853,10 @@ func rpc_duel_init(p_players: Array, p_names: Dictionary, p_teams: Dictionary, p
 	race.on = p_race
 	football.on = p_sub == "football"
 	hill.on = p_sub == "hill"
+	cannon.on = p_sub.begins_with("cannon")
+	cannon.salvo = p_sub == "cannon_salvo"
 	Cards.race_cards = p_race
+	Cards.cannon_cards = cannon.on
 	teams = p_teams
 	wins = {}
 	for t in team_ids():
@@ -3868,6 +3933,7 @@ func _autostart(m: String) -> void:
 		"race": _lobby_start_race()
 		"football": _lobby_start_football()
 		"hill": _lobby_start_hill()
+		"cannon": _lobby_start_cannon()
 		"tour": tour.host_start(_lobby_humans())
 		_: _lobby_start_duel()
 
@@ -3957,9 +4023,10 @@ const MODE_OPTS := [
 	["bots", "skill"],                 # Гонки
 	["bots", "skill"],                 # Футбол
 	["bots", "skill"],                 # Царь горы
+	["cannon_turns", "bots", "skill"], # Канонада
 ]
 const OPT_CAPTIONS := {"bots": "Боты", "allies": "Боты-союзники", "skill": "Сложность ботов", "map": "Карта",
-	"format": "Формат", "poly_teams": "Команды", "siege_solo": "Базы"}
+	"format": "Формат", "poly_teams": "Команды", "siege_solo": "Базы", "cannon_turns": "Ходы"}
 const MODE_NOTES := [
 	"2–3 игрока, боты добирают до 3. Последний выживший берёт раунд, остальные — карточку.",
 	"До 6 танков на большой карте. Энергия → уровни → карточки, на 5-м уровне класс.",
@@ -3971,6 +4038,7 @@ const MODE_NOTES := [
 	"Круги по чекпоинтам, без стрельбы — только предметы из капсул.",
 	"Две команды, боты добирают до 2 на 2. Уничтоженный танк вернётся через 3 секунды — решают только голы.",
 	"До 4 танков, каждый сам за себя. Очко за секунду на горе. Пока на горе соперник, очков нет никому.",
+	"До 4 танков, «авто» — вдвоём с ботом. Ходы по очереди или залпом: все целятся вместе, снаряды летят разом, ждать никого не нужно.",
 ]
 
 
@@ -3998,7 +4066,7 @@ func _build_mode_opts(parent: Control, solo: bool) -> Dictionary:
 	box.add_child(note)
 	var tiles := {}
 	var btns := {}
-	for key in ["poly_teams", "siege_solo", "format", "bots", "allies", "skill", "map"]:
+	for key in ["poly_teams", "siege_solo", "cannon_turns", "format", "bots", "allies", "skill", "map"]:
 		var t := VBoxContainer.new()
 		t.add_theme_constant_override("separation", 4)
 		var cap := _make_label(14)
@@ -4041,6 +4109,8 @@ func _cycle_opt(key: String, solo: bool) -> void:
 			arena.poly_teams = not arena.poly_teams
 		"siege_solo":
 			arena.siege_solo = not arena.siege_solo
+		"cannon_turns":
+			cannon_salvo = not cannon_salvo
 		"map":
 			_cycle_map()
 	_refresh_settings()
@@ -4075,6 +4145,7 @@ func _refresh_settings() -> void:
 		bt["format"].text = [tr("один матч 5 мин"), tr("раунды по 2 мин"), tr("раунды, 1 жизнь"), tr("раунды, 3 жизни"), tr("раунды, 5 жизней")][arena_format]
 		bt["poly_teams"].text = tr("2 команды") if arena.poly_teams else tr("каждый сам")
 		bt["siege_solo"].text = tr("своя база у каждого") if arena.siege_solo else tr("2 команды")
+		bt["cannon_turns"].text = tr("залпом, все вместе") if cannon_salvo else tr("по очереди")
 	for i in lobby_cards.get_child_count() if lobby_cards else 0:
 		var c: Button = lobby_cards.get_child(i)
 		c.selected = i == lobby_mode
@@ -4424,6 +4495,7 @@ func rpc_back_to_lobby() -> void:
 	race.on = false
 	football.stop()
 	hill.stop()
+	cannon.stop()
 	_clear_world()
 	set_world(DUEL_RECT, LAYOUTS[0]["walls"])
 	players = []
@@ -4503,6 +4575,9 @@ func _soak_next() -> void:
 		"race": _start_bot_race()
 		"football": _start_bot_football()
 		"hill": _start_bot_hill()
+		"cannon", "salvo":
+			cannon_salvo = m == "salvo"
+			_start_bot_cannon()
 		"teams": _start_bot_teams()
 		"ffa": _start_bot_ffa()
 		_: _start_bot_match()
@@ -4618,6 +4693,7 @@ func _show_menu(msg: String) -> void:
 	race.on = false
 	football.stop()
 	hill.stop()
+	cannon.stop()
 	tutorial.stop()
 	tour.stop()
 	arena.stop()
@@ -4684,6 +4760,11 @@ func _update_duel_hud() -> void:
 		return
 	if race.on:
 		score_label.text = race.hud_text()
+		cards_left.text = _cards_text(multiplayer.get_unique_id())
+		cards_right.text = ""
+		return
+	if cannon.on:
+		score_label.text = cannon.hud_text()
 		cards_left.text = _cards_text(multiplayer.get_unique_id())
 		cards_right.text = ""
 		return
@@ -5006,9 +5087,10 @@ func _build_ui() -> void:
 	sub.position = Vector2(0, 108)
 	sub.size = Vector2(1280, 26)
 	menu_panel.add_child(sub)
-	var cards_row := GridContainer.new()
+	var cards_row := HFlowContainer.new()  # шесть в ряд, неполный ряд встаёт по центру
 	menu_cards = cards_row
-	cards_row.columns = 5
+	cards_row.alignment = FlowContainer.ALIGNMENT_CENTER
+	cards_row.last_wrap_alignment = FlowContainer.LAST_WRAP_ALIGNMENT_CENTER
 	cards_row.add_theme_constant_override("h_separation", 12)
 	cards_row.add_theme_constant_override("v_separation", 14)
 	cards_row.position = Vector2(20, 146)
@@ -5017,7 +5099,7 @@ func _build_ui() -> void:
 	for mi in MENU_MODES.size():
 		var m: Array = MENU_MODES[mi]
 		var c: Button = ModeCardScript.new()
-		c.setup(m[0], m[1], m[2], m[3], "", 1.0, Vector2(238, 143))
+		c.setup(m[0], m[1], m[2], m[3], "", 1.0, Vector2(196, 143))
 		c.pressed.connect(_open_mode_setup.bind(mi))
 		cards_row.add_child(c)
 	profile_label = _make_label(16)
@@ -5222,17 +5304,19 @@ func _build_ui() -> void:
 	lobby_wait_label.modulate = Color(1, 1, 1, 0.7)
 	lbox.add_child(lobby_wait_label)
 	rules.build_guest_box(lbox)
-	lobby_cards = GridContainer.new()
-	lobby_cards.columns = 5
+	lobby_cards = HFlowContainer.new()
+	lobby_cards.alignment = FlowContainer.ALIGNMENT_CENTER
+	lobby_cards.last_wrap_alignment = FlowContainer.LAST_WRAP_ALIGNMENT_CENTER
+	lobby_cards.custom_minimum_size.x = 6 * 190 + 5 * 12
 	lobby_cards.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	lobby_cards.add_theme_constant_override("h_separation", 16)
+	lobby_cards.add_theme_constant_override("h_separation", 12)
 	lobby_cards.add_theme_constant_override("v_separation", 14)
 	lbox.add_child(lobby_cards)
 	var lbtns: Array = []
 	for mi in MENU_MODES.size():
 		var m: Array = MENU_MODES[mi]
 		var c: Button = ModeCardScript.new()
-		c.setup(m[0], m[1], m[2], m[3], "", 1.0, Vector2(210, 80))
+		c.setup(m[0], m[1], m[2], m[3], "", 1.0, Vector2(190, 80))
 		c.pressed.connect(func() -> void:
 			lobby_mode = mi
 			lobby_status.text = ""
@@ -5400,6 +5484,11 @@ func _build_ui() -> void:
 	abh.size = Vector2(280, 40)
 	abh.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(abh)
+	var ch: Control = CannonHudScript.new()
+	ch.mode = cannon
+	cannon.hud = ch
+	hud.add_child(ch)
+	ch.build()
 	minimap = MinimapScript.new()
 	minimap.game = self
 	minimap.position = Vector2(16, 16)
@@ -5600,6 +5689,7 @@ const HINTS := {
 	"live": "Живая карта: в портал заезжайте танком или стреляйте — вылетит из второго того же цвета.\nСтальные стены с полосами ездят и толкают танки, снаряды от них отскакивают. Лента тащит по стрелкам.",
 	"football": "«Футбол»: забейте мяч в чужие ворота — его толкают и корпус, и выстрелы, и взрывы. Нужное число голов написано вверху.\nПосле гола пропустившие берут карточку. Уничтоженный танк вернётся через 3 секунды: это шанс для атаки, но очков за него нет.",
 	"hill": "«Царь горы»: стойте в круге в центре карты. Пока вы там один, капает по очку в секунду; если рядом соперник — гора спорная и очков нет никому.\nКто первым наберёт нужные очки, выигрывает раунд, остальные берут карточку. Уничтоженный танк вернётся через 3 секунды.",
+	"cannon": "«Канонада»: зажмите левую кнопку мыши и тяните от танка — направление и сила выстрела. Пробел — огонь.\nСтрелки — точная наводка, A / D — проехать немного в свой ход, колёсико или 1–9 — снаряд. Ветер сносит снаряды, взрывы роют холмы, упасть с высоты больно. Набор оружия каждый раунд новый.",
 	"siege": "«Штурм»: сейчас стройка. Выберите внизу постройку и ставьте ЛКМ на своей базе (ПКМ или R — повернуть стену).\n«Улучшить танк» — карточка до конца матча. В бою везите вражеский флаг к себе на базу; монеты копятся до следующей стройки. Свои стены пропускают своих. Колёсико (G) — метка союзникам.",
 }
 
@@ -5889,7 +5979,7 @@ func _rematch() -> void:
 		if not ai_driven(id) and not humans.has(id):
 			_back_to_menu("Игрок отключился.")
 			return
-	_start_duel(players.duplicate(), teams.duplicate(), race.on, "football" if football.on else ("hill" if hill.on else ""))
+	_start_duel(players.duplicate(), teams.duplicate(), race.on, sub_mode())
 
 
 ## Отладка: `--ability-test` — по очереди применяет каждую способность и проверяет результат.

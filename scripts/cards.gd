@@ -88,6 +88,18 @@ const BASE_STATS := {
 	"stun_res": 0.0,       # оглушение короче
 	"all_terrain": 0,      # грязь и лёд не мешают
 	"pick_r": 1.0,         # радиус подбора капсул
+	# «Канонада»
+	"cn_dmg": 1.0,         # урон снарядов
+	"cn_rad": 1.0,         # радиус взрывов
+	"cn_wind": 1.0,        # как сильно ветер сносит свои снаряды
+	"cn_sight": 1.0,       # длина пунктира прицела
+	"cn_fuel": 1.0,        # запас хода
+	"cn_fall": 1.0,        # урон от падения
+	"cn_heal": 0.0,        # ремонт в начале своего хода
+	"cn_ammo": 0,          # +к запасу каждого особого снаряда
+	"cn_twice": 0,         # «Болванка» летит вдогонку ещё раз
+	"cn_last": 0.0,        # взрыв при гибели
+	"cnk_rain": 0, "cnk_napalm": 0, "cnk_seeker": 0, "cnk_pit": 0, "cnk_fan": 0,   # запас снарядов от карточек
 }
 
 ## Редкие карточки-синергии: появляются, только если у игрока уже есть обе нужные карточки.
@@ -206,6 +218,23 @@ const CARDS := [
 	{"id": "rc_engine", "race": true, "name": "Тюнинг мотора", "desc": "ГОНКИ\n+5% скорости\n+15% поворота", "color": Color("ff6b6b")},
 	{"id": "rc_drift", "race": true, "name": "Подвеска", "desc": "ГОНКИ\n+40% поворота\n+4% скорости", "color": Color("ffd27a")},
 	{"id": "rc_magnet", "race": true, "name": "Магнит", "desc": "ГОНКИ\nкапсулы подбираются\nиздалека", "color": Color("7affc4")},
+	{"id": "cn_rain", "cannon": true, "name": "Ливень", "desc": "НОВЫЙ СНАРЯД ×2\nотмечает место, и туда\nпадают шесть снарядов", "color": Color("6ec6ff")},
+	{"id": "cn_napalm", "cannon": true, "name": "Жидкий огонь", "desc": "НОВЫЙ СНАРЯД ×2\nгорящая лужа\nстекает по склону", "color": Color("ff7a2a")},
+	{"id": "cn_seeker", "cannon": true, "name": "Ищейка", "desc": "НОВЫЙ СНАРЯД ×2\nна спуске доворачивает\nк ближайшему врагу", "color": Color("ff5ad1")},
+	{"id": "cn_pit", "cannon": true, "name": "Провал", "desc": "НОВЫЙ СНАРЯД ×2\nогромная яма: враг\nранится, падая", "color": Color("8f9bff")},
+	{"id": "cn_fan", "cannon": true, "name": "Веер", "desc": "НОВЫЙ СНАРЯД ×2\nсемь осколков\nшироким веером", "color": Color("ff6b6b")},
+	{"id": "cn_powder", "cannon": true, "name": "Крепкий порох", "desc": "+18% урона\nвсех снарядов", "color": Color("ffb347")},
+	{"id": "cn_crater", "cannon": true, "name": "Большая воронка", "desc": "+25% радиуса\nвсех взрывов", "color": Color("d9a066")},
+	{"id": "cn_crate", "cannon": true, "name": "Лишний ящик", "desc": "+1 штука каждого\nособого снаряда\nв раунде", "color": Color("c9a0ff")},
+	{"id": "cn_vane", "cannon": true, "name": "Флюгер", "desc": "ветер сносит ваши\nснаряды вдвое слабее\n+5% урона", "color": Color("9be7ff")},
+	{"id": "cn_sight", "cannon": true, "name": "Дальномер", "desc": "пунктир прицела\nв 2 раза длиннее", "color": Color("a3ff6b")},
+	{"id": "cn_tank", "cannon": true, "name": "Полный бак", "desc": "+80% топлива\n+15 здоровья", "color": Color("7ee081")},
+	{"id": "cn_springs", "cannon": true, "name": "Рессоры", "desc": "падение не ранит\n+20 здоровья", "color": Color("ffe066")},
+	{"id": "cn_plate", "cannon": true, "name": "Лобовая плита", "desc": "+35 здоровья", "color": Color("b0b0b0")},
+	{"id": "cn_dome", "cannon": true, "name": "Купол", "desc": "+1 щит: первое\nпопадание в раунде\nне ранит", "color": Color("5ad1ff")},
+	{"id": "cn_repair", "cannon": true, "name": "Ремонт на ходу", "desc": "+8 здоровья в начале\nкаждого своего хода", "color": Color("7affc4")},
+	{"id": "cn_twice", "cannon": true, "name": "Дуплет", "desc": "«Болванка» стреляет\nдважды: второй снаряд\nвдогонку, 60% урона", "color": Color("e8c07a")},
+	{"id": "cn_last", "cannon": true, "name": "Последнее слово", "desc": "при гибели танк\nвзрывается: 45 урона\nвсем рядом", "color": Color("ff4d6d")},
 	{"id": "homing", "name": "Самонаведение", "desc": "Снаряды доворачивают\nк противнику\n−25% урона", "color": Color("a3ff6b")},
 ]
 
@@ -346,6 +375,7 @@ func available_synergies(owned: Array) -> Array:
 ## Карточки для вагончиков есть только там, где у танков вагончики (арена, оборона).
 var arena_cards := false
 var race_cards := false   # «Гонки»: предлагаются только гоночные карточки
+var cannon_cards := false # «Канонада»: только её карточки
 
 
 func random_options(count: int, rng: RandomNumberGenerator, owned: Array = [], pool: Array = []) -> Array:
@@ -359,10 +389,10 @@ func random_options(count: int, rng: RandomNumberGenerator, owned: Array = [], p
 				ids.append(c["id"])  # новые карточки не нужно открывать в профиле
 	if not arena_cards:
 		ids = ids.filter(func(x): return not get_card(str(x)).get("arena", false))
-	if race_cards:
+	if race_cards or cannon_cards:
 		ids = []
 		for c in CARDS:
-			if c.get("race", false):
+			if c.get("race" if race_cards else "cannon", false):
 				ids.append(c["id"])
 		# обычные карточки скорости («Турбонаддув», «Облегчённый корпус», «Спортивные гусеницы») сюда не входят:
 		# по прогонам ботов они решали гонку сами по себе
@@ -373,7 +403,7 @@ func random_options(count: int, rng: RandomNumberGenerator, owned: Array = [], p
 		while out0.size() < count and pool0.size() > 0:
 			out0.append(pool0.pop_at(rng.randi_range(0, pool0.size() - 1)))
 		return out0
-	ids = ids.filter(func(x): return not get_card(str(x)).get("race", false))
+	ids = ids.filter(func(x): return not get_card(str(x)).get("race", false) and not get_card(str(x)).get("cannon", false))
 	ids = _enabled_or_fill(ids, count, rng)
 	# меньше повторов: уже взятые карточки не предлагаем, пока есть из чего выбирать
 	var fresh: Array = ids.filter(func(x): return not owned.has(x))
@@ -738,6 +768,35 @@ func apply(s: Dictionary, card_id: String) -> void:
 			s["wagon_cap"] += 3
 		"wg_repair":
 			s["wagon_regen"] = 1
+		"cn_rain", "cn_napalm", "cn_seeker", "cn_pit", "cn_fan":
+			s["cnk_" + card_id.substr(3)] += 2
+		"cn_powder":
+			s["cn_dmg"] *= 1.18
+		"cn_crater":
+			s["cn_rad"] *= 1.25
+		"cn_crate":
+			s["cn_ammo"] += 1
+		"cn_vane":
+			s["cn_wind"] *= 0.5
+			s["cn_dmg"] *= 1.05
+		"cn_sight":
+			s["cn_sight"] *= 2.0
+		"cn_tank":
+			s["cn_fuel"] *= 1.8
+			s["max_hp"] += 15.0
+		"cn_springs":
+			s["cn_fall"] = 0.0
+			s["max_hp"] += 20.0
+		"cn_plate":
+			s["max_hp"] += 35.0
+		"cn_dome":
+			s["shield"] += 1
+		"cn_repair":
+			s["cn_heal"] += 8.0
+		"cn_twice":
+			s["cn_twice"] += 1
+		"cn_last":
+			s["cn_last"] += 45.0
 		"homing":
 			s["homing"] += 0.55
 			s["damage"] *= 0.75

@@ -2,7 +2,7 @@ extends Node
 
 ## Версия игры: у всех игроков в лобби должна совпадать (иначе хост не пустит).
 ## Повышать при каждой новой сборке: X.Y.Z — Y для новых режимов/механик, Z для правок.
-const GAME_VERSION := "0.17.0"
+const GAME_VERSION := "0.18.0"
 const BUILD_DATE := "22.12.2026"
 var sent_version := GAME_VERSION   # отладка: --fake-version=X
 
@@ -72,7 +72,7 @@ var binds: Dictionary = {}       # действие -> physical_keycode осно
 var hints_on := true
 var tutorial_done := false
 var mutator_on := true
-var rules := {"wins": {}, "time": {}, "waves": {}, "laps": {}, "pts": {}, "hp": {}, "off": []}   # свои правила в лобби, см. rules.gd
+var rules := {"wins": {}, "time": {}, "waves": {}, "laps": {}, "pts": {}, "turn": {}, "hp": {}, "off": []}   # свои правила в лобби, см. rules.gd
 var lang := "ru"            # ru | en
 var fps_cap := 0            # 0 — без ограничения
 var vsync := true

@@ -13,6 +13,7 @@ const LIMITS := {
 	"waves": ["Сколько волн", [5, 10, 15, 20, 30, 0]],
 	"laps": ["Кругов в заезде", [1, 2, 3, 5, 8]],
 	"pts": ["Очков за раунд", [10, 20, 30, 50]],
+	"turn": ["Время на ход, с", [10, 15, 20, 30, 45]],
 }
 ## Что можно менять в режиме: limits — пределы и их обычные значения,
 ## hp — здоровье, cards — какие разделы карточек там встречаются.
@@ -26,9 +27,10 @@ const GROUPS := {
 	"race": {"limits": {"wins": 3, "laps": 2}, "hp": false, "cards": ["race"]},
 	"football": {"limits": {"wins": 5}, "hp": true, "cards": COMMON + ["syn"]},   # побед = голов
 	"hill": {"limits": {"wins": 3, "pts": 20}, "hp": true, "cards": COMMON + ["syn"]},
+	"cannon": {"limits": {"wins": 3, "turn": 15}, "hp": true, "cards": ["cannon"]},
 }
 ## Группа режима по его номеру в main.MENU_MODES.
-const MODE_GROUPS := ["duel", "ffa", "coop", "duel", "duel", "poly", "siege", "race", "football", "hill"]
+const MODE_GROUPS := ["duel", "ffa", "coop", "duel", "duel", "poly", "siege", "race", "football", "hill", "cannon"]
 const HP_CHOICES := [50, 75, 100, 150, 200, 300]
 const MIN_CARDS := 3   # столько вариантов показывает экран выбора
 
@@ -42,6 +44,7 @@ const SECTIONS := [
 	["class", "Классы"],
 	["syn", "Синергии"],
 	["race", "Гонки"],
+	["cannon", "Канонада"],
 ]
 ## Раздел обычных карточек; остальные (способности, вагончики, …) узнаются по id.
 const SECTION_CARDS := {
@@ -83,7 +86,7 @@ var _section_ui: Dictionary = {}   # раздел -> {box, count, toggle, chips}
 # ---------- Данные ----------
 
 static func section_of(id: String) -> String:
-	for pre in [["ab_", "ability"], ["wg_", "wagon"], ["cls_", "class"], ["syn_", "syn"], ["rc_", "race"]]:
+	for pre in [["ab_", "ability"], ["wg_", "wagon"], ["cls_", "class"], ["syn_", "syn"], ["rc_", "race"], ["cn_", "cannon"]]:
 		if id.begins_with(pre[0]):
 			return pre[1]
 	for s in SECTION_CARDS:

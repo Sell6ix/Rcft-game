@@ -83,7 +83,7 @@ func _ready() -> void:
 	Cards.hp_k = 1.0
 
 	var c: Dictionary = RulesScript.clean({"wins": {"duel": 3, "нет": 9, "race": "x"}, "waves": {"coop": 10}, "hp": 5, "off": ["twin", "twin", "мусор", 7]})
-	_check("мусор в профиле отбрасывается", c == {"wins": {"duel": 3}, "time": {}, "waves": {"coop": 10}, "laps": {}, "pts": {}, "hp": {}, "off": ["twin"]})
+	_check("мусор в профиле отбрасывается", c == {"wins": {"duel": 3}, "time": {}, "waves": {"coop": 10}, "laps": {}, "pts": {}, "turn": {}, "hp": {}, "off": ["twin"]})
 
 	for g in RulesScript.GROUPS:
 		for key in RulesScript.GROUPS[g]["limits"]:

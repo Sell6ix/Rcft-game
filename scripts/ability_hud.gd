@@ -13,7 +13,7 @@ func _draw() -> void:
 	if game == null:
 		return
 	var t: Node2D = game.tanks.get(multiplayer.get_unique_id())
-	if t == null or t.dead or (game.siege_panel != null and game.siege_panel.visible):
+	if game.cannon.on or t == null or t.dead or (game.siege_panel != null and game.siege_panel.visible):
 		return
 	# «Футбол» и «Царь горы»: поле занимает весь экран — плашка не прячет мяч и свой танк
 	var sm: Node2D = game.score_mode()
