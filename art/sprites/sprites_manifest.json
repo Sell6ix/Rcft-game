@@ -3212,6 +3212,230 @@
     27
    ],
    "scale": 0.33333
+  },
+  "emote_laugh": {
+   "files": {
+    "base": "emote_laugh.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "emote_gotcha": {
+   "files": {
+    "base": "emote_gotcha.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "emote_miss": {
+   "files": {
+    "base": "emote_miss.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "emote_oops": {
+   "files": {
+    "base": "emote_oops.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "emote_nice": {
+   "files": {
+    "base": "emote_nice.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "emote_again": {
+   "files": {
+    "base": "emote_again.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "emote_thanks": {
+   "files": {
+    "base": "emote_thanks.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "emote_revenge": {
+   "files": {
+    "base": "emote_revenge.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "emote_cool": {
+   "files": {
+    "base": "emote_cool.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "emote_cry": {
+   "files": {
+    "base": "emote_cry.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "emote_shock": {
+   "files": {
+    "base": "emote_shock.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "emote_sleep": {
+   "files": {
+    "base": "emote_sleep.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "emote_clown": {
+   "files": {
+    "base": "emote_clown.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "emote_skull": {
+   "files": {
+    "base": "emote_skull.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "emote_fire": {
+   "files": {
+    "base": "emote_fire.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "emote_chicken": {
+   "files": {
+    "base": "emote_chicken.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
   }
  },
  "pixel": {
@@ -6576,6 +6800,246 @@
     9
    ],
    "scale": 1.0
+  },
+  "emote_laugh": {
+   "files": {
+    "base": "emote_laugh.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "emote_gotcha": {
+   "files": {
+    "base": "emote_gotcha.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "emote_miss": {
+   "files": {
+    "base": "emote_miss.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "emote_oops": {
+   "files": {
+    "base": "emote_oops.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "emote_nice": {
+   "files": {
+    "base": "emote_nice.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "emote_again": {
+   "files": {
+    "base": "emote_again.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "emote_thanks": {
+   "files": {
+    "base": "emote_thanks.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "emote_revenge": {
+   "files": {
+    "base": "emote_revenge.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "emote_cool": {
+   "files": {
+    "base": "emote_cool.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "emote_cry": {
+   "files": {
+    "base": "emote_cry.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "emote_shock": {
+   "files": {
+    "base": "emote_shock.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "emote_sleep": {
+   "files": {
+    "base": "emote_sleep.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "emote_clown": {
+   "files": {
+    "base": "emote_clown.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "emote_skull": {
+   "files": {
+    "base": "emote_skull.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "emote_fire": {
+   "files": {
+    "base": "emote_fire.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "emote_chicken": {
+   "files": {
+    "base": "emote_chicken.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
   }
  }
 }

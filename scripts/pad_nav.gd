@@ -120,6 +120,12 @@ func _on_button(b: int) -> bool:
 	if root == null and b == JOY_BUTTON_B and is_instance_valid(game.hint_panel) and not game.hint_panel.is_queued_for_deletion():
 		game.hint_panel.queue_free()
 		return true
+	var on_screen := root != null
+	if root != _keyboard or root == null:
+		if game.emotes.open and DIRS.has(b):
+			_dpad = Vector2.ZERO        # колесо фраз выбирают стиком, крестовина ничего не двигает
+		if (game.emotes.open or on_screen or game.arena.siege.tool == "") and game.emotes.pad_button(b, on_screen):
+			return true
 	if root == null and not _shop():
 		return _poly_button(b)
 	if DIRS.has(b):
@@ -192,7 +198,7 @@ func _process(delta: float) -> void:
 	elif Time.get_ticks_msec() >= _next_repeat and Engine.get_process_frames() - _moved_frame >= 6:
 		_next_repeat = Time.get_ticks_msec() + REPEAT_NEXT
 		move(dir)
-	if root != null and absf(C.pad_stick.y) > 0.3:
+	if root != null and absf(C.pad_stick.y) > 0.3 and not C.pad_wheel:
 		_scroll(C.pad_stick.y * 900.0 * delta / maxf(0.01, Engine.time_scale))
 	_overlay.queue_redraw()
 

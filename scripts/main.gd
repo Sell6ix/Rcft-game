@@ -85,12 +85,14 @@ const ProgressScript := preload("res://scripts/progress.gd")
 const PadNavScript := preload("res://scripts/pad_nav.gd")
 const NetDiagScript := preload("res://scripts/net_diag.gd")
 const PingsScript := preload("res://scripts/pings.gd")
+const EmotesScript := preload("res://scripts/emotes.gd")
 const RejoinScript := preload("res://scripts/rejoin.gd")
 const TourScript := preload("res://scripts/tournament.gd")
 var rejoin: Node
 var tour: Node                # турнир: несколько режимов подряд с общим счётом
 var rejoin_btn: Button
 var pings: Node2D
+var emotes: Node2D           # быстрые фразы и смайлики (T)
 var diag: Node
 const CardButtonScript := preload("res://scripts/card_button.gd")
 const PLAYER_COLORS := [Color("ff8a3d"), Color("3dd6ff"), Color("a3ff6b"), Color("ff5ad1"),
@@ -340,6 +342,10 @@ func _ready() -> void:
 	pings.name = "Pings"
 	pings.game = self
 	add_child(pings)
+	emotes = EmotesScript.new()
+	emotes.name = "Emotes"
+	emotes.game = self
+	add_child(emotes)
 	rejoin = RejoinScript.new()
 	rejoin.name = "Rejoin"
 	rejoin.game = self
@@ -647,6 +653,13 @@ func _handle_cmdline() -> void:
 			lt.only = a.substr(13)
 			add_child(lt)
 			lt.call_deferred("run")
+		elif a.begins_with("--emote-test"):
+			autotest = true
+			Profile.persist = false
+			var et: Node = load("res://scripts/emote_tests.gd").new()
+			et.game = self
+			add_child(et)
+			et.call_deferred("run", a.substr(13))
 		elif a == "--pad":
 			call_deferred("_force_pad")   # отладка: вид «играют с геймпада» (для скриншотов)
 		elif a == "--bots-test":
@@ -3257,6 +3270,7 @@ func rpc_tank_died(id: int, attacker: int = 0) -> void:
 	elif attacker == me and not same_team(id, me):
 		progress.event("kill")
 	clear_effects(id)
+	emotes.on_death(id, attacker)
 	var t: Node2D = tanks[id]
 	t.dead = true
 	t.hp = 0
@@ -4711,6 +4725,7 @@ func _show_menu(msg: String) -> void:
 	quick_waiting = false
 	quick_queue.clear()
 	quick_profiles.clear()
+	emotes.reset()
 	rules.reset()
 	Sfx.play_music("menu")
 	status_label.text = msg
@@ -5695,7 +5710,7 @@ const HINTS := {
 
 
 func _hint_text(key: String) -> String:
-	return ControlsScript.kt(HINTS[key]) + "\n" + ControlsScript.kt("Держите Tab — таблица: счёт и карточки всех игроков.")
+	return ControlsScript.kt(HINTS[key]) + "\n" + ControlsScript.kt("Держите Tab — таблица: счёт и карточки всех игроков.") + " " + emotes.hint()
 
 
 func maybe_show_hint(key: String) -> void:
@@ -5768,12 +5783,12 @@ func refresh_progress_btn() -> void:
 	_refresh_mutator_btns()
 
 
-func open_settings() -> void:
+func open_settings(tab := "") -> void:
 	if settings_panel == null:
 		settings_panel = SettingsScript.new()
 		settings_panel.game = self
 		ui.add_child(settings_panel)
-	settings_panel.open()
+	settings_panel.open(tab)
 	settings_panel.move_to_front()
 
 
