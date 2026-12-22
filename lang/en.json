@@ -1,4 +1,13 @@
 {
+ "Вернуться в матч": "Return to match",
+ "Ваш танк пока ведёт бот. Карточки и счёт сохранятся.": "A bot is driving your tank for now. Your cards and score are kept.",
+ "Связь с хостом пропала. Если матч ещё идёт, нажмите «Вернуться в матч».": "Lost connection to the host. If the match is still on, press \"Return to match\".",
+ "Возвращаем вас в матч…": "Returning you to the match…",
+ "Вы уже играете в этом матче (в другом окне?).": "You are already in this match (in another window?).",
+ "%s снова в матче": "%s is back in the match",
+ "Вы вернулись. Ждём следующего раунда.": "You're back. Waiting for the next round.",
+ "Вы вернулись в матч": "You're back in the match",
+ "Вернулся в матч: %s (id %d)": "Returned to the match: %s (id %d)",
  "ПКМ / E — %s": "RMB / E — %s",
  "Союзник %d": "Ally %d",
  "Бот %d": "Bot %d",
