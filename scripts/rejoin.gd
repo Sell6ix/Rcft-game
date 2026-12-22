@@ -29,6 +29,7 @@ const STATE := {
 	"football": ["clock", "respawn_at", "bpos", "bvel", "last_touch"],
 	"hill": ["clock", "respawn_at", "score", "holder"],
 	"cannon": ["clock", "wind", "turn_no", "active", "ready_ids", "left", "aim", "ammo", "start_x", "script_now", "play_t", "ev_i", "stage", "bombs", "stuck", "h"],
+	"zone": ["clock"],
 	"live": ["clock"],  # живая карта: стены и порталы целиком зависят от этих часов
 }
 
@@ -246,7 +247,7 @@ func rpc_wait(p_names: Dictionary, p_profiles: Dictionary, p_mode: String, rules
 # ---------- Снимок матча ----------
 
 func _nodes() -> Dictionary:
-	return {"main": game, "recap": game.recap, "arena": game.arena, "siege": game.arena.siege, "poly": game.arena.poly, "race": game.race, "live": game.live,
+	return {"main": game, "recap": game.recap, "arena": game.arena, "siege": game.arena.siege, "poly": game.arena.poly, "race": game.race, "live": game.live, "zone": game.zone,
 		"football": game.football, "hill": game.hill, "cannon": game.cannon}
 
 
@@ -266,7 +267,7 @@ func snapshot(s: int) -> Dictionary:
 			used.append(arena.submode)
 	elif game.race.on:
 		used.append("race")
-	for k in ["live", "football", "hill", "cannon"]:
+	for k in ["live", "zone", "football", "hill", "cannon"]:
 		if _nodes()[k].on:
 			used.append(k)
 	var nodes := _nodes()

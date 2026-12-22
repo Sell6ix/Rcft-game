@@ -545,7 +545,7 @@ func _host_collect(id: int, orb_id: int, value: int) -> void:
 		if level[id] == Cards.CLASS_LEVEL and game.stats[id]["class"] == "" and not game.class_pool_for(id).is_empty():
 			offers.append(game.class_pool_for(id))  # выбор класса вместо карточки
 		else:
-			offers.append(Cards.random_options(3, rng, game.cards_taken.get(id, []), game.card_pool_for(id)))
+			offers.append(Cards.random_options(game.pick_count(), rng, game.cards_taken.get(id, []), game.card_pool_for(id), Cards.RARE_CHANCE))
 	rpc_orb_taken.rpc(orb_id, id, xp[id], level[id], score[id])
 	for opts in offers:
 		if game.ai_driven(id):
@@ -943,7 +943,7 @@ func _host_round_over(forced_winner: int = 0) -> void:
 	for id in _round_ids:
 		if id == winner or not game.tanks.has(id):
 			continue
-		var opts: Array = Cards.random_options(3, rng, perm.get(id, []), game.card_pool_for(id))
+		var opts: Array = Cards.random_options(game.pick_count(), rng, perm.get(id, []), game.card_pool_for(id), Cards.RARE_CHANCE)
 		if game.ai_driven(id):
 			_add_perm(id, opts[rng.randi_range(0, opts.size() - 1)])
 		else:
@@ -1287,7 +1287,7 @@ func _host_coop() -> void:
 		_cleared_wave = wave
 		rpc_wave_cleared.rpc(wave)
 		for id in _coop_humans():
-			var opts: Array = game.class_pool_for(id) if (wave == Cards.CLASS_LEVEL and game.stats[id]["class"] == "" and not game.class_pool_for(id).is_empty()) else Cards.random_options(3, rng, game.cards_taken.get(id, []), game.card_pool_for(id))
+			var opts: Array = game.class_pool_for(id) if (wave == Cards.CLASS_LEVEL and game.stats[id]["class"] == "" and not game.class_pool_for(id).is_empty()) else Cards.random_options(game.pick_count(), rng, game.cards_taken.get(id, []), game.card_pool_for(id), Cards.RARE_CHANCE)
 			if game.ai_driven(id):
 				rpc_arena_card.rpc(id, opts[rng.randi_range(0, opts.size() - 1)])
 			else:

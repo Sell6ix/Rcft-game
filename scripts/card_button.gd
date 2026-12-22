@@ -12,6 +12,7 @@ var selected := false
 const K_DEFAULT := 1.3   # масштаб карточки на экране выбора
 var K := K_DEFAULT       # меньше, когда вариантов много (выбор класса)
 var key_hint := ""
+const RARE_COL := Color("9a4dff")
 var ribbon := ""         # ленточка над карточкой: шаг к синергии, замена способности
 var ribbon_col := Color("ffd84a")
 var view_only := false   # чужой выбор: карточку показываем, но нажать нельзя
@@ -26,7 +27,7 @@ func setup(id: String, hint: String = "", k: float = K_DEFAULT) -> void:
 	pivot_offset = custom_minimum_size / 2.0
 	focus_mode = Control.FOCUS_NONE
 	if not Art.enabled():
-		text = "%s%s%s\n\n%s" % [("[%s] " % hint) if hint != "" else "", tr(card["name"]), tr("\nредкая синергия") if id.begins_with("syn_") else "", ControlsScript.kt(card["desc"])]
+		text = "%s%s%s\n\n%s" % [("[%s] " % hint) if hint != "" else "", tr(card["name"]), tr("\nредкая синергия") if id.begins_with("syn_") else ("\n" + tr("★ РЕДКАЯ ★") if Cards.is_rare(id) else ""), ControlsScript.kt(card["desc"])]
 		autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		add_theme_font_size_override("font_size", int(22.0 * K / K_DEFAULT))
 		add_theme_color_override("font_color", card["color"])
@@ -86,6 +87,10 @@ func _draw() -> void:
 		draw_texture_rect(frame, rect, false, mod)
 	if paint:
 		draw_texture_rect(paint, rect, false, Color(card["color"]) * mod)
+	if Cards.is_rare(card_id):
+		# редкая: рамка и подпись — узнаётся не только по цвету
+		draw_rect(rect.grow(-3), RARE_COL * mod, false, 5.0)
+		draw_string(ThemeDB.fallback_font, Vector2(10, 262), tr("★ РЕДКАЯ ★"), HORIZONTAL_ALIGNMENT_CENTER, 200, 14, RARE_COL.darkened(0.25) * mod)
 	var ic := Art.icon(card_id)
 	if ic:
 		var isz := Vector2(96, 96)

@@ -14,19 +14,22 @@ const LIMITS := {
 	"laps": ["Кругов в заезде", [1, 2, 3, 5, 8]],
 	"pts": ["Очков за раунд", [10, 20, 30, 50]],
 	"turn": ["Время на ход, с", [10, 15, 20, 30, 45]],
+	"picks": ["Карточек на выбор", [3, 5]],
+	"zone": ["Зона в раунде", [45, 60, 90, 120, 0]],     # через сколько секунд боя сжимается поле; 0 — выключена
 }
 ## Что можно менять в режиме: limits — пределы и их обычные значения,
 ## hp — здоровье, cards — какие разделы карточек там встречаются.
 const COMMON := ["gun", "shell", "effect", "armor", "ability"]
+const PICKS := 5
 const GROUPS := {
-	"duel": {"limits": {"wins": 5}, "hp": true, "cards": COMMON + ["syn"]},
-	"ffa": {"limits": {"time": 5, "wins": 0}, "hp": true, "cards": COMMON + ["wagon", "class", "syn"]},
-	"coop": {"limits": {"waves": 0}, "hp": true, "cards": COMMON + ["wagon", "class", "syn"]},
+	"duel": {"limits": {"wins": 5, "picks": PICKS, "zone": 60}, "hp": true, "cards": COMMON + ["syn", "rare"]},
+	"ffa": {"limits": {"time": 5, "wins": 0, "picks": PICKS}, "hp": true, "cards": COMMON + ["wagon", "class", "syn", "rare"]},
+	"coop": {"limits": {"waves": 0, "picks": PICKS}, "hp": true, "cards": COMMON + ["wagon", "class", "syn", "rare"]},
 	"poly": {"limits": {"time": 10}, "hp": true, "cards": []},
 	"siege": {"limits": {"wins": 3}, "hp": true, "cards": COMMON + ["syn"]},
 	"race": {"limits": {"wins": 3, "laps": 2}, "hp": false, "cards": ["race"]},
-	"football": {"limits": {"wins": 5}, "hp": true, "cards": COMMON + ["syn"]},   # побед = голов
-	"hill": {"limits": {"wins": 3, "pts": 20}, "hp": true, "cards": COMMON + ["syn"]},
+	"football": {"limits": {"wins": 5, "picks": PICKS}, "hp": true, "cards": COMMON + ["syn", "rare"]},   # побед = голов
+	"hill": {"limits": {"wins": 3, "pts": 20, "picks": PICKS}, "hp": true, "cards": COMMON + ["syn", "rare"]},
 	"cannon": {"limits": {"wins": 3, "turn": 15}, "hp": true, "cards": ["cannon"]},
 }
 ## Группа режима по его номеру в main.MENU_MODES.
@@ -43,6 +46,7 @@ const SECTIONS := [
 	["wagon", "Вагончики"],
 	["class", "Классы"],
 	["syn", "Синергии"],
+	["rare", "Редкие"],
 	["race", "Гонки"],
 	["cannon", "Канонада"],
 ]
@@ -86,7 +90,7 @@ var _section_ui: Dictionary = {}   # раздел -> {box, count, toggle, chips}
 # ---------- Данные ----------
 
 static func section_of(id: String) -> String:
-	for pre in [["ab_", "ability"], ["wg_", "wagon"], ["cls_", "class"], ["syn_", "syn"], ["rc_", "race"], ["cn_", "cannon"]]:
+	for pre in [["ab_", "ability"], ["wg_", "wagon"], ["cls_", "class"], ["syn_", "syn"], ["rc_", "race"], ["cn_", "cannon"], ["rr_", "rare"]]:
 		if id.begins_with(pre[0]):
 			return pre[1]
 	for s in SECTION_CARDS:
@@ -123,11 +127,13 @@ static func limits_for(group: String) -> Dictionary:
 ## Какие пределы показывать: у «Арены» одним матчем — время, у раундов — победы.
 func shown_limits(group: String, rounds: bool) -> Array:
 	if group == "ffa":
-		return ["wins"] if rounds else ["time"]
+		return ["wins", "picks"] if rounds else ["time", "picks"]
 	return GROUPS.get(group, {}).get("limits", {}).keys()
 
 
 static func limit_text(key: String, v: int) -> String:
+	if key == "zone":
+		return "выключена" if v == 0 else TranslationServer.translate("через %d с") % v
 	if v == 0:
 		return "без конца"
 	return TranslationServer.translate("%d мин") % v if key == "time" else str(v)
@@ -582,7 +588,7 @@ func _refresh_window() -> void:
 			b.queue_redraw()
 			if b.visible:
 				shown += 1
-		if key not in ["class", "syn"]:
+		if key not in ["class", "syn", "rare"]:
 			pickable += on
 		u["box"].visible = shown > 0
 		u["count"].text = tr("включено %d из %d") % [on, u["chips"].size()]

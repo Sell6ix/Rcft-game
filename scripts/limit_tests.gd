@@ -522,6 +522,8 @@ func test_many() -> void:
 		await pick("карточек %d, раунд %d" % [count, r + 1])
 		await fight()
 		for i in 240:
+			for t2 in game.tanks.values():
+				t2.hp = 1.0e6   # раунд заканчивает проверка, а не удачный залп
 			var t0 := Time.get_ticks_usec()   # с --fixed-fps кадры идут без пауз: время между ними и есть расчёт
 			await get_tree().physics_frame
 			var t := (Time.get_ticks_usec() - t0) / 1000.0
