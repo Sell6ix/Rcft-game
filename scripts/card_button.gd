@@ -27,7 +27,7 @@ func setup(id: String, hint: String = "", k: float = K_DEFAULT) -> void:
 	pivot_offset = custom_minimum_size / 2.0
 	focus_mode = Control.FOCUS_NONE
 	if not Art.enabled():
-		text = "%s%s%s\n\n%s" % [("[%s] " % hint) if hint != "" else "", tr(card["name"]), tr("\nредкая синергия") if id.begins_with("syn_") else ("\n" + tr("★ РЕДКАЯ ★") if Cards.is_rare(id) else ""), ControlsScript.kt(card["desc"])]
+		text = "%s%s%s\n\n%s" % [("[%s] " % hint) if hint != "" else "", tr(card["name"]), tr("\nредкая синергия") if id.begins_with("syn_") else ("\n" + tr("★ РЕДКАЯ ★") if Cards.is_rare(id) else ""), ControlsScript.kt(Cards.desc(id))]
 		autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		add_theme_font_size_override("font_size", int(22.0 * K / K_DEFAULT))
 		add_theme_color_override("font_color", card["color"])
@@ -104,7 +104,7 @@ func _draw() -> void:
 	var title: String = tr(str(card["name"]))
 	var tsize := fit_size([title], 200.0, 19 if title.length() <= 18 else 16)
 	draw_string(font, Vector2(10, 157), title, HORIZONTAL_ALIGNMENT_CENTER, 200, tsize, (Color("a8740a") if card_id.begins_with("syn_") else Color(0.1, 0.09, 0.08)) * mod)
-	var lines: PackedStringArray = ControlsScript.kt(str(card["desc"])).split("\n")
+	var lines: PackedStringArray = ControlsScript.kt(Cards.desc(card_id)).split("\n")
 	var y := 192.0
 	var dsize := fit_size(lines, 196.0, 14)
 	var step := 19.0 if lines.size() <= 4 else 16.0
