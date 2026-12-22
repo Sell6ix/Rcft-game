@@ -117,7 +117,7 @@ func find_btn(root: Node, text: String) -> Button:
 
 func run() -> void:
 	await wait(0.6)
-	var parts := ["words", "menus", "score", "duel", "arena", "coop", "poly", "siege", "race", "football", "hill", "tour", "tutorial"]
+	var parts := ["words", "menus", "score", "duel", "arena", "coop", "poly", "siege", "race", "football", "hill", "cannon", "tour", "tutorial"]
 	for p in parts:
 		if only == "" or only.split(",").has(p):
 			await call("test_" + p)
@@ -679,6 +679,40 @@ func test_hill() -> void:
 
 
 ## Турнир: окно настройки, старт, таблица после матча, досрочный конец и «Ещё 3 матча» — всё с геймпада.
+## «Канонада»: прицел, сила, езда, снаряды и выстрел только с геймпада, потом матч как в других режимах.
+func test_cannon() -> void:
+	var m: Node2D = game.cannon
+	await start(10)
+	ok("канонада: мой ход", await until(func(): return m.my_turn(), 40.0))
+	var d: Dictionary = m.aim[1]
+	await axis(JOY_AXIS_RIGHT_X, 0.0)
+	await axis(JOY_AXIS_RIGHT_Y, -1.0)
+	await wait(0.8)
+	await axis(JOY_AXIS_RIGHT_Y, 0.0)
+	ok("канонада: правый стик — угол", absf(d["a"] + PI / 2.0) < 0.15, "%.2f" % d["a"])
+	var p: float = d["p"]
+	await axis(JOY_AXIS_LEFT_Y, -1.0)
+	await wait(0.6)
+	await axis(JOY_AXIS_LEFT_Y, 0.0)
+	ok("канонада: левый стик вверх — сила", d["p"] > p + 1.0, "%.1f → %.1f" % [p, d["p"]])
+	var x: float = m.my_tank().position.x
+	var dir := 1.0 if x < 800.0 else -1.0
+	await axis(JOY_AXIS_LEFT_X, dir)
+	await wait(0.6)
+	await axis(JOY_AXIS_LEFT_X, 0.0)
+	ok("канонада: левый стик вбок — езда", absf(m.my_tank().position.x - x) > 4.0, "%.0f → %.0f" % [x, m.my_tank().position.x])
+	await btn(JOY_BUTTON_RIGHT_SHOULDER)
+	ok("канонада: RB — снаряд", d["k"] == "triple", d["k"])
+	await btn(JOY_BUTTON_LEFT_SHOULDER)
+	ok("канонада: LB — снаряд", d["k"] == "ball", d["k"])
+	await screen_shot("канонада прицел")
+	await axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	ok("канонада: RT — огонь", await until(func(): return m.stage == "fly", 2.0))
+	await axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	await quit_to_menu("канонада")
+	await score_match(10, "канонада", "cannon", m)
+
+
 func test_tour() -> void:
 	var tour: Node = game.tour
 	Profile.tour = tour.clean_cfg({"modes": [0, 8], "count": 3, "shuffle": false})
