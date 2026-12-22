@@ -33,6 +33,8 @@ var catch_up := 0.0  # на сколько секунд снаряд «опоз�
 var ray_mask := 1   # «Штурм»: + стены чужой команды (свои снаряд пролетает)
 var accel := 0.0     # «Реактивные снаряды»: разгон в полёте
 var speed_cap := 0.0
+var gate_skip := -1   # портал, из которого только что вылетел
+var warps := 0
 var travel := 0.0    # пройденный путь (для «Снайперского прицела»)
 
 
@@ -62,16 +64,29 @@ func _physics_process(delta: float) -> void:
 	var space := get_world_2d().direct_space_state
 	var guard := 0
 	var skip: Array[RID] = []   # блоки стены, которую проходит фазовый снаряд
+	if game.live.on and not _phasing:
+		position = game.live.push_shot(position)
 	while remaining > 0.01 and guard < (12 if phase > 0 or _phasing else 4):
 		guard += 1
 		var to := position + dir * remaining
+		var gate: Array = []
+		if game.live.on:
+			gate = _gate_ahead(to)
+			if not gate.is_empty():
+				to = gate[1]
 		var q := PhysicsRayQueryParameters2D.create(position, to, ray_mask, skip)
 		var hit := space.intersect_ray(q)
 		if hit.is_empty():
+			if not gate.is_empty():
+				remaining -= position.distance_to(to)
+				position = to
+				if not _pass_gate(gate[0]):
+					return
+				continue
 			position = to
 			break
-		if (phase > 0 or _phasing) and hit.collider.has_method("set_hp"):
-			# край карты — не ящик и не блок (нет set_hp), сквозь него снаряд не пройдёт
+		if (phase > 0 or _phasing) and (hit.collider.has_method("set_hp") or hit.collider.has_meta("mover")):
+			# край карты — не ящик, не блок и не движущаяся стена, сквозь него снаряд не пройдёт
 			if not _phasing:
 				phase -= 1
 				_phasing = true
@@ -126,6 +141,31 @@ func _physics_process(delta: float) -> void:
 	queue_redraw()
 
 
+func _gate_ahead(to: Vector2) -> Array:
+	if gate_skip >= 0 and position.distance_to(game.live.gates[gate_skip]) > game.live.GATE_SHOT + 0.1:
+		gate_skip = -1
+	if warps >= game.live.MAX_WARPS:
+		return []
+	return game.live.gate_on_path(position, to, gate_skip)
+
+
+## Портал переносит снаряд как есть: то же направление, скорость и смещение от центра.
+## false — на входе он попал в танк.
+func _pass_gate(i: int) -> bool:
+	if multiplayer.is_server():
+		var was := position
+		game.host_check_bullet(self)
+		if dead or position != was:
+			return false   # попал или отражён
+	var g: Array = game.live.gates
+	position += g[i ^ 1] - g[i]
+	gate_skip = i ^ 1
+	warps += 1
+	trail.clear()
+	game.live.shot_fx(i)
+	return true
+
+
 ## «Кассета»: два дополнительных снаряда; имена детерминированы, чтобы хост мог их удалять у всех.
 func _split() -> void:
 	split = 0
@@ -145,6 +185,8 @@ func _split() -> void:
 		b.radius = radius * 0.75
 		b.explode = explode * 0.6
 		b.homing = homing
+		b.gate_skip = gate_skip
+		b.warps = warps
 		b.pierce = pierce
 		b.color = color
 		get_parent().add_child(b)
@@ -221,5 +263,7 @@ func reflect(new_owner: int, pos: Vector2, new_dir: Vector2, col: Color) -> void
 	sticky = false
 	phase = 0
 	hit_ids.clear()
+	gate_skip = -1
+	warps = 0
 	_hostile = -1
 	ray_mask = 1 | game.enemy_wall_bits(new_owner)

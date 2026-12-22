@@ -2507,6 +2507,65 @@
     48.0
    ],
    "scale": 1.0
+  },
+  "belt": {
+   "files": {
+    "base": "belt.png"
+   },
+   "size_px": [
+    120,
+    240
+   ],
+   "pivot_px": [
+    0,
+    0
+   ],
+   "scale": 0.33333
+  },
+  "mover_block": {
+   "files": {
+    "base": "mover_block.png"
+   },
+   "size_px": [
+    144,
+    144
+   ],
+   "pivot_px": [
+    72,
+    72
+   ],
+   "scale": 0.33333
+  },
+  "gate": {
+   "files": {
+    "base": "gate.png",
+    "paint": "gate_paint.png",
+    "shadow": "gate_shadow.png"
+   },
+   "size_px": [
+    192,
+    192
+   ],
+   "pivot_px": [
+    96,
+    96
+   ],
+   "scale": 0.33333
+  },
+  "gate_swirl": {
+   "files": {
+    "base": "gate_swirl.png",
+    "paint": "gate_swirl_paint.png"
+   },
+   "size_px": [
+    144,
+    144
+   ],
+   "pivot_px": [
+    72,
+    72
+   ],
+   "scale": 0.33333
   }
  },
  "pixel": {
@@ -5146,6 +5205,65 @@
    ],
    "scale": 3.0,
    "note": "показывать x3 nearest"
+  },
+  "belt": {
+   "files": {
+    "base": "belt.png"
+   },
+   "size_px": [
+    40,
+    80
+   ],
+   "pivot_px": [
+    0,
+    0
+   ],
+   "scale": 1.0
+  },
+  "mover_block": {
+   "files": {
+    "base": "mover_block.png"
+   },
+   "size_px": [
+    48,
+    48
+   ],
+   "pivot_px": [
+    24,
+    24
+   ],
+   "scale": 1.0
+  },
+  "gate": {
+   "files": {
+    "base": "gate.png",
+    "paint": "gate_paint.png",
+    "shadow": "gate_shadow.png"
+   },
+   "size_px": [
+    64,
+    64
+   ],
+   "pivot_px": [
+    32,
+    32
+   ],
+   "scale": 1.0
+  },
+  "gate_swirl": {
+   "files": {
+    "base": "gate_swirl.png",
+    "paint": "gate_swirl_paint.png"
+   },
+   "size_px": [
+    48,
+    48
+   ],
+   "pivot_px": [
+    24,
+    24
+   ],
+   "scale": 1.0
   }
  }
 }

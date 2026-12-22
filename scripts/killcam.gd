@@ -107,7 +107,7 @@ func setup() -> void:
 	_ghosts.z_index = 5
 	_ghosts.draw.connect(_draw_ghosts)
 	game.world.add_child(_ghosts)
-	for n in [game.tank_layer, game.bullet_layer, game.fx_layer]:
+	for n in [game.tank_layer, game.bullet_layer, game.fx_layer, game.live.mover_layer]:
 		n.visibility_layer = LIVE_LAYER
 	game.get_viewport().canvas_cull_mask = 0xFFFFF & ~GHOST_LAYER
 
@@ -133,7 +133,7 @@ func record(delta: float) -> void:
 	for b in game.bullet_layer.get_children():
 		if b.get("dead") == false and bl.size() < 120:
 			bl.append([b.position, float(b.radius), b.color])
-	history.append({"t": _clock, "tanks": tk, "bullets": bl})
+	history.append({"t": _clock, "live": game.live.clock, "tanks": tk, "bullets": bl})
 	while history.size() > 0 and _clock - float(history[0]["t"]) > REC_LEN:
 		history.pop_front()
 
@@ -221,8 +221,10 @@ func _frame_at(t: float) -> Dictionary:
 	for id in b["tanks"]:
 		var tb: Array = b["tanks"][id]
 		var ta: Array = a["tanks"].get(id, tb)
+		if (ta[0] as Vector2).distance_to(tb[0]) > 200.0:
+			ta = tb   # прошёл через портал: не тянем танк через всю карту
 		tanks[id] = [(ta[0] as Vector2).lerp(tb[0], k), lerp_angle(ta[1], tb[1], k), lerp_angle(ta[2], tb[2], k), tb[3] if k > 0.5 else ta[3]]
-	return {"tanks": tanks, "bullets": a["bullets"] if k < 0.5 else b["bullets"]}
+	return {"live": lerpf(a["live"], b["live"], k), "tanks": tanks, "bullets": a["bullets"] if k < 0.5 else b["bullets"]}
 
 
 func _draw_ghosts() -> void:
@@ -230,6 +232,8 @@ func _draw_ghosts() -> void:
 		return
 	var ci := _ghosts
 	var fr := _frame_at(minf(_t, _t1))
+	if game.live.on:
+		game.live.draw_movers(ci, fr["live"])
 	for b in fr["bullets"]:
 		ci.draw_circle(b[0], b[1] + 2.0, Color(b[2], 0.35))
 		ci.draw_circle(b[0], b[1], b[2])

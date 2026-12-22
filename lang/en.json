@@ -961,5 +961,6 @@
  "Две команды по двое; если людей меньше — боты в пару.": "Two teams of two; bots fill in if there are fewer people.",
  "Фигуры дают опыт, 8 характеристик и дерево классов до 45 уровня.": "Shapes give XP, 8 stats and a class tree up to level 45.",
  "Стройка базы между раундами, в бою — украсть флаг врага.": "Build your base between rounds, steal the enemy flag in battle.",
- "2 круга по чекпоинтам, без стрельбы — только предметы из капсул.": "2 laps through checkpoints, no shooting — only items from capsules."
+ "2 круга по чекпоинтам, без стрельбы — только предметы из капсул.": "2 laps through checkpoints, no shooting — only items from capsules.",
+ "Живая карта: в портал заезжайте танком или стреляйте — вылетит из второго того же цвета.\nСтальные стены с полосами ездят и толкают танки, снаряды от них отскакивают. Лента тащит по стрелкам.": "Live map: drive into a portal or shoot at it — you come out of the other one of the same colour.\nStriped steel walls move and push tanks, shells bounce off them. Belts carry you along the arrows."
 }

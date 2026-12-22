@@ -64,6 +64,7 @@ func brick(r: Rect2) -> void:
 
 
 func run() -> void:
+	game.live_maps = false
 	b = game.BOT_ID
 	c = game.BOT_ID - 1
 	game.names = {1: "A", b: "B", c: "C"}
@@ -277,6 +278,7 @@ func run() -> void:
 
 ## `--cards-demo` — сцена для скриншота: отражатель, стена, бомба, заряд, феникс, огненный след.
 func demo() -> void:
+	game.live_maps = false
 	b = game.BOT_ID
 	c = game.BOT_ID - 1
 	game.names = {1: "Ivan", b: "Бот", c: "Бот 2"}
