@@ -232,7 +232,7 @@ func keyboard() -> void:
 	await mouse(Vector2(640, 450))
 	await key(KEY_T, false)
 	ok("при выборе карточек фраза уходит, карточка не берётся", said() == "again" and game.card_screen_open(), said())
-	ok("на экране карточек она в строке сбоку", em()._tank_on_screen(1) == null and em().feed.size() == 1)
+	ok("на экране карточек она в строке сбоку", em()._tank_on_screen(1) == null and em().feed.size() >= 1)   # бот мог успеть ответить
 	# бот отвечает, но не на всё
 	await start(3)
 	em()._rng.seed = 5

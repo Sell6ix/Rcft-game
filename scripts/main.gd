@@ -6215,6 +6215,8 @@ var _volley_seen := 0
 
 func _ability_test() -> void:
 	live_maps = false
+	debug_god = true   # иначе раунд иногда кончается посреди проверки
+	debug_layouts = [0]
 	_start_bot_match()
 	while phase != Phase.FIGHT:
 		await get_tree().process_frame
@@ -6235,7 +6237,10 @@ func _ability_test() -> void:
 		foe.position = Vector2(560, 360)
 		foe.push = Vector2.ZERO
 		me.hp = 40.0
+		foe.hp = 9999.0
 		me.ability_cd = 0.0
+		if kind == "blink":
+			_clear_temp_walls()
 		var bullets_before := bullet_layer.get_child_count()
 		var mines_before := mines.size()
 		me._use_ability()

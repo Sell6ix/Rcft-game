@@ -433,6 +433,9 @@ func summary() -> Dictionary:
 	var out := {"mode": game.mode, "round": game.round_num, "phase": game.phase, "wins": game.wins, "teams": game.teams,
 		"cards": game.cards_taken, "players": game.players, "tanks": hp, "props": game.props.size(), "stats": game.stats.hash(),
 		"kd": [game.recap.kills, game.recap.deaths, game.recap.obj]}
+	if game.mode == "duel" and game.zone.on:
+		out["zone"] = int(game.zone.clock)
+		out["zone_c"] = game.zone.center
 	if game.mode == "arena":
 		out.merge({"lvl": a.level, "score": a.score, "kills": a.kills, "wave": a.wave, "lives": a.lives, "perm": a.perm,
 			"orbs": a.orbs_node.orbs.size() if is_instance_valid(a.orbs_node) else 0, "round_no": a.round_no, "coins": a.siege.coins, "structs": a.siege.structs.size(),
