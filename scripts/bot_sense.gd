@@ -38,8 +38,8 @@ func update(dt: float) -> void:
 			_notice(k, c.position, c.radius + (t.radius * 0.7 + 6.0 if c.fire else t.radius * 0.5 + 10.0), now, dt)
 	for k in g.mines:
 		var m = g.mines[k]
-		if is_instance_valid(m) and m.owner_id != t.peer_id and not g.same_team(m.owner_id, t.peer_id):
-			_notice(k, m.position, t.radius + 34.0, now, dt)
+		if is_instance_valid(m) and m.owner_id != t.peer_id and not g.same_team(m.owner_id, t.peer_id) and m.position.distance_to(t.position) < m.REVEAL:
+			_notice(k, m.position, t.radius + g.MINE_TRIGGER + 10.0, now, dt)
 	_seen = now
 	if _ignore > 0.0:
 		spots.clear()

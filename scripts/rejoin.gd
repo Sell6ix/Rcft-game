@@ -389,6 +389,7 @@ func _apply_ground(src: Array) -> void:
 		match e[0]:
 			"mine":
 				var m: Node2D = game.MineScript.new()
+				m.game = game
 				m.name = key
 				m.owner_id = e[2]
 				m.color = col
