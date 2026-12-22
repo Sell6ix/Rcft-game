@@ -94,7 +94,7 @@ func check(delta: float) -> void:
 		_round = game.round_num
 	_phase_t += delta
 	if LONGEST.has(ph) and _phase_t > LONGEST[ph] and not game.pause_open and not net:
-		bad("застряли-%s-%s" % [PHASES[ph], where()], "%.0f с" % _phase_t)
+		bad("застряли-%s-%s" % [PHASES[ph], where()], "%.0f с, ждём %s, люди %s, повтор %s" % [_phase_t, game.pending_picks, game.players, game.killcam.active])
 		game._back_to_menu("")
 		return
 	if ph == game.Phase.PICK and _phase_t > 25.0 and game.pending_picks.has(game.multiplayer.get_unique_id()):

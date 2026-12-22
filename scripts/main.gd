@@ -3454,6 +3454,9 @@ func _host_offer_picks(winner: int) -> void:
 			losers += team_members(t)
 	for id in losers:
 		pending_picks[id] = Cards.random_options(3, rng, cards_taken.get(id, []), card_pool_for(id))
+	if pending_picks.is_empty():
+		_host_next_round()   # проигравших нет (хост один, ботов выключил): ждать некого
+		return
 	_host_show_picks()
 
 
