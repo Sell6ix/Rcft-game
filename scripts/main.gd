@@ -229,7 +229,7 @@ var bot_setting := -1            # -1 — авто (добить до полно
 var bot_skill := 1               # 0 лёгкие, 1 обычные, 2 сложные (ИИ считается у хоста)
 var arena_format := 3            # 0 один матч, 1 раунды на время, 2/3/4 раунды на 1/3/5 жизней
 const ARENA_LIVES := [0, 0, 1, 3, 5]
-var lobby_cards: GridContainer
+var lobby_cards: HFlowContainer
 var lobby_mode := 0            # режим, выбранный хостом в лобби (индекс MENU_MODES)
 var lobby_opts: Dictionary = {}
 var rules: Node               # свои правила хоста: победы, здоровье, карточки
@@ -241,7 +241,7 @@ var setup_title: Label
 var setup_desc: Label
 var setup_opts: Dictionary = {}
 var setup_play_btn: Button
-var menu_cards: GridContainer
+var menu_cards: HFlowContainer
 const SKILL_NAMES := ["лёгкие", "обычные", "сложные"]
 var garage_info: Label
 var garage_skins: HBoxContainer
@@ -5087,9 +5087,10 @@ func _build_ui() -> void:
 	sub.position = Vector2(0, 108)
 	sub.size = Vector2(1280, 26)
 	menu_panel.add_child(sub)
-	var cards_row := GridContainer.new()
+	var cards_row := HFlowContainer.new()  # шесть в ряд, неполный ряд встаёт по центру
 	menu_cards = cards_row
-	cards_row.columns = 5
+	cards_row.alignment = FlowContainer.ALIGNMENT_CENTER
+	cards_row.last_wrap_alignment = FlowContainer.LAST_WRAP_ALIGNMENT_CENTER
 	cards_row.add_theme_constant_override("h_separation", 12)
 	cards_row.add_theme_constant_override("v_separation", 14)
 	cards_row.position = Vector2(20, 146)
@@ -5098,7 +5099,7 @@ func _build_ui() -> void:
 	for mi in MENU_MODES.size():
 		var m: Array = MENU_MODES[mi]
 		var c: Button = ModeCardScript.new()
-		c.setup(m[0], m[1], m[2], m[3], "", 1.0, Vector2(238, 143))
+		c.setup(m[0], m[1], m[2], m[3], "", 1.0, Vector2(196, 143))
 		c.pressed.connect(_open_mode_setup.bind(mi))
 		cards_row.add_child(c)
 	profile_label = _make_label(16)
@@ -5303,17 +5304,19 @@ func _build_ui() -> void:
 	lobby_wait_label.modulate = Color(1, 1, 1, 0.7)
 	lbox.add_child(lobby_wait_label)
 	rules.build_guest_box(lbox)
-	lobby_cards = GridContainer.new()
-	lobby_cards.columns = 5
+	lobby_cards = HFlowContainer.new()
+	lobby_cards.alignment = FlowContainer.ALIGNMENT_CENTER
+	lobby_cards.last_wrap_alignment = FlowContainer.LAST_WRAP_ALIGNMENT_CENTER
+	lobby_cards.custom_minimum_size.x = 6 * 190 + 5 * 12
 	lobby_cards.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	lobby_cards.add_theme_constant_override("h_separation", 16)
+	lobby_cards.add_theme_constant_override("h_separation", 12)
 	lobby_cards.add_theme_constant_override("v_separation", 14)
 	lbox.add_child(lobby_cards)
 	var lbtns: Array = []
 	for mi in MENU_MODES.size():
 		var m: Array = MENU_MODES[mi]
 		var c: Button = ModeCardScript.new()
-		c.setup(m[0], m[1], m[2], m[3], "", 1.0, Vector2(210, 80))
+		c.setup(m[0], m[1], m[2], m[3], "", 1.0, Vector2(190, 80))
 		c.pressed.connect(func() -> void:
 			lobby_mode = mi
 			lobby_status.text = ""

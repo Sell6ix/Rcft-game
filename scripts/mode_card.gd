@@ -72,8 +72,9 @@ func _draw_wide() -> void:
 			draw_string(f, Vector2(head + 15.0, wide.y - 11.0), tr(footer), HORIZONTAL_ALIGNMENT_LEFT, tw, 13, Color(0.4, 0.34, 0.28) * mod)
 		return
 	var lines := tr(desc).split("\n")
+	var ds := CardButton.fit_size(lines, wide.x - 22.0, 15)
 	for j in lines.size():
-		draw_string(f, Vector2(12, head + 23.0 + j * 18.0), lines[j], HORIZONTAL_ALIGNMENT_LEFT, wide.x - 20.0, 15, Color(0.22, 0.2, 0.18) * mod)
+		draw_string(f, Vector2(12, head + 23.0 + j * 18.0), lines[j], HORIZONTAL_ALIGNMENT_LEFT, wide.x - 20.0, ds, Color(0.22, 0.2, 0.18) * mod)
 	if footer != "":
 		draw_string(f, Vector2(0, wide.y - 10.0), tr(footer), HORIZONTAL_ALIGNMENT_CENTER, wide.x, 12, Color(0.4, 0.34, 0.28) * mod)
 
