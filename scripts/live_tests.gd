@@ -70,11 +70,11 @@ func depth(t: Node2D) -> float:
 	return worst
 
 
-## part: maps | walls | chaos | shots | gates | belts; пусто — всё подряд.
+## part: maps | walls | chaos | shots | gates | belts | editor; пусто — всё подряд.
 func run(part: String) -> void:
 	b = game.BOT_ID
 	c = game.BOT_ID - 1
-	for p in ["maps", "walls", "chaos", "shots", "gates", "belts"]:
+	for p in ["maps", "walls", "chaos", "shots", "gates", "belts", "editor"]:
 		if part == "" or part == p:
 			if p != "maps":
 				game.names = {1: "A", b: "B", c: "C"}
@@ -180,6 +180,7 @@ func _test_chaos() -> void:
 		var bad := 0
 		var inwall := 0
 		var deep := 0   # столкнули под стену: допустим миг, пока его не вынесет
+		var run_len := {}
 		for id in game.tanks:
 			game.tanks[id].protect_left = 999.0
 		for i in 60 * 25:
@@ -191,8 +192,8 @@ func _test_chaos() -> void:
 				if i % 150 == 0:
 					t.turret_angle = randf() * TAU
 					t._blink()
-				if depth(t) > 1.5:
-					deep += 1
+				run_len[id] = int(run_len.get(id, 0)) + 1 if depth(t) > 1.5 else 0
+				deep = maxi(deep, run_len[id])   # кадров подряд
 				if not game.world_rect.grow(-game.WALL - 15).has_point(t.position):
 					bad += 1
 				var q := PhysicsPointQueryParameters2D.new()
@@ -342,6 +343,166 @@ func _test_belts() -> void:
 	game.phase = game.Phase.FIGHT
 	game.set_world(game.DUEL_RECT, [])
 	check("set_world убирает живую карту", not L.on and L.movers.is_empty() and L.belts.is_empty())
+
+
+# --- Редактор и пересылка карт ---
+
+func _mouse(p: Vector2, pressed: Variant, btn := MOUSE_BUTTON_LEFT) -> void:
+	var xf: Transform2D = game.editor.get_global_transform_with_canvas()
+	var at: Vector2 = game.get_viewport().get_screen_transform() * (xf * p)
+	var e: InputEvent = InputEventMouseMotion.new()
+	if pressed != null:
+		e = InputEventMouseButton.new()
+		e.button_index = btn
+		e.pressed = pressed
+	e.position = at
+	e.global_position = at
+	Input.parse_input_event(e)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+
+func _drag(a: Vector2, z: Vector2) -> void:
+	await _mouse(a, null)
+	await _mouse(a, true)
+	await _mouse(z, null)
+	await _mouse(z, false)
+
+
+func _click(p: Vector2, btn := MOUSE_BUTTON_LEFT) -> void:
+	await _mouse(p, null)
+	await _mouse(p, true, btn)
+	await _mouse(p, false, btn)
+
+
+func _tool(id: String) -> void:
+	var b: Button = game.editor._tool_btns[id]
+	await _click(game.editor.get_global_transform().affine_inverse() * b.get_global_rect().get_center())
+
+
+func _test_editor() -> void:
+	game.autotest = false   # иначе выход в меню закрывает игру
+	game._back_to_menu("")
+	await frames(3)
+	game.autotest = true
+	game._open_editor()
+	await frames(5)
+	var ed: Control = game.editor
+	ed._clear()
+	await _tool("gate")
+	check("инструмент выбран кликом", ed.tool == "gate")
+	await _click(Vector2(120, 380))
+	check("портал у старта не ставится", ed._gate_a == Vector2.INF and ed._status.text != "", ed._status.text)
+	await _click(Vector2(300, 200))
+	check("карту с одним порталом не сохранить", ed._validate() != "", ed._validate())
+	await _click(Vector2(320, 220))
+	check("второй вплотную не ставится", ed.map["gates"].is_empty(), ed._status.text)
+	await _click(Vector2(980, 520))
+	check("пара порталов", ed.map["gates"] == [[300.0, 200.0, 980.0, 520.0]] and ed._validate() == "", ed.map["gates"])
+	await _click(Vector2(500, 600))
+	await _click(Vector2(500, 600), MOUSE_BUTTON_RIGHT)
+	check("ПКМ отменяет первый портал, остальное цело", ed._gate_a == Vector2.INF and ed.map["gates"].size() == 1)
+	await _tool("mover")
+	await _drag(Vector2(600, 100), Vector2(620, 300))
+	check("тонкая стена не ставится", not ed._mover.has_area(), ed._status.text)
+	await _drag(Vector2(600, 100), Vector2(640, 260))
+	check("без пути карту не сохранить", ed._validate() != "", ed._validate())
+	await _click(Vector2(630, 715))
+	check("путь не выходит за карту", ed.map["movers"].size() == 1 and ed.map["movers"][0] == [600.0, 100.0, 40.0, 160.0, 0.0, 440.0], ed.map["movers"])
+	await _tool("wall")
+	await _drag(Vector2(560, 400), Vector2(700, 440))
+	check("обычная стена на пути не ставится", ed.map["walls"].is_empty(), ed._status.text)
+	await _drag(Vector2(400, 300), Vector2(440, 420))
+	check("рядом — ставится", ed.map["walls"].size() == 1)
+	await _tool("box")
+	await _click(Vector2(620, 420))
+	check("ящик на пути не ставится", ed.map["boxes"].is_empty(), ed._status.text)
+	await _tool("spawn0")
+	await _click(Vector2(620, 420))
+	check("старт на пути не ставится", ed.map["spawns"][0] == [110, 360], ed._status.text)
+	await _tool("belt")
+	await _drag(Vector2(1000, 60), Vector2(300, 80))
+	check("лента влево, прижата к карте", ed.map["belts"] == [[300.0, 20.0, 700.0, 80.0, 2]], ed.map["belts"])
+	await _drag(Vector2(400, 60), Vector2(400, 300))
+	check("ленты не накладываются", ed.map["belts"].size() == 1 and ed._status.text.begins_with("Ленты"), ed._status.text)
+	await _drag(Vector2(800, 300), Vector2(820, 500))
+	check("лента вниз", ed.map["belts"].size() == 2 and ed.map["belts"][1] == [760.0, 300.0, 80.0, 200.0, 1], ed.map["belts"])
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("/tmp/editor_live.png")
+	ed._name_edit.text = "live_selftest"
+	ed._save()
+	var full: Dictionary = game.MapEditorScript.load_map("live_selftest")
+
+	# --- Коды, рынок, старые и битые карты
+	var MK: Script = game.MarketScript
+	var back: Dictionary = MK.decode(MK.encode(full))
+	var same := true
+	for key in ["walls", "boxes", "barrels", "spawns", "gates", "belts", "movers"]:
+		same = same and JSON.stringify(back.get(key, [])) == JSON.stringify(full[key])
+	check("код карты возвращает всё как было", same, back)
+	print("[livecode] ", MK.encode(full))
+	var old := {"name": "old", "walls": [[300, 100, 40, 200]], "boxes": [[500, 500]], "barrels": [], "spawns": [[110, 360], [1170, 360]]}
+	check("код старой карты не изменился", not MK.sanitize(old).has("gates") and not MK.decode(MK.encode(old)).has("movers"))
+	var junk := full.duplicate(true)
+	junk["gates"] += [[200, 200], "x", [700, 200, 705, 200], [-50, 0, 900, 200], null]
+	junk["belts"] += [[300, 20, 700, 80, 9], [0, 0, 5000, 80, 1], [300.0, 30.0, 100.0, 80.0, 0.0]]
+	junk["movers"] += [[600, 100, 40, 160, 0, 9000], [600, 100, 40, 160, 30, 30], [100, 300, 60, 60, 0, 200]]
+	var fixed: Dictionary = MK.sanitize(junk)
+	check("битые механизмы отброшены", fixed["gates"].size() == 1 and fixed["belts"].size() == 2 and fixed["movers"].size() == 1, fixed)
+	check("мусор вместо списков не роняет", not MK.sanitize({"name": "z", "gates": 5, "belts": {}, "movers": "q"}).has("gates"))
+	ed.map = game.MapEditorScript.empty_map()
+	var f := FileAccess.open("user://maps/live_oldtest.json", FileAccess.WRITE)
+	f.store_string(JSON.stringify(old))
+	f.close()
+	ed._refresh_list()
+	for i in ed._load_btn.item_count:
+		if ed._load_btn.get_item_text(i) == "live_oldtest":
+			ed._on_load_selected(i)
+	check("старая карта открывается в редакторе", ed.map["walls"].size() == 1 and ed.map["gates"].is_empty() and ed._validate() == "")
+	for i in ed._load_btn.item_count:
+		if ed._load_btn.get_item_text(i) == "live_selftest":
+			ed._on_load_selected(i)
+	check("карта с механизмами открывается", ed.map["gates"].size() == 1 and ed.map["movers"].size() == 1 and ed.map["belts"].size() == 2)
+	await _tool("erase")
+	await _click(Vector2(980, 520))
+	await _click(Vector2(620, 620))
+	await _click(Vector2(800, 400))
+	check("ластик убирает пару, стену (и по концу пути) и ленту", ed.map["gates"].is_empty() and ed.map["movers"].is_empty() and ed.map["belts"].size() == 1)
+
+	# --- Игра на своей карте
+	ed.visible = false
+	for cm in [full, old]:
+		game.custom_map = cm
+		var ids: Array = [1, b, c, c - 1, c - 2, c - 3]
+		var tm := {}
+		for k in ids.size():
+			tm[ids[k]] = k
+		game._start_duel(ids, tm)
+		await frames(2)
+		var near := INF
+		var sp: Array = game.tanks.values().map(func(t): return t.position)
+		for x in sp.size():
+			for y in x:
+				near = minf(near, (sp[x] as Vector2).distance_to(sp[y]))
+		check("%s: механизмы на месте, шестеро не стоят друг на друге" % cm["name"], game.live.on == (cm == full) and near > 60.0, "%.0f" % near)
+	check("старая карта без механизмов", not game.live.on and game.live.gates.is_empty())
+	# вся карта в лентах: обычные места заняты
+	var belts: Array = []
+	for i in 8:
+		belts.append([20.0, 20.0 + i * 80.0, 1240.0, 80.0, float(i % 2 * 2)])
+	game.custom_map = {"name": "belts", "walls": [], "boxes": [], "barrels": [], "spawns": [[110, 360], [1170, 360]], "belts": belts}
+	game._start_duel([1, b, c, c - 1, c - 2, c - 3], {1: 0, b: 1, c: 2, c - 1: 3, c - 2: 4, c - 3: 5})
+	await frames(2)
+	var close := INF
+	var pts: Array = game.tanks.values().map(func(t): return t.position)
+	for x in pts.size():
+		for y in x:
+			close = minf(close, (pts[x] as Vector2).distance_to(pts[y]))
+	check("карта сплошь из лент: у всех своё место", game.live.belts.size() == 8 and close > 60.0, close)
+	game.custom_map = {}
+	for n in ["live_selftest", "live_oldtest"]:
+		DirAccess.remove_absolute("user://maps/%s.json" % n)
 
 
 func net() -> void:
