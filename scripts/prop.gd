@@ -120,7 +120,7 @@ func set_hp(v: float) -> void:
 
 
 func _process(delta: float) -> void:
-	if shape_r > 0.0:
+	if shape_r > 0.0 and game.view.has_point(position):   # фигур на карте сотни, на экране — единицы
 		shape_spin += delta * (0.5 if shape_n <= 4 else 0.25)
 		queue_redraw()
 	if _hit_flash > 0.0:

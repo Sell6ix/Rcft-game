@@ -516,6 +516,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _host_pickups() -> void:
+	if Engine.get_physics_frames() % 2 == 0:
+		return   # танки × орбы — самый долгий перебор на арене; за 1/60 с танк не проскочит
 	for id in game.tanks:
 		var t: Node2D = game.tanks[id]
 		if t.dead or not xp.has(id):

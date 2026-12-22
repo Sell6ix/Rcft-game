@@ -587,6 +587,18 @@ func _handle_cmdline() -> void:
 				Net.leave()
 				_show_menu("")
 				get_tree().create_timer(2.0).timeout.connect(func() -> void: rejoin_btn.pressed.emit()))
+		elif a == "--perf" or a.begins_with("--perf="):
+			var pl: Node = load("res://scripts/perf_log.gd").new()
+			pl.game = self
+			add_child(pl)
+		elif a.begins_with("--invited="):
+			# отладка: как приглашение Steam посреди матча с ботами или в открытом окне (--autotest… / --open-…), но по IP
+			Profile.persist = false
+			get_tree().create_timer(float(a.substr(10)), true, false, true).timeout.connect(func() -> void:
+				Net.leave()
+				Net.invited.emit()
+				ip_edit.text = "127.0.0.1"
+				_on_join_ip())
 		elif a.begins_with("--auto-continue="):
 			auto_continue = int(a.substr(16))
 		elif a == "--rejoin-check":
@@ -904,6 +916,7 @@ func _build_world() -> void:
 	world.add_child(wall_layer)
 	tracks = TracksScript.new()
 	tracks.name = "Tracks"
+	tracks.game = self
 	world.add_child(tracks)
 	cloud_layer = Node2D.new()
 	cloud_layer.name = "Clouds"
@@ -1375,6 +1388,8 @@ func _process(delta: float) -> void:
 	camera.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake_amount
 	hurt_overlay.color.a = maxf(0.0, hurt_overlay.color.a - delta * 1.5)
 	Sfx.listener_pos = camera.get_screen_center_position()
+	var vsz := get_viewport().get_visible_rect().size / camera.zoom
+	view = Rect2(Sfx.listener_pos - vsz / 2.0, vsz).grow(160.0) if not (killcam and killcam.active) else Rect2(-1e6, -1e6, 2e6, 2e6)   # у повтора своя камера
 	if pause_open and phase in [Phase.MATCH_OVER, Phase.MENU, Phase.WAITING]:
 		_set_pause(false)
 	if phase == Phase.COUNTDOWN:
@@ -1448,6 +1463,10 @@ var _cs_opts: Array = []
 var _cs_cb: Callable
 var _cs_src := ""          # duel | arena | perm
 var arena_tab_open := false
+
+
+## Что сейчас видно на экране (в координатах мира, с запасом): остальное незачем перерисовывать.
+var view := Rect2(-1e6, -1e6, 2e6, 2e6)
 
 
 func card_screen_open() -> bool:
