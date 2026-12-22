@@ -234,7 +234,7 @@ func _goal() -> String:
 			return tr("Раунд %d") % game.round_num + _wins_goal(game.wins_to_win())
 		"coop":
 			var waves: int = game.rules.lim("waves", 0)
-			return tr("Волна %d") % a.wave + (tr(" из %d") % waves if waves > 0 else "")
+			return tr("Волна %d") % maxi(1, a.wave) + (tr(" из %d") % waves if waves > 0 else "")
 		"siege": return tr("Раунд %d") % a.siege.round_no + _wins_goal(a.siege.wins_needed())
 		"ffa":
 			if a.rounds_mode:

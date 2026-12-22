@@ -3,7 +3,7 @@ extends Node
 ## «Продолжить» сохраняет карточки и счёт, хост может закончить матч в любой момент,
 ## итог засчитывается один раз. Код выхода 1, если что-то не сошлось.
 
-const ALL := ["ffa", "duel", "teams", "football", "hill", "race", "endless", "draw", "arena", "rounds", "poly", "coop", "siege", "locked", "many"]
+const ALL := ["ffa", "duel", "teams", "football", "hill", "race", "endless", "draw", "arena", "rounds", "poly", "coop", "siege", "locked", "table", "livemap", "many"]
 
 var game: Node
 var only := ""
@@ -437,6 +437,60 @@ func test_locked() -> void:
 	ok("турнир: «Продолжить» нет", not game.continue_btn.visible)
 	game.host_continue()
 	ok("турнир: и не сработает", game.phase == game.Phase.MATCH_OVER)
+
+
+## Таблица на Tab: предел в углу, а счёт уничтожений переживает «Продолжить».
+func test_table() -> void:
+	var goal := func() -> String: return game.scoreboard.goal_text()
+	Profile.rules["wins"]["duel"] = 0
+	Profile.rules["wins"]["siege"] = 0
+	Profile.rules["time"]["ffa"] = 0
+	Profile.rules["waves"]["coop"] = 5
+	for m in [["дуэль", game._start_bot_match, "Раунд 1 · без конца"], ["футбол", game._start_bot_football, "до 5 голов"],
+			["оборона", game._start_bot_coop, "Волна 1 из 5"], ["арена", game._start_bot_arena, "без конца"], ["штурм", game._start_bot_siege, "Раунд 1 · без конца"]]:
+		m[1].call()
+		await fight(90.0)
+		await until(func(): return goal.call() == m[2], 5.0)
+		ok("таблица, %s: предел" % m[0], goal.call() == m[2], goal.call())
+		if m[0] == "оборона":
+			continue
+		game.recap.kills[me()] = 7
+		game.recap.dmg[me()] = 500.0
+		game.host_finish_match()
+		await over()
+		game.host_continue()
+		await fight(90.0)
+		ok("таблица, %s: счёт после «Продолжить»" % m[0], int(game.recap.kills.get(me(), 0)) >= 7 and float(game.recap.dmg.get(me(), 0.0)) >= 500.0, str(game.recap.kills))
+		game._back_to_menu("")
+		m[1].call()
+		await fight(90.0)
+		ok("таблица, %s: новый матч с нуля" % m[0], int(game.recap.kills.get(me(), 0)) < 7, str(game.recap.kills))
+
+
+## Своя карта с порталами, стеной и лентой: боты ставят по три мины, матч идёт дальше после итогов.
+func test_livemap() -> void:
+	game.custom_map = {"name": "проверка", "walls": [], "boxes": [], "barrels": [], "spawns": [[110, 360], [1170, 360]],
+		"gates": [[300, 150, 980, 570]], "belts": [[500, 500, 240, 60, 0]], "movers": [[620, 200, 40, 120, 0, 160]]}
+	Profile.rules["wins"]["duel"] = 2
+	game.debug_god = true
+	for m in [["раунды", game._start_bot_ffa], ["2 на 2", game._start_bot_teams]]:
+		m[1].call()
+		await fight()
+		for id in game.players:
+			game.rpc_card_applied(id, "ab_mine")
+		var top := [0]
+		await until(func():
+			top[0] = maxi(top[0], game.mines.size())
+			return top[0] >= 6, 40.0)
+		ok("живая карта, %s: мины рядами" % m[0], top[0] >= 3, "мин %d" % top[0])
+		ok("живая карта, %s: порталы и лента на месте" % m[0], game.live.gates.size() == 2 and game.live.belts.size() == 1 and game.live.movers.size() == 1)
+		game.host_finish_match()
+		await over()
+		game.host_continue()
+		ok("живая карта, %s: после «Продолжить» та же карта" % m[0], await fight() and game.live.gates.size() == 2 and game.cards_taken[me()].has("ab_mine"))
+		game._back_to_menu("")
+	game.debug_god = false
+	game.custom_map = {}
 
 
 ## Очень длинный матч: у каждого танка вся колода (--many=N — только N случайных карточек).
