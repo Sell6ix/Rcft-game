@@ -79,6 +79,7 @@ func setup() -> void:
 	row.add_child(_go)
 	_later = Button.new()
 	_later.text = "Позже"
+	_later.set_meta("pad_back", true)
 	_later.custom_minimum_size = Vector2(180, 48)
 	_later.add_theme_font_size_override("font_size", 20)
 	_later.pressed.connect(func() -> void:

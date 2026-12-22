@@ -263,6 +263,15 @@ func _refresh() -> void:
 		b.text = "… нажмите клавишу" if _waiting == action else C.key_name(C.primary(action))
 
 
+## Геймпад: отменить ожидание клавиши. true — если ждали.
+func cancel_waiting() -> bool:
+	var was := _waiting != ""
+	_waiting = ""
+	if was:
+		_refresh()
+	return was
+
+
 func _input(ev: InputEvent) -> void:
 	if not visible or _waiting == "":
 		return

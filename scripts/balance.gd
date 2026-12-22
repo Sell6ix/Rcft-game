@@ -14,6 +14,8 @@ var draws := 0
 var played := 0
 var round_time := 0.0
 var results: Array = []
+var side_wins := [0, 0]      # с --layout=N: равны ли стороны карты
+var total_time := 0.0
 
 
 func start(n: int, only: Array = []) -> void:
@@ -49,6 +51,8 @@ func _begin_config() -> void:
 	b_wins = 0
 	draws = 0
 	played = 0
+	side_wins = [0, 0]
+	total_time = 0.0
 	_next_round()
 
 
@@ -89,6 +93,10 @@ func _swapped() -> bool:
 func on_round(winner_team: int) -> void:
 	var a_team := 1 if _swapped() else 0
 	played += 1
+	total_time += maxf(0.0, round_time) if round_time >= 0.0 else 45.0
+	if winner_team >= 0:
+		# сторона, с которой команда начинала раунд (см. main.rpc_start_round)
+		side_wins[(winner_team + game.round_num) % 2] += 1
 	if winner_team == a_team:
 		a_wins += 1
 	elif winner_team >= 0:
@@ -102,6 +110,8 @@ func on_round(winner_team: int) -> void:
 	var dec := maxi(1, a_wins + b_wins)
 	var pct := 100.0 * a_wins / dec
 	results.append([cfg[0], pct])
+	if not game.debug_layouts.is_empty():
+		print("[balance] карта %s: слева выиграно %d, справа %d, раунд в среднем %.1f с" % [game.debug_layouts, side_wins[0], side_wins[1], total_time / maxf(1.0, played)])
 	print(tr("[balance] %-16s A %2d : %2d B  ничьих %2d  → %3d%%") % [cfg[0], a_wins, b_wins, draws, int(pct)])
 	idx += 1
 	if idx >= configs.size():

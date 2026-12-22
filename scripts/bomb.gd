@@ -7,6 +7,7 @@ var game: Node
 var owner_id := 0
 var stuck_to := 0            # танк, к которому прилипла (0 — стена)
 var offset := Vector2.ZERO   # место на корпусе в его системе координат
+var mover := -1              # движущаяся стена, на которой едет (offset — от её центра)
 var damage := 0.0            # считает хост
 var color := Color.WHITE
 var age := 0.0
@@ -17,6 +18,8 @@ func _physics_process(delta: float) -> void:
 	var t: Variant = game.tanks.get(stuck_to)
 	if t != null and is_instance_valid(t) and not t.dead:
 		position = t.position + offset.rotated(t.rotation)
+	elif mover >= 0 and mover < game.live.movers.size():
+		position = game.live.movers[mover]["pos"] + offset
 	if age > FUSE + 1.5:
 		queue_free()   # команда хоста не пришла (например, раунд закончился)
 	queue_redraw()

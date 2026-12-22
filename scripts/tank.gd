@@ -43,6 +43,10 @@ var _poison_t := 0.0
 var reflect_left := 0.0      # «Отражатель»
 var phoenix_used := false    # «Феникс» уже сработал в этом раунде
 var charge := 0.0            # «Заряд»: 0..1
+var carry := Vector2.ZERO    # скорость, с которой танк толкает движущаяся стена
+var gate_from := Vector2.INF # где был в прошлом кадре (для порталов)
+var gate_lock := false       # только что из портала: пока не отъедет, назад не затянет
+var _ai_gate_cd := 0.0
 var run_t := 0.0             # «Огненный след»: сколько секунд едем без остановки
 var _ai_charging := false
 var push := Vector2.ZERO     # отбрасывание
@@ -69,6 +73,8 @@ var _last_track := Vector2.INF
 var _sync_flip := false
 
 # память бота
+var _ai_sense: RefCounted = preload("res://scripts/bot_sense.gd").new(self)
+var _ai_escape := INF        # стоим в опасном месте: куда выезжать (INF — всё спокойно)
 var _ai_goal := Vector2.ZERO
 var _ai_goal_timer := 0.0
 var _ai_fire_delay := 0.0
@@ -97,6 +103,8 @@ func reset_state(p_stats: Dictionary, pos: Vector2, rot: float) -> void:
 	_target_vel = Vector2.ZERO
 	_since_sync = 0.0
 	wagons_lost = 0
+	gate_from = pos
+	gate_lock = false
 	ability_cd = 0.0
 	block_left = 0.0
 	reflect_left = 0.0
@@ -177,7 +185,7 @@ func _physics_process(delta: float) -> void:
 	if is_local():
 		_local_control(delta)
 	if int(st.get("fire_trail", 0)) > 0:
-		var v: float = (get_real_velocity() if is_local() else _target_vel).length()
+		var v: float = ((get_real_velocity() if is_local() else _target_vel) - game.live.belt_at(position)).length()   # лента разгона не даёт
 		run_t = minf(1.5, run_t + delta) if v > float(st["speed"]) * 0.6 else maxf(0.0, run_t - delta * 5.0)
 	_record_trail()
 	_record_tracks()
@@ -206,6 +214,9 @@ func _record_tracks() -> void:
 		_last_track = position
 		return
 	if position.distance_to(_last_track) < 8.0:
+		return
+	if game.live.belt_at(position) != Vector2.ZERO:
+		_last_track = position   # на ленте следов не остаётся
 		return
 	var side := Vector2(0, 14.0 * size_k).rotated(rotation)
 	if Profile.fx_low:
@@ -261,7 +272,7 @@ func _local_control(delta: float) -> void:
 		want_fire = r[2]
 		want_boost = r[3]
 		want_ability = r[4]
-	elif game.pause_open:
+	elif game.pause_open or game.pad_nav.blocks_tank():
 		fwd = 0.0
 		turn = 0.0
 		want_fire = false
@@ -334,6 +345,8 @@ func _local_control(delta: float) -> void:
 		spd_mult *= 1.0 - slow_amt
 	rotation += turn * float(st["turn_speed"]) * delta * (1.0 - slow_amt * 0.5 if slow_left > 0.0 else 1.0)
 	velocity = Vector2.RIGHT.rotated(rotation) * fwd * float(st["speed"]) * spd_mult + push
+	if game.live.on and game.can_act():
+		velocity += game.live.belt_at(position)
 	if surf == "ice" and int(st.get("all_terrain", 0)) == 0:
 		velocity = _slide.lerp(velocity, minf(1.0, 2.2 * delta))  # лёд: танк скользит
 	_slide = velocity
@@ -383,7 +396,7 @@ func _local_control(delta: float) -> void:
 	_sync_flip = not _sync_flip
 	if _sync_flip:
 		# номер = время процесса отправителя: растёт всегда, даже если танк пересоздан в новом раунде
-		game.rpc_tank_sync.rpc(peer_id, Time.get_ticks_usec(), position, rotation, turret_angle, boosting, get_real_velocity(), charge)  # 30 раз в секунду
+		game.rpc_tank_sync.rpc(peer_id, Time.get_ticks_usec(), position, rotation, turret_angle, boosting, get_real_velocity() + carry, charge)  # 30 раз в секунду
 
 
 const CHARGE_TIME := 0.7
@@ -431,6 +444,18 @@ func sync_state(seq: int, p: Vector2, r: float, ta: float, boost: bool, v: Vecto
 	charge = ch
 
 
+## Игрок вернулся: танк от бота хоста снова переходит к владельцу.
+func release_to_owner() -> void:
+	use_ai = false
+	boosting = false
+	_target_pos = position
+	_target_rot = rotation
+	_target_turret = turret_angle
+	_target_vel = Vector2.ZERO
+	_since_sync = 0.0
+	_last_seq = -1  # после перезапуска игры его часы идут с нуля
+
+
 func muzzle_position() -> Vector2:
 	return position + Vector2.RIGHT.rotated(turret_angle) * 12.0 * size_k
 
@@ -440,6 +465,8 @@ func muzzle_position() -> Vector2:
 func _ai_think(delta: float) -> Array:
 	if game.tutorial.on and peer_id < 0:
 		return game.tutorial.ai(self, delta)
+	if game.football.on:
+		return game.football.ai(self, delta)
 	var enemy: Node2D = game.get_enemy_tank(peer_id, position)
 	var fire := false
 	var fire_range := float(st.get("bullet_speed", 560.0)) * minf(1.2, float(st.get("bullet_life", 6.0)) * 0.9) if float(st.get("bullet_life", 6.0)) < 2.0 else 700.0
@@ -452,6 +479,8 @@ func _ai_think(delta: float) -> Array:
 		var clear := space.intersect_ray(q).is_empty()
 		if not clear and _ai_fire_delay <= 0.0 and int(st.get("phase_walls", 0)) > 0:
 			clear = _ai_walls_between(enemy.position) <= int(st["phase_walls"])
+		if clear and game.live.on and not game.live.gate_on_path(position, enemy.position, -1).is_empty():
+			clear = false   # снаряд улетит в портал
 		_ai_fire_delay -= delta
 		if clear and absf(wrapf(want - turret_angle, -PI, PI)) < [0.22, 0.12, 0.07][skill] and _ai_fire_delay <= 0.0:
 			fire = true
@@ -475,23 +504,45 @@ func _ai_think(delta: float) -> Array:
 		var orb: Variant = game.ai_point_of_interest(position, peer_id)
 		if orb != null:
 			_ai_goal = orb
-		else:
+		if orb == null or (_ai_sense.inside(orb) and not (game.mode == "arena" and game.arena.siege.on)):
 			var r: Rect2 = game.world_rect.grow(-80)
-			_ai_goal = Vector2(randf_range(r.position.x, r.end.x), randf_range(r.position.y, r.end.y))
+			for i in 4:
+				_ai_goal = Vector2(randf_range(r.position.x, r.end.x), randf_range(r.position.y, r.end.y))
+				if not _ai_sense.inside(_ai_goal):
+					break
 		_ai_goal_timer = randf_range(1.0, 2.5)
 		if game.mode == "arena" and game.arena.siege.on:
 			_ai_goal_timer = randf_range(0.3, 0.6)  # у турелей цель устаревает быстро
 	if st.get("class", "") in ["cls_ram", "cls_buckshot"] and enemy and position.distance_to(enemy.position) < 500.0:
 		_ai_goal = enemy.position  # таран идёт в лобовую
+	_ai_gate_cd -= delta
+	if game.live.on and enemy and _ai_gate_cd <= 0.0 and not gate_lock:
+		var g: Variant = game.live.ai_goal(position, enemy.position)
+		_ai_gate_cd = 3.0
+		if g != null:
+			_ai_goal = g
+			_ai_goal_timer = 3.0
 	if game.race.on and game.mode == "duel":
 		return _ai_race(delta, enemy, fire)
 	_ai_steer_timer -= delta
 	if _ai_steer_timer <= 0.0:
 		_ai_steer_timer = 0.12
+		_ai_sense.update(0.12)
+		_ai_escape = _ai_sense.escape_angle() if _ai_sense.inside(position) else INF
 		_ai_detour = _ai_pick_detour((_ai_goal - position).angle(), position.distance_to(_ai_goal))
-	var diff := wrapf((_ai_goal - position).angle() + _ai_detour - rotation, -PI, PI)
+	var want_dir := (_ai_goal - position).angle() + _ai_detour
+	if game.live.on:
+		want_dir = game.live.ai_heading(position, want_dir, float(st["speed"]))
+	var diff := wrapf(want_dir - rotation, -PI, PI)
 	var turn := clampf(diff * 2.0, -1.0, 1.0)
 	var fwd := 1.0 if absf(diff) < 0.8 else 0.25
+	if _ai_escape != INF:
+		var out := wrapf(_ai_escape - rotation, -PI, PI)
+		var back := absf(out) > PI / 2.0   # выезд позади — сдаём назад, а не разворачиваемся в облаке
+		if back:
+			out = wrapf(out + PI, -PI, PI)
+		turn = clampf(out * 3.0, -1.0, 1.0)
+		fwd = (1.0 if absf(out) < 0.9 else 0.3) * (-1.0 if back else 1.0)
 	if get_real_velocity().length() < 10.0 and _ai_goal_timer < (0.1 if game.mode == "arena" and game.arena.siege.on else 1.0):
 		var r2: Rect2 = game.world_rect.grow(-80)
 		_ai_goal = Vector2(randf_range(r2.position.x, r2.end.x), randf_range(r2.position.y, r2.end.y))
@@ -506,10 +557,13 @@ func _ai_think(delta: float) -> Array:
 			"block": ab = d < 320.0 and hp < float(st["max_hp"]) * 0.7
 			"mirror": pass   # ниже: по подлетающему снаряду
 			"wall": ab = d < 450.0 and hp < float(st["max_hp"]) * 0.8
-			"blink": ab = d < 420.0 and (hp < float(st["max_hp"]) * 0.5 or d > 260.0)
+			"blink": pass    # ниже: по обстановке
 			_: ab = d < 450.0
 	if ability_cd <= 0.0 and str(st.get("ability", "")) == "mirror" and randf() < delta * [2.0, 4.0, 9.0][skill]:
 		ab = _ai_shot_incoming()
+	if ability_cd <= 0.0 and enemy != null and str(st.get("ability", "")) == "blink" and game.can_act():
+		_ai_blink_to = _ai_sense.blink_target(delta, enemy)
+		ab = _ai_blink_to != Vector2.INF
 	return [fwd, turn, fire, boost, ab]
 
 
@@ -545,13 +599,20 @@ func _ai_pick_detour(want: float, dist: float) -> float:
 	var look := minf(dist, 110.0 + radius)
 	if look < 25.0:
 		return 0.0
-	if _ai_way_clear(want, look):
+	var straight := _ai_way_clear(want, look)
+	var dodging: bool = not _ai_sense.way_clear(want, look)
+	_ai_sense.count_detour(dodging, 0.12)
+	if straight and not dodging:
 		return 0.0
-	for off in [0.45, 0.9, 1.35, 1.8, 2.3]:
-		for side in [_ai_side, -_ai_side]:
-			if _ai_way_clear(want + off * side, 90.0 + radius):
-				_ai_side = side
-				return off * side
+	# сначала ищем путь мимо стен и опасных мест; если такого нет, то хотя бы мимо стен
+	for careful in ([false] if _ai_sense.spots.is_empty() else [true, false]):
+		if not careful and straight:
+			return 0.0
+		for off in [0.45, 0.9, 1.35, 1.8, 2.3]:
+			for side in [_ai_side, -_ai_side]:
+				if _ai_way_clear(want + off * side, 90.0 + radius) and (not careful or _ai_sense.way_clear(want + off * side, 90.0 + radius)):
+					_ai_side = side
+					return off * side
 	return 0.0
 
 
@@ -591,19 +652,27 @@ const BLINK_DIST := 220.0
 var blink_from := Vector2.ZERO
 
 
+var _ai_blink_to := Vector2.INF   # куда решил прыгнуть бот
+
+
 func _blink() -> bool:
-	var ang := turret_angle
-	if use_ai and hp < float(st["max_hp"]) * 0.5:
-		ang += PI   # бот с малым здоровьем отпрыгивает от врага
+	var p := _ai_blink_to if use_ai else blink_spot(turret_angle)
+	if p == Vector2.INF:
+		return false
+	blink_from = position
+	snap_to(p)
+	return true
+
+
+## Самая дальняя свободная точка в этом направлении. INF — прыгать некуда.
+func blink_spot(ang: float) -> Vector2:
 	var d := BLINK_DIST
 	while d >= 70.0:
 		var p := position + Vector2.RIGHT.rotated(ang) * d
 		if game.spot_free(p, radius + 3.0, get_rid()):
-			blink_from = position
-			snap_to(p)
-			return true
+			return p
 		d -= 15.0
-	return false
+	return Vector2.INF
 
 
 ## Мгновенно переставить танк (без «пролёта» через карту).
@@ -614,6 +683,12 @@ func snap_to(p: Vector2) -> void:
 	trail = [p]
 	_last_track = Vector2.INF
 	reset_physics_interpolation()
+
+
+## Проехал через портал.
+func on_gate() -> void:
+	_ai_goal_timer = 0.0   # прежняя цель осталась на той стороне
+	_ai_gate_cd = 4.0
 
 
 ## Разогнался («Огненный след»): за танком остаётся огонь.
@@ -731,12 +806,12 @@ func _draw() -> void:
 		var strong: bool = i == 0 and n >= 2 and float(st.get("last_shot", 1.0)) > 1.0
 		draw_circle(Vector2(x, bottom), 4.0 if strong else 2.5, (Color(1, 0.8, 0.2) if strong else Color(1, 1, 1, 0.9)) if filled else Color(1, 1, 1, 0.2))
 	# своя способность: название и перезарядка под танком
-	if game != null and not use_ai and peer_id == multiplayer.get_unique_id():
+	if game != null and not use_ai and peer_id == multiplayer.get_unique_id() and not (game.race.on and game.mode == "duel"):
 		var ab := str(st.get("ability", "block"))
 		if Cards.ABILITIES.has(ab):
 			var ready := ability_cd <= 0.0
-			var txt: String = (tr("[ПКМ] %s") % tr(Cards.ABILITIES[ab][0])) if ready else ("%s %.1f" % [tr(Cards.ABILITIES[ab][0]), ability_cd])
-			draw_string(ThemeDB.fallback_font, Vector2(-70, bottom + 16), txt, HORIZONTAL_ALIGNMENT_CENTER, 140, 12, Color(0.7, 1.0, 0.95, 0.95) if ready else Color(1, 1, 1, 0.45))
+			var txt: String = (game.ControlsScript.kt("[ПКМ] %s") % tr(Cards.ABILITIES[ab][0])) if ready else ("%s %.1f" % [tr(Cards.ABILITIES[ab][0]), ability_cd])
+			draw_string(ThemeDB.fallback_font, Vector2(-70, bottom + 16), txt, HORIZONTAL_ALIGNMENT_CENTER, 140, 13, Color(0.7, 1.0, 0.95, 0.95) if ready else Color(1, 1, 1, 0.45))
 	if reload_left > 0.0:
 		var k := 1.0 - reload_left / float(st["reload"])
 		draw_rect(Rect2(-w / 2, bottom + 6, w * k, 3), Color(1, 1, 1, 0.6))

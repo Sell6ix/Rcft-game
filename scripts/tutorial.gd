@@ -118,13 +118,19 @@ func _show_step() -> void:
 		return
 	var s: Array = STEPS[mini(step, STEPS.size() - 1)]
 	title_lbl.text = tr("Обучение · шаг %d из %d · %s") % [step + 1, STEPS.size(), s[0]]
-	text_lbl.text = s[1]
+	text_lbl.text = game.ControlsScript.kt(s[1])
 	panel.visible = true
 	skip_btn.visible = true
 	panel.move_to_front()
 	skip_btn.move_to_front()
 	if game.autotest:
 		print(tr("[tutorial] шаг %d: %s") % [step + 1, s[0]])
+
+
+## Сменили клавиатуру на геймпад или обратно — переписать текущий шаг.
+func refresh_text() -> void:
+	if on and step < STEPS.size():
+		text_lbl.text = game.ControlsScript.kt(STEPS[step][1])
 
 
 func _next() -> void:

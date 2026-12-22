@@ -2,9 +2,14 @@ extends Node
 
 ## Версия игры: у всех игроков в лобби должна совпадать (иначе хост не пустит).
 ## Повышать при каждой новой сборке: X.Y.Z — Y для новых режимов/механик, Z для правок.
-const GAME_VERSION := "0.15.0"
+const GAME_VERSION := "0.16.0"
 const BUILD_DATE := "22.12.2026"
 var sent_version := GAME_VERSION   # отладка: --fake-version=X
+
+
+## На Steam Deck экран 7 дюймов: интерфейс боя по умолчанию крупнее (Steam ставит эту переменную сам).
+static func default_ui_scale() -> float:
+	return 1.2 if OS.get_environment("SteamDeck") == "1" else 1.0
 
 
 func version_text() -> String:
@@ -67,6 +72,7 @@ var binds: Dictionary = {}       # действие -> physical_keycode осно
 var hints_on := true
 var tutorial_done := false
 var mutator_on := true
+var rules := {"wins": {}, "hp": {}, "off": []}   # свои правила в лобби, см. rules.gd
 var lang := "ru"            # ru | en
 var fps_cap := 0            # 0 — без ограничения
 var vsync := true
@@ -86,6 +92,8 @@ var quests: Array = []           # задания дня: [{id, goal, progress, 
 var quest_day := ""
 var reroll_day := ""
 var persist := true
+var uid := ""                  # тайная метка: по ней хост узнаёт вернувшегося в матч (другим игрокам не показываем)
+var last_match: Dictionary = {}   # куда вернуться после обрыва (см. rejoin.gd)
 
 
 func _ready() -> void:
@@ -108,6 +116,7 @@ func _ready() -> void:
 		hints_on = cfg.get_value("s", "hints_on", true)
 		tutorial_done = cfg.get_value("s", "tutorial_done", false)
 		mutator_on = cfg.get_value("s", "mutator_on", true)
+		rules = load("res://scripts/rules.gd").clean(cfg.get_value("s", "rules", {}))
 		lang = str(cfg.get_value("s", "lang", "ru"))
 		fps_cap = int(cfg.get_value("s", "fps_cap", 0))
 		vsync = bool(cfg.get_value("s", "vsync", true))
@@ -116,7 +125,7 @@ func _ready() -> void:
 		show_fps = bool(cfg.get_value("s", "show_fps", false))
 		killcam_on = bool(cfg.get_value("s", "killcam_on", true))
 		colorblind = bool(cfg.get_value("s", "colorblind", false))
-		ui_scale = clampf(float(cfg.get_value("s", "ui_scale", 1.0)), 0.8, 1.3)
+		ui_scale = clampf(float(cfg.get_value("s", "ui_scale", default_ui_scale())), 0.8, 1.3)
 		rating = float(cfg.get_value("s", "rating", 1000.0))
 		friends = cfg.get_value("s", "friends", {})
 		hints_seen = cfg.get_value("s", "hints_seen", [])
@@ -125,6 +134,12 @@ func _ready() -> void:
 		quests = cfg.get_value("q", "quests", [])
 		quest_day = cfg.get_value("q", "quest_day", "")
 		reroll_day = cfg.get_value("q", "reroll_day", "")
+		uid = str(cfg.get_value("n", "uid", ""))
+		last_match = cfg.get_value("n", "last_match", {})
+	if uid == "":
+		uid = Crypto.new().generate_random_bytes(16).hex_encode()
+		if nickname != "":
+			save()
 	if nickname == "":
 		nickname = Net.steam_name() if Net.steam_name() != "" else tr("Танкист %d") % (randi() % 900 + 100)
 		save()
@@ -171,6 +186,7 @@ func save() -> void:
 	cfg.set_value("s", "hints_on", hints_on)
 	cfg.set_value("s", "tutorial_done", tutorial_done)
 	cfg.set_value("s", "mutator_on", mutator_on)
+	cfg.set_value("s", "rules", rules)
 	for k in ["lang", "fps_cap", "vsync", "fx_low", "shake_on", "show_fps", "killcam_on", "colorblind", "ui_scale"]:
 		cfg.set_value("s", k, get(k))
 	cfg.set_value("s", "rating", rating)
@@ -181,6 +197,8 @@ func save() -> void:
 	cfg.set_value("q", "quests", quests)
 	cfg.set_value("q", "quest_day", quest_day)
 	cfg.set_value("q", "reroll_day", reroll_day)
+	cfg.set_value("n", "uid", uid)
+	cfg.set_value("n", "last_match", last_match)
 	cfg.save(PATH)
 
 

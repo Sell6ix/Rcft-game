@@ -227,7 +227,7 @@ func _redraw() -> void:
 		_cell("%d px" % int(bots_err / bots_n), _bad(bots_err / bots_n, 15, 40))
 		_cell("")
 	var lf := log_path.get_file() if log_path != "" else "не пишется (только в сетевой игре)"
-	foot_label.text = tr("Пинг/разброс/потери — до хоста. Ошибка — насколько танк «прыгнул» при обновлении.\nЛог матча: %s · папка: Esc → «Папка с логами» · F3 — скрыть") % lf
+	foot_label.text = game.ControlsScript.kt("Пинг/разброс/потери — до хоста. Ошибка — насколько танк «прыгнул» при обновлении.\nЛог матча: %s · папка: Esc → «Папка с логами» · F3 — скрыть") % lf
 
 
 func _bad(v: float, warn: float, bad: float) -> Color:

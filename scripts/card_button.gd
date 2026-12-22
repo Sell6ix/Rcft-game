@@ -2,6 +2,8 @@ extends Button
 ## Большая карточка выбора (дуэль/раунды): рамка + окно с иконкой + название + описание.
 ## В стиле «classic» — обычная кнопка с текстом.
 
+const ControlsScript := preload("res://scripts/controls.gd")
+
 var card_id := ""
 var _hover := false
 var selected := false
@@ -21,7 +23,7 @@ func setup(id: String, hint: String = "", k: float = K_DEFAULT) -> void:
 	pivot_offset = custom_minimum_size / 2.0
 	focus_mode = Control.FOCUS_NONE
 	if not Art.enabled():
-		text = "%s%s%s\n\n%s" % [("[%s] " % hint) if hint != "" else "", tr(card["name"]), tr("\nредкая синергия") if id.begins_with("syn_") else "", tr(card["desc"])]
+		text = "%s%s%s\n\n%s" % [("[%s] " % hint) if hint != "" else "", tr(card["name"]), tr("\nредкая синергия") if id.begins_with("syn_") else "", ControlsScript.kt(card["desc"])]
 		autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		add_theme_font_size_override("font_size", int(22.0 * K / K_DEFAULT))
 		add_theme_color_override("font_color", card["color"])
@@ -90,12 +92,12 @@ func _draw() -> void:
 	var title: String = tr(str(card["name"]))
 	var tsize := fit_size([title], 200.0, 19 if title.length() <= 18 else 16)
 	draw_string(font, Vector2(10, 157), title, HORIZONTAL_ALIGNMENT_CENTER, 200, tsize, (Color("a8740a") if card_id.begins_with("syn_") else Color(0.1, 0.09, 0.08)) * mod)
-	var lines: PackedStringArray = tr(str(card["desc"])).split("\n")
+	var lines: PackedStringArray = ControlsScript.kt(str(card["desc"])).split("\n")
 	var y := 192.0
 	var dsize := fit_size(lines, 196.0, 14)
 	var step := 19.0 if lines.size() <= 4 else 16.0
 	for line in lines:
 		draw_string(font, Vector2(12, y), line, HORIZONTAL_ALIGNMENT_CENTER, 196, dsize, line_color(line) * mod)
 		y += step
-	if key_hint != "":
-		draw_string(font, Vector2(10, 280), tr("клавиша %s") % key_hint, HORIZONTAL_ALIGNMENT_CENTER, 200, 12, Color(0.4, 0.37, 0.33) * mod)
+	if key_hint != "" and not ControlsScript.pad:
+		draw_string(font, Vector2(10, 280), tr("клавиша %s") % key_hint, HORIZONTAL_ALIGNMENT_CENTER, 200, 13, Color(0.4, 0.37, 0.33) * mod)

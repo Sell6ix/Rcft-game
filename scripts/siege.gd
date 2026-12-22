@@ -58,6 +58,7 @@ var shop_open := false               # у себя: можно строить/у
 var last_deny := ""
 var last_deny_t := 0.0
 var tool_vertical := false
+var pad_cursor := Vector2.ZERO       # курсор стройки для геймпада
 var _t := 0.0
 var _round_over := false
 var _ai_plan: Dictionary = {}       # id бота -> {side: фланг, stage: 0 едет, 1 ждёт напарника, 2 атакует; t; left; target}
@@ -93,11 +94,11 @@ func team_name(t: int) -> String:
 ## «Оранжевые 1 : 0 Синие» или для многих баз «Иван 1 · Бот 1 0 · …»
 func wins_text() -> String:
 	if BASES.size() == 2 and not solo:
-		return "%s %d : %d %s" % [tr(TEAM_NAMES[0]), team_wins[0], team_wins[1], tr(TEAM_NAMES[1])]
+		return "%s %d : %d %s" % [tr(TEAM_NAMES[0]), team_wins[0], team_wins[1], tr(TEAM_NAMES[1])] + tr(" (до %d)") % wins_needed()
 	var parts: Array = []
 	for t in team_wins.size():
 		parts.append("%s %d" % [team_name(t), team_wins[t]])
-	return " · ".join(parts)
+	return " · ".join(parts) + tr(" (до %d)") % wins_needed()
 
 
 func _zeros(n: int) -> Array:
@@ -684,6 +685,10 @@ func _host_capture(team: int, carrier: int) -> void:
 	_host_round_end(team, "flag", carrier)
 
 
+func wins_needed() -> int:
+	return game.rules.match_wins if game.rules.match_wins > 0 else WIN_ROUNDS
+
+
 func _host_round_end(winner: int, reason: String, carrier: int = 0) -> void:
 	_round_over = true
 	arena.active = false
@@ -694,7 +699,7 @@ func _host_round_end(winner: int, reason: String, carrier: int = 0) -> void:
 		if winner >= 0:
 			bonus = 30 if team_of(int(id)) == winner else 40  # проигравшим чуть больше — догонять
 		coins[id] = int(coins[id]) + bonus
-	var final: bool = team_wins.any(func(x): return int(x) >= WIN_ROUNDS)
+	var final: bool = team_wins.any(func(x): return int(x) >= wins_needed())
 	rpc_round_end.rpc(winner, reason, team_wins, coins, final, carrier)
 	var gen: int = game.world_gen
 	await get_tree().create_timer(4.0).timeout
@@ -985,6 +990,28 @@ func _unhandled_input(ev: InputEvent) -> void:
 		tool_vertical = not tool_vertical
 
 
+## Куда ставим: мышь или курсор геймпада.
+func aim_point() -> Vector2:
+	return pad_cursor if game.ControlsScript.pad else layer.get_global_mouse_position()
+
+
+## Геймпад: поставить выбранную постройку под курсором.
+func pad_place() -> void:
+	request_build(tool, snap(tool, pad_cursor, tool_vertical), tool_vertical)
+
+
+## Левый стик двигает курсор стройки в пределах своей базы.
+func _move_pad_cursor(delta: float) -> void:
+	var base: Vector2 = BASES[team_of(multiplayer.get_unique_id())]
+	if tool == "":
+		pad_cursor = base + dir_in(team_of(multiplayer.get_unique_id())) * 140.0
+		return
+	var s: Vector2 = game.pad_nav.left_stick()
+	if s.length() > 0.2:
+		pad_cursor += s.limit_length(1.0) * 380.0 * delta
+	pad_cursor = base + (pad_cursor - base).limit_length(BASE_R)
+
+
 func _process(delta: float) -> void:
 	if not on or layer == null or not is_instance_valid(layer):
 		return
@@ -999,6 +1026,8 @@ func _process(delta: float) -> void:
 			tool = ""
 		game.refresh_siege_panel()
 		game.refresh_arena_hud()
+	if game.ControlsScript.pad and shop_open and game.pad_nav.root == null:
+		_move_pad_cursor(delta)
 	if last_deny_t > 0.0:
 		last_deny_t -= delta
 		if last_deny_t <= 0.0:
@@ -1049,7 +1078,7 @@ func _draw_layer() -> void:
 	# «призрак» постройки под мышью
 	if shop_open and tool != "":
 		var me := multiplayer.get_unique_id()
-		var mp := snap(tool, layer.get_global_mouse_position(), tool_vertical)
+		var mp := snap(tool, aim_point(), tool_vertical)
 		var err := can_place(team_of(me), tool, mp, tool_vertical)
 		if err == "" and int(coins.get(me, 0)) < int(ITEMS[tool][1]):
 			err = "Не хватает монет"
