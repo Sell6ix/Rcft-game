@@ -11,8 +11,9 @@ var siege: Node
 var poly_teams := false          # «Полигон»: две команды вместо «каждый сам»
 var WORLD := Rect2(0, 0, 2400, 1600)  # меняется по режиму: «Полигону» нужна большая карта
 const WORLD_DEFAULT := Rect2(0, 0, 2400, 1600)
+const WORLD_FFA := Rect2(0, 0, 1900, 1260)   # на большой карте вчетвером две трети матча вокруг никого
 const WORLD_POLY := Rect2(0, 0, 4200, 3000)
-const WORLD_SIEGE := Rect2(0, 0, 3600, 2400)
+const WORLD_SIEGE := Rect2(0, 0, 2800, 1900)
 var siege_solo := false  # лобби: «Штурм» — каждый со своей базой
 var match_time := 300.0
 var round_time := 120.0
@@ -139,7 +140,7 @@ func _host_launch(ids: Array, names: Dictionary, p_sub: String) -> void:
 	_crate_timer = 3.0
 	var seed := randi()
 	rng.seed = seed
-	WORLD = WORLD_POLY if p_sub == "poly" else (WORLD_SIEGE if p_sub == "siege" else WORLD_DEFAULT)
+	WORLD = WORLD_POLY if p_sub == "poly" else (WORLD_SIEGE if p_sub == "siege" else (WORLD_FFA if p_sub == "ffa" else WORLD_DEFAULT))
 	wall_rects = _gen_walls(seed, 0 if p_sub == "poly" else 26)
 	if p_sub == "siege":
 		wall_rects = siege.make_walls(siege.map_seed)
@@ -225,7 +226,7 @@ func rpc_arena_start(ids: Array, names: Dictionary, seed: int, spawns: Array, or
 	if submode == "coop":
 		for id in ids:
 			game.teams[id] = 0
-	WORLD = WORLD_POLY if p_sub == "poly" else (WORLD_SIEGE if p_sub == "siege" else WORLD_DEFAULT)
+	WORLD = WORLD_POLY if p_sub == "poly" else (WORLD_SIEGE if p_sub == "siege" else (WORLD_FFA if p_sub == "ffa" else WORLD_DEFAULT))
 	wall_rects = _gen_walls(seed, 0 if p_sub == "poly" else 26)
 	if p_sub == "siege":
 		siege.game = game
