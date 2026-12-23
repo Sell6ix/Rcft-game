@@ -708,6 +708,11 @@ func _handle_cmdline() -> void:
 				pr.dir = a.substr(8).get_slice(":", 0)
 				pr.step = float(a.substr(8).get_slice(":", 1))
 			add_child(pr)
+		elif a.begins_with("--burst="):   # замер: --burst=доля[:секунды], 99 — без предела; в журнал пишутся гибели и срезанный урон
+			var bp := a.substr(8).split(":")
+			burst_max = float(bp[0])
+			burst_time = float(bp[1]) if bp.size() > 1 else BURST_TIME
+			burst_log = true
 		elif a == "--hud-test":
 			# после смены режима на экране не остаётся ничего от прошлого
 			Profile.persist = false
@@ -1366,6 +1371,7 @@ func clear_effects(id: int) -> void:
 	_regen_acc.erase(id)
 	_shield_timers.erase(id)
 	_last_hit.erase(id)
+	_burst.erase(id)
 	if tanks.has(id) and is_instance_valid(tanks[id]):
 		var t: Node2D = tanks[id]
 		t.burn_left = 0.0
@@ -1388,6 +1394,7 @@ func spawn_tank(id: int, pos: Vector2, rot: float) -> void:
 	_regen_acc.erase(id)
 	_shield_timers.erase(id)
 	_last_hit.erase(id)
+	_burst.erase(id)
 	var t: CharacterBody2D = CannonTankScript.new() if cannon.on and mode == "duel" else TankScript.new()
 	var ai: bool = (ai_driven(id) and multiplayer.is_server()) or (autopilot and id == multiplayer.get_unique_id())
 	t.setup(self, id, team_color(id), stats[id], pos, rot, ai)
@@ -3456,6 +3463,7 @@ func host_damage(victim: int, dmg: float, attacker: int, dot: bool = false, veno
 	if t.shield_left > 0 and not dot:
 		rpc_set_hp.rpc(victim, t.hp, t.shield_left - 1, true)
 		return false
+	dmg = _burst_guard(t, dmg, attacker, dot)
 	var new_hp: float = t.hp - dmg
 	recap.on_damage(attacker, victim, minf(dmg, maxf(0.0, t.hp)))
 	if new_hp <= 0.0 and int(t.st.get("phoenix", 0)) > 0 and not t.phoenix_used and can_act():
@@ -3495,6 +3503,56 @@ func host_damage(victim: int, dmg: float, attacker: int, dot: bool = false, veno
 		else:
 			_host_check_round_end()
 	return true
+
+
+## Предел мгновенного урона: за BURST_TIME танк теряет от попаданий (и от своего рикошета) не больше BURST_MAX полного здоровья.
+## Поэтому целый танк не гибнет с одного снаряда, залпа или взрыва: у игрока всегда есть миг на ответ.
+## Не режутся: зона, огонь и яд, волны «Обороны» и «Канонада» (там ходят по очереди).
+const BURST_TIME := 0.4   # дольше — и второй меткий выстрел пропадал бы впустую
+const BURST_MAX := 0.75
+const BURST_FORCED := 900.0        # такой урон бывает только в проверках: уничтожить танк наверняка
+var _burst: Dictionary = {}        # id -> [[когда, сколько], ...]
+
+
+func _burst_guard(t: Node2D, dmg: float, attacker: int, dot: bool) -> float:
+	var id: int = t.peer_id
+	if dot or dmg >= BURST_FORCED or cannon.on:
+		return dmg
+	if mode == "arena" and arena.submode == "coop" and teams.get(id, 0) == 1:
+		return dmg
+	var hits: Array = _burst.get(id, []).filter(func(h): return _fx_clock - float(h[0]) < burst_time)
+	var taken := 0.0
+	for h in hits:
+		taken += float(h[1])
+	var out := minf(dmg, maxf(0.0, float(t.st["max_hp"]) * burst_max - taken))
+	var cut: bool = hits.any(func(h): return h[2])
+	hits.append([_fx_clock, out, out < dmg])
+	_burst[id] = hits
+	if out < dmg and not cut and t.hp > out:
+		rpc_held.rpc(id, attacker)
+	if burst_log and (out < dmg or t.hp - out <= 0.0):
+		var full: float = (t.hp + taken) / float(t.st["max_hp"])
+		print("[burst] %s human=%s hits=%d start=%.2f taken=%.2f hit=%.2f left=%.2f t=%.1f" % [arena.submode if mode == "arena" else "duel", id > 0, hits.size(), full, taken / float(t.st["max_hp"]), dmg / float(t.st["max_hp"]), (t.hp - out) / float(t.st["max_hp"]), _fx_clock])
+	return out
+
+
+## Предел спас танк. Стрелку за это — полный магазин и готовая пушка к концу паузы: сборки на большой урон
+## добивают вторым выстрелом, а не ждут долгую перезарядку.
+@rpc("authority", "call_local", "reliable")
+func rpc_held(victim: int, attacker: int) -> void:
+	if tanks.has(victim):
+		float_text(tanks[victim].position + Vector2(0, -40), "выстоял!", Color(1, 0.85, 0.5))
+	if attacker == victim or not tanks.has(attacker) or tanks[attacker].dead:
+		return
+	var a: Node2D = tanks[attacker]
+	a.cooldown_left = burst_time if a.reload_left > 0.0 or a.ammo <= 0 else minf(a.cooldown_left, burst_time)
+	a.reload_left = 0.0
+	a.ammo = int(a.st["ammo"])
+
+
+var burst_max := BURST_MAX
+var burst_time := BURST_TIME
+var burst_log := false
 
 
 var _hedgehog_cd: Dictionary = {}

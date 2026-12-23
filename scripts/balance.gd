@@ -2,6 +2,7 @@ extends Node
 ## Балансный стенд (только для разработки): `-- --balance[=N]`.
 ## Два бота дерутся раундами; у A — проверяемая карточка, у B — нет. Печатает % побед A.
 ## Стороны меняются каждый раунд, чтобы место появления не влияло на результат.
+## `--bal-build=a+b/c+d` — набор карточек против набора.
 ## `--bal-shard=I/N` — считать только I-ю из N частей списка (несколько процессов сразу).
 
 var game: Node
@@ -39,6 +40,12 @@ func start(n: int, only: Array = []) -> void:
 				if i % int(sh[1]) == int(sh[0]):
 					part.append(configs[i])
 			configs = part
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--bal-build="):   # наборы друг против друга: --bal-build=glass+magnum/plate+armor,...
+			configs = []
+			for pair in arg.substr(12).split(","):
+				var ab := pair.split("/")
+				configs.append([pair, Array(ab[0].split("+")), Array(ab[1].split("+"))])
 	idx = 0
 	# рисовать нечего и некому: так стенд считает заметно быстрее
 	game.world.visible = false
