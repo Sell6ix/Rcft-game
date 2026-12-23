@@ -126,7 +126,8 @@ func reset_state(p_stats: Dictionary, pos: Vector2, rot: float) -> void:
 	burn_left = 0.0
 	set_poison(0.0, 0.0)
 	push = Vector2.ZERO
-	protect_left = 4.0 if game.mode == "arena" else 0.0  # снимается первым выстрелом
+	protect_left = 4.0 if game.mode == "arena" else 0.0  # первый выстрел оставляет от неё секунду
+	_ai_fire_delay = 0.6 + 0.1 * (absi(peer_id) % 6)   # человек после «В БОЙ!» ещё только наводит — бот не стреляет в тот же миг
 	_ai_goal = pos
 	trail = [pos]
 	set_growth(1.0, 0)
@@ -490,7 +491,7 @@ func _ai_think(delta: float) -> Array:
 			clear = _ai_walls_between(enemy.position) <= int(st["phase_walls"])
 		if clear and game.live.on and not game.live.gate_on_path(position, enemy.position, -1).is_empty():
 			clear = false   # снаряд улетит в портал
-		_ai_fire_delay -= delta
+		_ai_fire_delay -= delta if game.can_act() else 0.0
 		if clear and absf(wrapf(want - turret_angle, -PI, PI)) < [0.22, 0.12, 0.07][skill] and _ai_fire_delay <= 0.0:
 			fire = true
 			_ai_fire_delay = randf_range(0.15, 0.5) * [1.8, 1.0, 0.55][skill]
@@ -506,7 +507,7 @@ func _ai_think(delta: float) -> Array:
 			turret_angle = rotate_toward(turret_angle, want2, [2.0, 3.5, 5.5][skill] * delta)
 			var q2 := PhysicsRayQueryParameters2D.create(position, sh.position, 1)
 			var hit2 := get_world_2d().direct_space_state.intersect_ray(q2)
-			_ai_fire_delay -= delta
+			_ai_fire_delay -= delta if game.can_act() else 0.0
 			if (hit2.is_empty() or hit2.get("collider") == sh) and absf(wrapf(want2 - turret_angle, -PI, PI)) < 0.2 and _ai_fire_delay <= 0.0:
 				fire = true
 				_ai_fire_delay = randf_range(0.1, 0.35) * [1.8, 1.0, 0.55][skill]

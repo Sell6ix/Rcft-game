@@ -416,6 +416,8 @@ func host_try_build(id: int, kind: String, pos: Vector2, vert: bool) -> String:
 @rpc("authority", "call_local", "reliable")
 func rpc_struct_add(sid: int, e: Dictionary, p_coins: Dictionary) -> void:
 	coins = p_coins
+	if tool != "" and int(e["owner"]) == multiplayer.get_unique_id() and int(coins.get(e["owner"], 0)) < int(ITEMS[tool][1]):
+		tool = ""   # на ещё одну не хватит: кнопка погаснет, и убрать постройку с курсора было бы нечем
 	if not structs.has(sid):
 		_add_struct_local(sid, e)
 	if int(e["owner"]) == multiplayer.get_unique_id():
@@ -673,7 +675,10 @@ func rpc_flag(t: int, state: String, carrier: int, pos: Vector2) -> void:
 	match state:
 		"carried":
 			var who: String = game._player_name(carrier)
-			game.flash_text((tr("%s утащил ваш флаг!") if mine else tr("%s несёт вражеский флаг!")) % who, 1.6)
+			if carrier == me:
+				game.flash_text("Флаг у вас — везите на базу!", 1.6)
+			else:
+				game.flash_text((tr("%s утащил ваш флаг!") if mine else tr("%s несёт вражеский флаг!")) % who, 1.6)
 			Sfx.play("level", null, -6.0)
 		"dropped":
 			game.flash_text(tr("Флаг %s брошен") % (tr("ваш") if mine else tr("врага")), 1.0)

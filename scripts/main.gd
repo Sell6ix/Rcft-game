@@ -454,6 +454,12 @@ func _handle_cmdline() -> void:
 			ct.game = self
 			add_child(ct)
 			ct.call_deferred("run", a.substr(14))
+		elif a.begins_with("--human="):
+			Profile.persist = false
+			var hm: Node = load("res://scripts/human_player.gd").new()
+			hm.game = self
+			add_child(hm)
+			hm.call_deferred("run", a.substr(8))
 		elif a.begins_with("--monkey="):
 			if not Array(OS.get_cmdline_user_args()).any(func(x): return str(x).begins_with("--test-")):
 				Engine.time_scale = 2.0
@@ -1479,9 +1485,9 @@ func tank_under(r: Rect2) -> bool:
 
 ## Панели по углам бледнеют, пока под ними танк: у края карты камера упирается, и он заезжает прямо под них.
 func _fade_hud(delta: float) -> void:
-	for c in [poly_panel, minimap, board_label, cards_left, cards_right]:
-		if c.visible:
-			var hid: bool = not cannon.on and phase in [Phase.COUNTDOWN, Phase.FIGHT] and tank_under(c.get_global_rect().grow(6.0))
+	for c in [poly_panel, minimap, board_label, cards_left, cards_right, hint_panel]:
+		if is_instance_valid(c) and c.visible:
+			var hid: bool = not cannon.on and phase in [Phase.COUNTDOWN, Phase.FIGHT] and not (c == hint_panel and phase == Phase.COUNTDOWN) and tank_under(c.get_global_rect().grow(6.0))
 			c.modulate.a = move_toward(c.modulate.a, 0.3 if hid else 1.0, delta * 5.0)
 
 
@@ -1499,7 +1505,11 @@ func _process(delta: float) -> void:
 	view = Rect2(Sfx.listener_pos - vsz / 2.0, vsz).grow(160.0) if not (killcam and killcam.active) else Rect2(-1e6, -1e6, 2e6, 2e6)   # у повтора своя камера
 	if pause_open and phase in [Phase.MATCH_OVER, Phase.MENU, Phase.WAITING]:
 		_set_pause(false)
-	if phase == Phase.COUNTDOWN:
+	_place_messages()
+	if phase == Phase.COUNTDOWN and _reading_hint():
+		center_label.text = ""
+		hint_panel.get_meta("btn").text = "Понятно, в бой! (B)" if ControlsScript.pad else "Понятно, в бой!"
+	elif phase == Phase.COUNTDOWN:
 		countdown -= delta
 		if countdown <= 0.0:
 			phase = Phase.FIGHT
@@ -1802,6 +1812,7 @@ func _update_arena_card_screen() -> void:
 	var dead: bool = tanks.has(me) and tanks[me].dead
 	if not arena.my_perm_offer.is_empty():
 		if _cs_src != "perm" or _cs_opts.is_empty():
+			killcam.stop()   # повтор лежит поверх карточек и съедал бы клики
 			open_card_screen(arena.my_perm_offer, "Раунд окончен — возьмите карточку", "perm", func(i: int) -> void: arena.choose_perm(i))
 		return
 	var calm: bool = dead or arena_tab_open or phase != Phase.FIGHT or (arena.submode == "coop" and arena.intermission) or (arena.submode == "siege" and arena.siege.shop_open)
@@ -1810,6 +1821,7 @@ func _update_arena_card_screen() -> void:
 			var left: int = arena.my_offers.size() - 1
 			var opts: Array = arena.my_offers[0]
 			var title := "Класс танка" if str(opts[0]).begins_with("cls_") else ("Новый класс танка — ветка развития" if str(opts[0]).begins_with("pc_") else "Новая карточка")
+			killcam.stop()   # повтор лежит поверх карточек и съедал бы клики
 			open_card_screen(opts, title + (tr(" (ещё %d)") % left if left > 0 else ""), "arena", func(i: int) -> void: arena.choose(i))
 		return
 	if _cs_src in ["arena", "perm"]:
@@ -1818,7 +1830,40 @@ func _update_arena_card_screen() -> void:
 			arena_tab_open = false
 
 
+## Новый режим, играем одни: бой не начнётся, пока игрок читает подсказку (сама она закрывается через 25 с).
+func _reading_hint() -> bool:
+	return is_instance_valid(hint_panel) and not hint_panel.is_queued_for_deletion() and countdown < 1.0 and multiplayer.get_peers().is_empty()
+
+
+## Подсказка режима занимает верх экрана: строки, которые появляются там же, — под ней.
+func _place_messages() -> void:
+	var y := 0.0
+	if is_instance_valid(hint_panel) and hint_panel.visible:
+		y = maxf(0.0, hint_panel.position.y + hint_panel.size.y + 6.0 - 104.0)
+	toast_label.position.y = 104.0 + y
+	center_label.offset_top = 290.0 if y > 0.0 else 0.0   # «Раунд 1», отсчёт — тоже ниже подсказки
+	death_label.position.y = 150.0 + y
+
+
+## Выполненное задание и другие новости не про бой: мелко и сверху, а не поверх своего танка.
+func toast(t: String, dur: float = 3.5) -> void:
+	toast_label.text = t
+	var tw := toast_label.create_tween()
+	if _toast_tw:
+		_toast_tw.kill()
+	_toast_tw = tw
+	toast_label.modulate.a = 1.0
+	tw.tween_interval(dur)
+	tw.tween_property(toast_label, "modulate:a", 0.0, 0.4)
+	tw.tween_callback(func() -> void: toast_label.text = "")
+
+
+var toast_label: Label
+var _toast_tw: Tween
+
+
 func flash_text(t: String, dur: float = 0.8) -> void:
+	dur = maxf(dur, t.length() / 14.0 + 0.3) if t.length() > 10 else dur   # чтобы успеть прочитать
 	_flash_id += 1
 	var my_id := _flash_id
 	center_label.text = t
@@ -2421,7 +2466,7 @@ func rpc_spawn_shot(owner_id: int, pos: Vector2, angle: float, shot_id: int, wag
 		return
 	var s: Dictionary = stats[owner_id]
 	if wagon < 0:
-		tanks[owner_id].protect_left = 0.0  # выстрелил — защита после появления снимается
+		tanks[owner_id].protect_left = minf(tanks[owner_id].protect_left, 1.0)  # выстрелил — защита после появления кончается через секунду
 		power = clampf(power, 1.0, float(s.get("last_shot", 1.0)) * (1.0 + float(s.get("charge", 0.0))))
 	else:
 		power = 1.0
@@ -3489,6 +3534,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_host_tick_effects(delta)
 	_host_tick_cards(delta)
+	_host_hurry(delta)
 	_host_mines()
 	for id in tanks:
 		var t: Node2D = tanks[id]
@@ -3556,7 +3602,8 @@ func rpc_tank_died(id: int, attacker: int = 0) -> void:
 		spec_id = attacker if attacker != me else 0
 		if killcam and attacker != 0 and attacker != me and tanks.has(attacker) and not tutorial.on and not score_mode():
 			get_tree().create_timer(0.4).timeout.connect(func() -> void:
-				if phase != Phase.MENU and tanks.has(me) and tanks[me].dead:
+				# экран карточек уже открыт — повтор закрыл бы его, и клики по карточкам пропадали бы
+				if phase != Phase.MENU and tanks.has(me) and tanks[me].dead and not card_screen_open():
 					killcam.start(me, attacker))
 	elif attacker == me and not same_team(id, me):
 		progress.event("kill")
@@ -3610,6 +3657,27 @@ func _host_finish_round(winner: int) -> void:
 		_host_next_round()
 		return
 	_host_offer_picks(winner)
+
+
+## Хост: все люди погибли, и смотреть, как боты кружат друг вокруг друга, незачем — зона сходится сразу.
+var _no_humans := 0.0
+
+
+func _host_hurry(delta: float) -> void:
+	if mode != "duel" or race.on or score_mode() or tutorial.on or balance or round_over_sent:
+		return
+	var humans: Array = players.filter(func(id): return not ai_driven(id) and tanks.has(id))
+	if humans.is_empty() or humans.any(func(id): return not tanks[id].dead):
+		_no_humans = 0.0
+		return
+	_no_humans += delta
+	if _no_humans > 3.0 and not zone.hurried:
+		rpc_zone_hurry.rpc()
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_zone_hurry() -> void:
+	zone.hurry()
 
 
 ## Хост: карточки всем, кто проиграл раунд.
@@ -5750,6 +5818,10 @@ func _build_ui() -> void:
 	hud.add_child(score_label)
 	center_label = _make_label(42)
 	center_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center_label.offset_left = 60
+	center_label.offset_right = -60
+	center_label.offset_bottom = -210   # камера держит свой танк в середине экрана — текст выше, чтобы не закрывать его
+	center_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	center_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	center_label.add_theme_color_override("font_outline_color", Color.BLACK)
 	center_label.add_theme_constant_override("outline_size", 8)
@@ -5762,6 +5834,14 @@ func _build_ui() -> void:
 	death_label.add_theme_constant_override("outline_size", 6)
 	death_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(death_label)
+	toast_label = _make_label(22)
+	toast_label.position = Vector2(290, 104)
+	toast_label.size = Vector2(700, 34)
+	toast_label.add_theme_color_override("font_color", Color("ffe08a"))
+	toast_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	toast_label.add_theme_constant_override("outline_size", 6)
+	toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(toast_label)
 	cards_left = Label.new()
 	cards_left.position = Vector2(28, 560)
 	cards_left.size = Vector2(260, 140)
