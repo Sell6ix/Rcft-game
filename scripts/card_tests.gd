@@ -249,18 +249,31 @@ func run() -> void:
 	game.tanks[c].position = Vector2(1180, 80)
 	check("феникс: −30 здоровья", game.tanks[b].hp == 70.0)
 	game.host_poison(b, 1, 60.0)
-	game.host_damage(b, 500.0, 1)
+	game.host_damage(b, 999.0, 1)
 	check("оживает с 30%, раунд идёт, яд сброшен", not game.tanks[b].dead and absf(game.tanks[b].hp - 21.0) < 0.1 and game.phase == game.Phase.FIGHT and game._poisons.is_empty())
-	game.host_damage(b, 500.0, 1)
+	game.host_damage(b, 999.0, 1)
 	check("секунда защиты", not game.tanks[b].dead)
 	await wait(1.1)
-	game.host_damage(b, 500.0, 1)
+	game.host_damage(b, 999.0, 1)
 	check("второй раз гибнет", game.tanks[b].dead)
 	await prep([], ["phoenix"])
-	game.host_damage(c, 500.0, 1)
-	game.host_damage(b, 500.0, 1)
+	game.host_damage(c, 999.0, 1)
+	game.host_damage(b, 999.0, 1)
 	await wait(0.3)
 	check("последний враг: раунд не закончен до гибели", game.phase == game.Phase.FIGHT and not game.tanks[b].phoenix_used == false)
+
+	# --- Предел мгновенного урона
+	await prep()
+	game.tanks[1].ammo = 0
+	game.tanks[1].reload_left = 5.0
+	game.host_damage(b, 300.0, 1)
+	check("целый танк выдерживает любой выстрел", not game.tanks[b].dead and absf(game.tanks[b].hp - 25.0) < 0.1, game.tanks[b].hp)
+	check("стрелку сразу полный магазин", game.tanks[1].ammo == int(game.stats[1]["ammo"]) and game.tanks[1].reload_left <= 0.0)
+	game.host_damage(b, 300.0, 1)
+	check("остаток залпа тоже не добивает", not game.tanks[b].dead)
+	await wait(0.5)
+	game.host_damage(b, 30.0, 1)
+	check("следующий выстрел добивает", game.tanks[b].dead)
 
 	# --- Огненный след
 	await prep(["firetrail"])
