@@ -263,7 +263,7 @@ func run() -> void:
 	check("последний враг: раунд не закончен до гибели", game.phase == game.Phase.FIGHT and not game.tanks[b].phoenix_used == false)
 
 	# --- Предел мгновенного урона
-	await prep()
+	await prep([])
 	game.tanks[1].ammo = 0
 	game.tanks[1].reload_left = 5.0
 	game.host_damage(b, 300.0, 1)
