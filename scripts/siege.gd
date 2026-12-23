@@ -5,8 +5,8 @@ extends Node
 ## В раунде ездите, собираете монеты и пытаетесь привезти чужой флаг к себе на базу.
 ## Хост решает всё: покупки, флаги, монеты. Постройки переживают раунды, пока их не разрушат.
 
-var BASES: Array = [Vector2(300, 1200), Vector2(3300, 1200)]  # считается в setup_bases()
-const WORLD_SIZE := Vector2(3600, 2400)
+var BASES: Array = [Vector2(300, 950), Vector2(2500, 950)]  # считается в setup_bases()
+const WORLD_SIZE := Vector2(2800, 1900)
 var solo := false                   # «каждый со своей базой»: у каждого игрока своя база и флаг
 const BASE_R := 300.0
 const FLAG_TOUCH := 34.0

@@ -687,6 +687,21 @@ func _handle_cmdline() -> void:
 			pt2.only = a.substr(11)
 			add_child(pt2)
 			pt2.call_deferred("run")
+		elif a.begins_with("--session-test="):
+			autotest = a.contains("net=") or a.contains("watch=")   # без сети в меню нужен обычный выход
+			autopilot = true
+			Profile.persist = false
+			var st: Node = load("res://scripts/session_tests.gd").new()
+			st.game = self
+			add_child(st)
+			st.call_deferred("run", a.substr(15))
+		elif a.begins_with("--probe"):
+			var pr: Node = load("res://scripts/play_probe.gd").new()
+			pr.game = self
+			if a.length() > 8:
+				pr.dir = a.substr(8).get_slice(":", 0)
+				pr.step = float(a.substr(8).get_slice(":", 1))
+			add_child(pr)
 		elif a == "--hud-test":
 			# после смены режима на экране не остаётся ничего от прошлого
 			Profile.persist = false
@@ -1452,7 +1467,26 @@ func start_countdown(t: float) -> void:
 	countdown = t
 
 
+## Есть ли под этим прямоугольником экрана живой танк (свой — или любой, кого игрок должен видеть).
+func tank_under(r: Rect2) -> bool:
+	var ct := get_viewport().get_canvas_transform()
+	for id in tanks:
+		var t: Node2D = tanks[id]
+		if is_instance_valid(t) and t.visible and not t.dead and r.has_point(ct * t.position):
+			return true
+	return false
+
+
+## Панели по углам бледнеют, пока под ними танк: у края карты камера упирается, и он заезжает прямо под них.
+func _fade_hud(delta: float) -> void:
+	for c in [poly_panel, minimap, board_label, cards_left, cards_right]:
+		if c.visible:
+			var hid: bool = not cannon.on and phase in [Phase.COUNTDOWN, Phase.FIGHT] and tank_under(c.get_global_rect().grow(6.0))
+			c.modulate.a = move_toward(c.modulate.a, 0.3 if hid else 1.0, delta * 5.0)
+
+
 func _process(delta: float) -> void:
+	_fade_hud(delta)
 	if killcam and phase == Phase.FIGHT and not cannon.on:
 		killcam.record(delta)
 	if fps_label and fps_label.visible:
@@ -3626,7 +3660,10 @@ func rpc_round_result(winner: int, w: Dictionary) -> void:
 		center_label.text = "Ничья"
 	else:
 		var n := _team_name(winner)
-		center_label.text = tr("%s %s раунд") % [n, tr("выигрывают") if team_members(winner).size() > 1 and n != tr("Ваша команда") else tr("выигрывает")]
+		if team_members(winner) == [multiplayer.get_unique_id()]:
+			center_label.text = "Вы выиграли раунд!"
+		else:
+			center_label.text = tr("%s %s раунд") % [n, tr("выигрывают") if team_members(winner).size() > 1 and n != tr("Ваша команда") else tr("выигрывает")]
 		if score_mode():
 			center_label.text = score_mode().result_text(winner)
 	_update_duel_hud()
@@ -3860,7 +3897,7 @@ func show_round_over(winner: int, no: int) -> void:
 	_set_pause(false)
 	round_waiting = arena.perm_offers.keys() if multiplayer.is_server() else []
 	var me := multiplayer.get_unique_id()
-	round_title.text = tr("Раунд %d — победил %s!") % [no, tr("ты") if winner == me else _player_name(winner)]
+	round_title.text = tr("Раунд %d — вы победили!") % no if winner == me else tr("Раунд %d — победил %s!") % [no, _player_name(winner)]
 	if arena.limit_hit():
 		round_title.text += "\n" + tr("Набрано побед: %d — матч выигран!") % int(arena.round_wins.values().max())
 	elif rules.lim("wins", 0) > 0:
@@ -5730,6 +5767,8 @@ func _build_ui() -> void:
 	cards_left.size = Vector2(260, 140)
 	cards_left.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	cards_left.add_theme_color_override("font_color", PLAYER_COLORS[0])
+	cards_left.add_theme_color_override("font_outline_color", Color.BLACK)
+	cards_left.add_theme_constant_override("outline_size", 5)
 	hud.add_child(cards_left)
 	cards_right = Label.new()
 	cards_right.position = Vector2(992, 560)
@@ -5737,6 +5776,8 @@ func _build_ui() -> void:
 	cards_right.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	cards_right.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	cards_right.add_theme_color_override("font_color", PLAYER_COLORS[1])
+	cards_right.add_theme_color_override("font_outline_color", Color.BLACK)
+	cards_right.add_theme_constant_override("outline_size", 5)
 	hud.add_child(cards_right)
 	# --- «Полигон»: панель прокачки ---
 	poly_panel = VBoxContainer.new()

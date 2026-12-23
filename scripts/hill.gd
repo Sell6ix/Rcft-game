@@ -205,7 +205,8 @@ func wins_text() -> String:
 
 
 func result_text(winner: int) -> String:
-	return tr("Царь горы: %s") % game._team_name(winner)
+	var who: Array = game.team_members(winner)
+	return tr("Вы — царь горы!") if who == [multiplayer.get_unique_id()] else tr("Царь горы: %s") % game._team_name(winner)
 
 
 func _process(_delta: float) -> void:
