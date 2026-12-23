@@ -490,6 +490,8 @@ func _physics_process(delta: float) -> void:
 		return
 	if submode == "ffa":
 		_host_events(delta)
+		if _host_no_humans(delta):
+			return
 	if submode == "ffa" and time_left <= 0.0 and lives_per_round == 0:
 		active = false
 		if rounds_mode:
@@ -658,6 +660,45 @@ func _host_rams(delta: float) -> void:
 				break
 
 
+## Раунд на жизнях: люди выбыли насовсем, остались одни боты. Доигрывать за ними нечего —
+## побеждает бот, у которого больше жизней (при равенстве — очков).
+var _alone := 0.0
+
+
+func _host_no_humans(delta: float) -> bool:
+	if not (lives_per_round > 0 or zone_active):
+		return false
+	var humans: Array = _round_ids.filter(func(id): return not game.ai_driven(id) and game.tanks.has(id))
+	if humans.is_empty() or humans.any(func(id): return not game.tanks[id].dead or _respawn_at.has(id)):
+		_alone = 0.0
+		return false
+	_alone += delta
+	if _alone < 4.0:
+		return false
+	_alone = 0.0
+	active = false
+	var best := 0
+	for id in ranking():
+		if not game.ai_driven(id) or game.tanks[id].dead and not _respawn_at.has(id):
+			continue
+		if best == 0 or int(lives.get(id, 0)) > int(lives.get(best, 0)):
+			best = id
+	if best == 0:
+		best = ranking()[0]
+	if rounds_mode:
+		_host_round_over(best)
+	else:
+		rpc_arena_over.rpc(score, kills)
+	return true
+
+
+## Вернётся ли танк через пару секунд (знают все копии игры, не только хост).
+func _respawn_soon(id: int) -> bool:
+	if submode == "coop" or submode == "ffa" and zone_active:
+		return false
+	return lives_per_round == 0 or submode != "ffa" or int(lives.get(id, 0)) > 0
+
+
 func _host_respawns() -> void:
 	var now := clock
 	for id in _respawn_at.keys():
@@ -813,6 +854,7 @@ func rpc_arena_respawn(id: int, pos: Vector2, reset: bool) -> void:
 	t.set_growth(k, wag)
 	if id == multiplayer.get_unique_id():
 		game.center_label.text = ""
+		game.killcam.stop()   # танк уже в бою — повтор не должен закрывать экран
 	game.refresh_arena_hud()
 
 
@@ -1389,6 +1431,10 @@ func _spawn_wave(w: int) -> void:
 	var n := mini(w + humans - 1, 10)
 	if boss_wave:
 		n = mini(w / 2 + humans - 1, 8)
+	# один игрок: спасти его некому, поэтому врагов прибывает медленнее и бьют они слабее
+	var solo := humans == 1
+	if solo:
+		n = mini((w + 2) / 2, 8) if not boss_wave else mini(w / 5, 4)
 	match special:
 		"swarm": n = mini(n * 2 + 2, 18)
 		"elite": n = maxi(2, n / 2 + 1)
@@ -1397,6 +1443,9 @@ func _spawn_wave(w: int) -> void:
 		var s := Cards.base_stats()
 		s["max_hp"] *= (0.7 + 0.1 * w) / Cards.hp_k  # своё здоровье из правил — только для игроков
 		s["damage"] *= 0.735 + 0.055 * w
+		if solo:
+			s["max_hp"] *= 0.8
+			s["damage"] *= 0.7
 		s["speed"] *= 0.85
 		s["cooldown"] *= 1.4
 		s["reload"] *= 1.3

@@ -10,8 +10,10 @@ const CLOSE := 20.0     # потом круг закрывается совсе�
 const DPS := 12.0
 const CLOSED_K := 2.0   # круга больше нет — урон сильнее
 const TICK := 0.5
+const HURRY := 4.0      # во столько раз быстрее, когда живых людей не осталось
 
 var game: Node
+var hurried := false    # людей не осталось: сжимаем быстро, чтобы не ждать ботов
 var on := false         # в этом раунде зона возможна
 var clock := 0.0        # сколько идёт бой, с
 var start_at := 0.0
@@ -28,6 +30,7 @@ func begin(walls: Array) -> void:
 	start_at = float(game.rules.lim("zone", 0))
 	on = start_at > 0.0 and not game.tutorial.on
 	clock = 0.0
+	hurried = false
 	_acc = 0.0
 	center = _find_center(walls)
 	queue_redraw()
@@ -42,6 +45,17 @@ func _find_center(walls: Array) -> Vector2:
 			if not walls.any(func(w): return w.grow(50.0).has_point(p)):
 				return p
 	return c
+
+
+## Из живых остались только боты: круг сходится за несколько секунд, где бы он сейчас ни был.
+func hurry() -> void:
+	if hurried or game.tutorial.on:
+		return
+	hurried = true
+	on = true
+	if not active():
+		start_at = clock
+	queue_redraw()
 
 
 func active() -> bool:
@@ -64,7 +78,9 @@ func _physics_process(delta: float) -> void:
 	if not on or game.mode != "duel" or game.phase != game.Phase.FIGHT:
 		return
 	var before := clock
-	clock += delta
+	clock += delta * (HURRY if hurried else 1.0)
+	if hurried:
+		before = clock
 	if before < start_at - WARN and clock >= start_at - WARN:
 		game.flash_text(tr("Через %d с поле начнёт сжиматься") % int(WARN), 2.0)
 	if before < start_at and clock >= start_at:
@@ -87,7 +103,7 @@ func _physics_process(delta: float) -> void:
 			return
 		var t: Node2D = game.tanks[id]
 		if not t.dead and t.position.distance_to(center) > r:
-			game.host_damage(id, DPS * TICK * (CLOSED_K if r <= 0.0 else 1.0), id, true)
+			game.host_damage(id, DPS * TICK * (CLOSED_K if r <= 0.0 else 1.0) * (3.0 if hurried else 1.0), id, true)
 
 
 func _draw() -> void:

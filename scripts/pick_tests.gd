@@ -51,6 +51,7 @@ func start(bots: int) -> void:
 
 func run() -> void:
 	Profile.persist = false
+	Profile.hints_on = false   # открытая подсказка держит отсчёт
 	game.autopilot = false
 	await wait(1.0)
 	var me := multiplayer.get_unique_id()

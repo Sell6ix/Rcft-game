@@ -324,7 +324,7 @@ func _toast(t: String) -> void:
 		return
 	if game.autotest:
 		print("[progress] ", t)
-	game.flash_text(t, 2.5)
+	game.toast(t)
 	Sfx.play("level", null, -4.0)
 
 

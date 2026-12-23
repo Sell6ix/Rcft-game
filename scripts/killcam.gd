@@ -161,7 +161,8 @@ func start(victim: int, killer: int) -> void:
 	_victim = victim
 	_killer = killer
 	_t1 = float(_play[-1]["t"])
-	var over: bool = game.phase == game.Phase.ROUND_END
+	# скоро возрождение или раунд уже решён — только сам выстрел: длинный повтор не уложится в ожидание
+	var over: bool = game.phase == game.Phase.ROUND_END or game.mode == "arena" and game.arena._respawn_soon(victim)
 	_hold = HOLD_SHORT if over else HOLD
 	_t0 = maxf(float(_play[0]["t"]), _t1 - (PLAY_SHORT if over else PLAY_LEN))
 	_t = _t0
