@@ -22,6 +22,9 @@ const MINE_R := 40.0         # ближе центр танка — мина с�
 const MINE_DODGE := [0.35, 0.6, 0.85]
 const MINE_SEE := 340.0      # с какого расстояния бот объезжает
 const BOT_R := 16.0          # полуширина танка для проверки пути: чуть уже корпуса, вдоль стены ехать можно
+const LANES := [-95.0, -48.0, 0.0, 48.0, 95.0]   # полосы ботов: сдвиг от середины трассы
+const BOX_SEE := 460.0        # с какого расстояния бот сворачивает к капсуле
+const PASS_SEE := 130.0       # с какого — обгоняет того, кто мешает ехать
 const MINE_GAP := 24.0       # запас сверх радиуса срабатывания
 
 ## Предметы: имя, цвет. Свои, без отсылок к другим играм.
@@ -106,6 +109,7 @@ var boxes_on: Array = []        # капсула доступна?
 var drones: Dictionary = {}     # имя → {pos, owner, target, life}
 var mines: Dictionary = {}      # имя → {pos, owner}
 var _dodge: Dictionary = {}     # бот → {имя мины → сторона объезда: 1 или -1, 0 — не заметил и едет прямо}
+var _lane: Dictionary = {}      # бот → [номер точки пути, его полоса у этой точки]
 var _tail: Dictionary = {}      # хост: id → на последний круг ушёл последним
 var _t0 := 0.0
 var _counter := 0
@@ -152,6 +156,7 @@ func build_round(rnum: int, p_track: int) -> void:
 	drones.clear()
 	mines.clear()
 	_dodge.clear()
+	_lane.clear()
 	_used.clear()
 	_tail.clear()
 	boxes_on.clear()
@@ -543,7 +548,12 @@ func ai_target(id: int, from: Vector2) -> Vector2:
 	if from.distance_to(w[i]) < REACH * 0.8:
 		i = (i + 1) % w.size()
 		ai_idx[id] = i
-	var p: Vector2 = w[i]
+	var p: Vector2 = _lane_point(id, i)
+	var box := _box_ahead(id, from, p)
+	if box != Vector2.INF:
+		return box
+	if not _open_way(from, p, BOT_R):
+		p = w[i]
 	if not _open_way(from, p, BOT_R):
 		# сбился с пути (объезд, толчок, ЭМИ), и впереди ограждение: возвращаемся на трассу к самой дальней видимой точке
 		var prev: Vector2 = w[(i - 1 + w.size()) % w.size()]
@@ -554,6 +564,72 @@ func ai_target(id: int, from: Vector2) -> Vector2:
 	if from.distance_to(p) < REACH * 1.4:
 		p += (w[(i + 1) % w.size()] - p).normalized() * 50.0  # заранее доворачиваем к следующей точке
 	return p
+
+
+## У каждого бота своя полоса: по одной линии все ехали паровозиком, и капсулы доставались только первому.
+func _lane_point(id: int, i: int) -> Vector2:
+	var known: Array = _lane.get(id, [])
+	if not known.is_empty() and known[0] == i:
+		return known[1]
+	var w := wps()
+	var c: Vector2 = w[i]
+	var prev: Vector2 = w[(i - 1 + w.size()) % w.size()]
+	var next: Vector2 = w[(i + 1) % w.size()]
+	var side := (next - prev).normalized().orthogonal()
+	var taken: Array = []
+	for o in _lane:
+		if o != id and _lane[o][0] == i:
+			taken.append(_lane[o][1])
+	var free: Array = []
+	for off in LANES:
+		var q: Vector2 = c + side * off
+		if _room_at(q, 22.0, "") and _open_way(prev, q, BOT_R) and _open_way(q, next, BOT_R) \
+				and not taken.any(func(p): return p.distance_to(q) < 40.0):
+			free.append(q)
+	var got: Vector2 = free[randi() % free.size()] if not free.is_empty() else c
+	_lane[id] = [i, got]
+	return got
+
+
+## Капсула по пути, если есть куда положить предмет и никто из ботов не едет к ней ближе.
+func _box_ahead(id: int, from: Vector2, goal: Vector2) -> Vector2:
+	var t: Node2D = game.tanks.get(id)
+	if t == null or held.get(id, []).size() >= 1 + int(t.st.get("item_slots", 0)):
+		return Vector2.INF
+	var dir := (goal - from).normalized()
+	var boxes: Array = cur()["boxes"]
+	var best := Vector2.INF
+	var bd := BOX_SEE
+	for bi in mini(boxes.size(), boxes_on.size()):
+		var b: Vector2 = boxes[bi]
+		var d := from.distance_to(b)
+		if not boxes_on[bi] or d >= bd or (b - from).normalized().dot(dir) < 0.8 or not _open_way(from, b, BOT_R):
+			continue
+		if game.tanks.values().any(func(o): return o != t and not o.dead and held.get(o.peer_id, []).is_empty() and o.position.distance_to(b) < d):
+			continue
+		bd = d
+		best = b
+	return best
+
+
+## Впереди вплотную едет другой танк: берём в сторону, где есть место.
+func ai_pass(t: Node2D, goal: Vector2) -> Vector2:
+	var dir := (goal - t.position).normalized()
+	for oid in game.tanks:
+		var o: Node2D = game.tanks[oid]
+		if o == t or o.dead:
+			continue
+		var rel: Vector2 = o.position - t.position
+		var ahead := rel.dot(dir)
+		if ahead < 0.0 or ahead > PASS_SEE or absf(rel.cross(dir)) > t.radius + o.radius + 4.0:
+			continue
+		var n := dir.orthogonal()
+		var near := 1.0 if (t.position - o.position).dot(n) > 0.0 else -1.0
+		for s in [near, -near]:
+			var via: Vector2 = o.position + n * s * (t.radius + o.radius + 26.0)
+			if _room_at(via, t.radius, "") and _open_way(t.position, via, t.radius):
+				return via + dir * 40.0
+	return goal
 
 
 ## Точка, через которую бот объедет ближайшую замеченную мину на пути к goal. Мин на пути нет — сама goal.

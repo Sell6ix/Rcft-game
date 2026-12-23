@@ -836,7 +836,8 @@ func death_text() -> String:
 
 
 func result_text(winner: int) -> String:
-	return tr("Раунд за: %s") % game._team_name(winner)
+	var who: Array = game.team_members(winner)
+	return tr("Вы выиграли раунд!") if who == [me()] else tr("Раунд выигран: %s") % game._team_name(winner)
 
 
 ## Чей ход, для полоски под шапкой.

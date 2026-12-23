@@ -1137,7 +1137,7 @@ var _race_reverse := 0.0
 
 
 func _ai_race(delta: float, enemy: Node2D, fire: bool) -> Array:
-	var goal: Vector2 = game.race.ai_avoid(self, game.race.ai_target(peer_id, position))
+	var goal: Vector2 = game.race.ai_avoid(self, game.race.ai_pass(self, game.race.ai_target(peer_id, position)))
 	var diff := wrapf((goal - position).angle() - rotation, -PI, PI)
 	var turn := clampf(diff * 2.5, -1.0, 1.0)
 	var fwd := 1.0 if absf(diff) < 0.6 else (0.5 if absf(diff) < 1.4 else 0.15)
