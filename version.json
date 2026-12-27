@@ -1,7 +1,7 @@
 {
- "version": "0.24.0",
+ "version": "0.24.1",
  "url": "https://github.com/Sell6ix/Rcft-game/raw/claude/project-thread-bh5zi4/rcft_windows.zip",
- "notes": "Режим «Поход», новые боссы, Гран-при и заезд на время, музыка у каждого режима, повторы смерти убраны",
- "size": 49655367,
- "sha256": "96b3d30229d6fbc26699f63b0fa9d1c57c29f2a73adfc55bd0df02fc160225e0"
+ "notes": "«Поход»: второй акт легче, третий труднее",
+ "size": 49655297,
+ "sha256": "8b0b1c818fe65036b1a85fb9311b6c68a6cbdd4534cb95fbdd3f8f4e34b24f59"
 }
