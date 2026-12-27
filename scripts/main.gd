@@ -63,7 +63,6 @@ const UiFit := preload("res://scripts/ui_fit.gd")
 const UiTheme := preload("res://scripts/ui_theme.gd")
 const UpdaterScript = preload("res://scripts/updater.gd")
 const BugScript = preload("res://scripts/bugreport.gd")
-const KillcamScript = preload("res://scripts/killcam.gd")
 const MarketScript = preload("res://scripts/market.gd")
 const TutorialScript = preload("res://scripts/tutorial.gd")
 const RecapScript := preload("res://scripts/recap.gd")
@@ -73,7 +72,6 @@ const ScoreboardScript := preload("res://scripts/scoreboard.gd")
 var scoreboard: Control         # таблица матча (держать Tab)
 var tutorial: Node
 var market: Control
-var killcam: Control
 var updater: Control
 var bugreport: Control
 var mutator_btn: Button
@@ -822,7 +820,7 @@ func _handle_cmdline() -> void:
 			Profile.persist = false
 			Profile.friends = {"Lexa": {"rt": 1064, "m": 41, "w": 22, "k": 310, "lv": 9, "together": 12, "beat": 5, "lost": 7}, "Dimon": {"rt": 968, "m": 18, "w": 6, "k": 95, "lv": 4, "together": 6, "beat": 4, "lost": 2}}
 			get_tree().create_timer(0.8).timeout.connect(func() -> void: progress.open_friends())
-		elif a == "--killcam-demo":
+		elif a == "--death-demo":
 			Profile.persist = false
 			call_deferred("_start_bot_match")
 			get_tree().create_timer(6.5).timeout.connect(func() -> void:
@@ -1085,10 +1083,8 @@ func _clear_world() -> void:
 	world_gen += 1
 	live.clear()
 	zone.stop()
-	if killcam:
-		killcam.reset()
 	for c in world.get_children():
-		if c not in [wall_layer, tank_layer, bullet_layer, fx_layer, cloud_layer, tracks, prop_layer, race, live, live.mover_layer] and c.name != "KillcamGhosts" and not c.has_meta("keep"):
+		if c not in [wall_layer, tank_layer, bullet_layer, fx_layer, cloud_layer, tracks, prop_layer, race, live, live.mover_layer] and not c.has_meta("keep"):
 			world.remove_child(c)
 			c.queue_free()
 	props.clear()
@@ -1465,8 +1461,8 @@ func clear_effects(id: int) -> void:
 
 
 func spawn_tank(id: int, pos: Vector2, rot: float) -> void:
-	if killcam and id == multiplayer.get_unique_id():
-		killcam.stop()
+	if id == multiplayer.get_unique_id():
+		killer_id = 0
 	_burns.erase(id)
 	_poisons.erase(id)
 	_regen_acc.erase(id)
@@ -1582,8 +1578,6 @@ func _fade_hud(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_fade_hud(delta)
-	if killcam and phase == Phase.FIGHT and not cannon.on:
-		killcam.record(delta)
 	if fps_label and fps_label.visible:
 		fps_label.text = "FPS %d" % Engine.get_frames_per_second()
 	shake_amount = maxf(0.0, shake_amount - delta * 30.0)
@@ -1591,7 +1585,7 @@ func _process(delta: float) -> void:
 	hurt_overlay.color.a = maxf(0.0, hurt_overlay.color.a - delta * 1.5)
 	Sfx.listener_pos = camera.get_screen_center_position()
 	var vsz := get_viewport().get_visible_rect().size / camera.zoom
-	view = Rect2(Sfx.listener_pos - vsz / 2.0, vsz).grow(160.0) if not (killcam and killcam.active) else Rect2(-1e6, -1e6, 2e6, 2e6)   # у повтора своя камера
+	view = Rect2(Sfx.listener_pos - vsz / 2.0, vsz).grow(160.0)
 	if pause_open and phase in [Phase.MATCH_OVER, Phase.MENU, Phase.WAITING]:
 		_set_pause(false)
 	_place_messages()
@@ -1624,6 +1618,9 @@ func _process(delta: float) -> void:
 		if phase == Phase.FIGHT or phase == Phase.COUNTDOWN:
 			score_label.text = race.hud_text()
 		death_label.text = "Танк уничтожен — вернётесь на чекпоинт…" if rme and rme.dead and phase == Phase.FIGHT else ""
+	elif mode == "duel" and not cannon.on:
+		var mine: Node2D = tanks.get(multiplayer.get_unique_id())
+		death_label.text = _death_reason() if mine and mine.dead and phase in [Phase.FIGHT, Phase.ROUND_END] else ""
 	var sm: Node2D = score_mode()
 	if sm:
 		if phase == Phase.FIGHT:
@@ -1665,7 +1662,7 @@ func _process(delta: float) -> void:
 				var tl: float = arena.played if arena.endless else maxf(0.0, arena.time_left)
 				score_label.text = (tr("Раунд %d   ") % arena.round_no if arena.rounds_mode else "") + (tr("без конца   ") if arena.endless else "") + "%d:%02d" % [int(tl) / 60, int(tl) % 60]
 		var out_of_lives: bool = arena.lives_per_round > 0 and int(arena.lives.get(multiplayer.get_unique_id(), 1)) <= 0
-		death_label.text = (tr("Танк уничтожен — %s") % (tr("вернётесь, когда союзники отобьют волну") if arena.submode == "coop" else (tr("жизни кончились, ждите конца раунда") if out_of_lives else (tr("зона: возрождений нет, ждите конца") if arena.zone_active and arena.submode == "ffa" else tr("возрождение…"))))) if me and me.dead and phase == Phase.FIGHT else ""
+		death_label.text = (tr("%s — %s") % [_death_reason(), (tr("вернётесь, когда союзники отобьют волну") if arena.submode == "coop" else (tr("жизни кончились, ждите конца раунда") if out_of_lives else (tr("зона: возрождений нет, ждите конца") if arena.zone_active and arena.submode == "ffa" else tr("возрождение…"))))]) if me and me.dead and phase == Phase.FIGHT else ""
 		if death_label.text != "" and spec_id != 0 and tanks.has(spec_id):
 			death_label.text += ControlsScript.kt("\nНаблюдение: %s · ЛКМ / Пробел — следующий") % _spec_name(spec_id)
 	_update_arena_card_screen()
@@ -1907,7 +1904,6 @@ func _update_arena_card_screen() -> void:
 	var dead: bool = tanks.has(me) and tanks[me].dead
 	if not arena.my_perm_offer.is_empty():
 		if _cs_src != "perm" or _cs_opts.is_empty():
-			killcam.stop()   # повтор лежит поверх карточек и съедал бы клики
 			open_card_screen(arena.my_perm_offer, "Раунд окончен — возьмите карточку", "perm", func(i: int) -> void: arena.choose_perm(i))
 		return
 	var calm: bool = dead or arena_tab_open or phase != Phase.FIGHT or (arena.submode == "coop" and arena.intermission) or (arena.submode == "siege" and arena.siege.shop_open)
@@ -1916,7 +1912,6 @@ func _update_arena_card_screen() -> void:
 			var left: int = arena.my_offers.size() - 1
 			var opts: Array = arena.my_offers[0]
 			var title := "Класс танка" if str(opts[0]).begins_with("cls_") else ("Новый класс танка — ветка развития" if str(opts[0]).begins_with("pc_") else "Новая карточка")
-			killcam.stop()   # повтор лежит поверх карточек и съедал бы клики
 			open_card_screen(opts, title + (tr(" (ещё %d)") % left if left > 0 else ""), "arena", func(i: int) -> void: arena.choose(i))
 		return
 	if _cs_src in ["arena", "perm"]:
@@ -3772,11 +3767,7 @@ func rpc_tank_died(id: int, attacker: int = 0) -> void:
 	if id == me:
 		progress.event("death")
 		spec_id = attacker if attacker != me else 0
-		if killcam and attacker != 0 and attacker != me and tanks.has(attacker) and not tutorial.on and not score_mode():
-			get_tree().create_timer(0.4).timeout.connect(func() -> void:
-				# экран карточек уже открыт — повтор закрыл бы его, и клики по карточкам пропадали бы
-				if phase != Phase.MENU and tanks.has(me) and tanks[me].dead and not card_screen_open():
-					killcam.start(me, attacker))
+		killer_id = attacker if attacker != me else 0
 	elif attacker == me and not same_team(id, me):
 		progress.event("kill")
 		if hill.on and mode == "duel" and hill.on_hill(tanks[id].position):
@@ -3926,15 +3917,7 @@ func rpc_show_pick(picks: Dictionary) -> void:
 		pick_row.remove_child(c)
 		c.queue_free()
 	var me := multiplayer.get_unique_id()
-	var mine := picks.has(me)
-	if killcam.active:
-		killcam.hurry()
-		var gen := world_gen
-		await killcam.finished
-		if phase != Phase.PICK or gen != world_gen:
-			return
-		mine = pending_picks.has(me)   # пока шёл повтор, за нас могли уже выбрать
-	if mine:
+	if picks.has(me):
 		var options: Array = picks[me]
 		open_card_screen(options, "Обучение — выберите карточку" if tutorial.on else (score_mode().pick_title() if score_mode() else "Раунд проигран — выберите карточку"), "duel", func(i: int) -> void: rpc_request_pick.rpc_id(1, i))
 		if autopilot:
@@ -4971,6 +4954,7 @@ func siege_ui_step() -> void:
 # ---------- Наблюдение после гибели ----------
 
 var spec_id := 0
+var killer_id := 0          # кто уничтожил мой танк (0 — зона, мина без хозяина, сам себя)
 
 
 func _spec_candidates() -> Array:
@@ -5010,6 +4994,11 @@ func _spectate_next() -> void:
 		return
 	var i := c.find(spec_id)
 	spec_id = int(c[(i + 1) % c.size()])
+
+
+## Строка для погибшего: кто его уничтожил.
+func _death_reason() -> String:
+	return tr("Вас уничтожил: %s") % _spec_name(killer_id) if killer_id != 0 and tanks.has(killer_id) else tr("Танк уничтожен")
 
 
 func _spec_name(id: int) -> String:
@@ -6356,11 +6345,6 @@ func _build_ui() -> void:
 	editor.offset_top = -360
 	editor.offset_right = 640
 	editor.offset_bottom = 360
-	killcam = KillcamScript.new()
-	killcam.game = self
-	ui.add_child(killcam)
-	killcam.setup()
-	UiFit.frame(killcam, true)
 	bugreport = BugScript.new()
 	bugreport.game = self
 	ui.add_child(bugreport)
@@ -7063,11 +7047,6 @@ func _clean_st(st: Variant) -> Dictionary:
 		return {}
 	return {"m": clampi(int(st.get("m", 0)), 0, 1000000), "w": clampi(int(st.get("w", 0)), 0, 1000000),
 		"k": clampi(int(st.get("k", 0)), 0, 10000000), "lv": clampi(int(st.get("lv", 1)), 1, 999)}
-
-
-## В автотестах killcam выключен (кроме --killcam-test).
-func autotest_killcam_off() -> bool:
-	return autotest and not OS.get_cmdline_user_args().has("--killcam-test")
 
 
 # ---------- Ники ботов ----------

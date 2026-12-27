@@ -103,7 +103,6 @@ var vsync := true
 var fx_low := false         # упрощённые эффекты (для слабых ПК)
 var shake_on := true
 var show_fps := false
-var killcam_on := true
 var emotes_on := true       # показывать фразы и смайлики других игроков
 var colorblind := false     # режим для дальтоников: палитра Окабэ–Ито + значки-фигуры над танками
 var ui_scale := 1.0         # размер игрового интерфейса (HUD, ники над танками), 0.8–1.3
@@ -155,7 +154,6 @@ func _ready() -> void:
 		fx_low = bool(cfg.get_value("s", "fx_low", false))
 		shake_on = bool(cfg.get_value("s", "shake_on", true))
 		show_fps = bool(cfg.get_value("s", "show_fps", false))
-		killcam_on = bool(cfg.get_value("s", "killcam_on", true))
 		emotes_on = bool(cfg.get_value("s", "emotes_on", true))
 		colorblind = bool(cfg.get_value("s", "colorblind", false))
 		ui_scale = clampf(float(cfg.get_value("s", "ui_scale", default_ui_scale())), 0.8, 1.3)
@@ -231,7 +229,7 @@ func save() -> void:
 	cfg.set_value("s", "tour", tour)
 	cfg.set_value("s", "roulette", roulette)
 	cfg.set_value("s", "fav_modes", fav_modes)
-	for k in ["lang", "fps_cap", "vsync", "fx_low", "shake_on", "show_fps", "killcam_on", "emotes_on", "colorblind", "ui_scale"]:
+	for k in ["lang", "fps_cap", "vsync", "fx_low", "shake_on", "show_fps", "emotes_on", "colorblind", "ui_scale"]:
 		cfg.set_value("s", k, get(k))
 	cfg.set_value("s", "rating", rating)
 	cfg.set_value("s", "friends", friends)

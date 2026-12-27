@@ -11,7 +11,7 @@ func _snap() -> Dictionary:
 	var out := {}
 	var objs := {"main": game, "arena": game.arena, "siege": game.arena.siege, "poly": game.arena.poly, "race": game.race,
 		"football": game.football, "hill": game.hill, "cannon": game.cannon, "live": game.live, "zone": game.zone,
-		"rules": game.rules, "killcam": game.killcam, "tour": game.tour, "recap": game.recap, "camera": game.camera,
+		"rules": game.rules, "tour": game.tour, "recap": game.recap, "camera": game.camera,
 		"emotes": game.emotes, "pings": game.pings, "scoreboard": game.scoreboard}
 	for k in objs:
 		var o: Object = objs[k]
@@ -154,7 +154,7 @@ func run(spec: String) -> void:
 		res.append(one)
 		if n == list.size() - 1:
 			break
-		# играем: карточки каждому, немного боя, смерть, повтор убийства
+		# играем: карточки каждому, немного боя, смерть
 		for id in game.players.duplicate():
 			if not game.stats.has(id):
 				continue

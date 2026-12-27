@@ -56,7 +56,6 @@ func start(n: int, only: Array, lvl: int) -> void:
 		if i % shard[1] == shard[0]:
 			pairs.append(all[i])
 	game.world.visible = false
-	game.killcam.set_process(false)
 	game.arena.poly.lab = self
 	game.arena.host_start([1], "poly", 1)
 	await get_tree().create_timer(0.5).timeout

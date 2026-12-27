@@ -421,10 +421,6 @@ func test_duel() -> void:
 	game.debug_god = false
 	game.host_damage(multiplayer.get_unique_id(), 9999.0, game.BOT_ID)
 	await wait(0.3)
-	if game.killcam.active:
-		await screen("повтор гибели")
-		await btn(JOY_BUTTON_B)
-		ok("дуэль: B пропускает повтор", not game.killcam.active)
 	await take_card("дуэль")
 	# конец матча
 	ok("дуэль: второй раунд", await fight(15.0))
@@ -796,7 +792,7 @@ func test_tour() -> void:
 	await wait(0.3)
 	ok("турнир: закончен раньше", tour.finished() and tour.plan.size() == 2)
 	await screen("турнир финал")
-	game.debug_god = true   # иначе стоящий танк успевают уничтожить, и повтор гибели встаёт поверх паузы
+	game.debug_god = true   # иначе стоящий танк успевают уничтожить
 	await press(tour._btns["more"])
 	ok("турнир: продолжен с тем же счётом", await fight(15.0) and tour.plan.size() == 5 and tour.idx == 2 and tour.points[1] >= 6)
 	await quit_to_menu("турнир")

@@ -709,13 +709,6 @@ func _host_no_humans(delta: float) -> bool:
 	return true
 
 
-## Вернётся ли танк через пару секунд (знают все копии игры, не только хост).
-func _respawn_soon(id: int) -> bool:
-	if submode == "coop" or submode == "ffa" and zone_active:
-		return false
-	return lives_per_round == 0 or submode != "ffa" or int(lives.get(id, 0)) > 0
-
-
 func _host_respawns() -> void:
 	var now := clock
 	for id in _respawn_at.keys():
@@ -869,7 +862,7 @@ func rpc_arena_respawn(id: int, pos: Vector2, reset: bool) -> void:
 	t.set_growth(k, wag)
 	if id == multiplayer.get_unique_id():
 		game.center_label.text = ""
-		game.killcam.stop()   # танк уже в бою — повтор не должен закрывать экран
+		game.killer_id = 0
 	game.refresh_arena_hud()
 
 

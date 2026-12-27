@@ -276,9 +276,6 @@ func _physics_process(delta: float) -> void:
 		_cards(delta)
 		return
 	_cards_n = -1
-	if game.killcam.active:
-		hands.release()
-		return
 	if game.round_panel.visible and not game.over_panel.visible:   # «Арена»: пауза между раундами
 		_between(delta)
 		return

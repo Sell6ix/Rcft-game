@@ -67,7 +67,6 @@ func start(n: int, only: Array = []) -> void:
 	idx = 0
 	# рисовать нечего и некому: так стенд считает заметно быстрее
 	game.world.visible = false
-	game.killcam.set_process(false)
 	_begin_config()
 
 

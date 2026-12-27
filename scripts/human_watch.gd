@@ -74,11 +74,6 @@ func _physics_process(delta: float) -> void:
 		return
 	t += delta
 	add("t_" + str(game.Phase.keys()[game.phase]).to_lower(), delta)
-	if game.killcam.active:
-		add("t_killcam", delta)
-		var mt := me()
-		if mt and not mt.dead and game.phase == game.Phase.FIGHT:
-			add("t_blind", delta)          # танк уже в бою, а экран закрыт повтором
 	_labels(delta)
 	_overlaps(delta)
 	if game.phase != _phase:

@@ -66,7 +66,7 @@ var clock := 0.0
 var movers: Array = []        # [{body, r, to, t, ph, size, pos, vel}]
 var gates: Array = []         # точки; пара — соседние номера (0–1, 2–3)
 var belts: Array = []
-var mover_layer: Node2D       # стены рисуются отдельно: в повторе гибели их показывают в прошлом времени
+var mover_layer: Node2D       # стены рисуются отдельным слоем
 var _sync_t := 0.0
 
 
@@ -718,7 +718,7 @@ func _draw_gate(p: Vector2, i: int) -> void:
 		draw_circle(c, 2.4, Color.WHITE)
 
 
-## Движущиеся стены в момент t (в игре — сейчас, в повторе гибели — тогда).
+## Движущиеся стены в момент t .
 func draw_movers(ci: CanvasItem, t: float) -> void:
 	for m in movers:
 		var s: Vector2 = m["size"]
