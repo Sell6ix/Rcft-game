@@ -4,7 +4,7 @@ extends Node
 
 const Sim := preload("res://scripts/cannon_sim.gd")
 const Mode := preload("res://scripts/cannon.gd")
-const ALL := ["sim", "kinds", "odd", "turn", "mouse", "cards", "bots"]
+const ALL := ["sim", "kinds", "odd", "new", "turn", "mouse", "cards", "bots"]
 
 var game: Node
 var fails := 0
@@ -119,10 +119,7 @@ func test_sim() -> void:
 		var b := a.duplicate()
 		var packed: Dictionary = bytes_to_var(var_to_bytes(r))
 		for e in packed["events"]:
-			if e[1] == "boom":
-				Sim.carve(b, Vector2i(e[2]), e[4])
-			elif e[1] == "pile":
-				Sim.pile(b, Vector2i(e[2]), e[3])
+			Sim.reshape(b, e)
 		if b != sim.h:
 			diff += 1
 	ok("земля после показа совпадает с расчётом, 60 выстрелов", diff == 0, diff)
@@ -140,7 +137,7 @@ func test_kinds() -> void:
 		var hit := total(r, 2)
 		var own := total(r, 1)
 		var t: float = r["len"] / 60.0
-		ok("%s: точный выстрел" % Sim.KINDS[k]["name"], (hit > 8 or k in ["dirt", "needle", "mole", "beam", "clock", "jump"]) and own == 0 and t < 11.0, "урон %d, себе %d, %.1f с, снарядов %d, взрывов %d" % [hit, own, t, r["shells"].size(), r["events"].filter(func(e): return e[1] == "boom").size()])
+		ok("%s: точный выстрел" % Sim.KINDS[k]["name"], (hit > 8 or k in ["dirt", "needle", "mole", "beam", "clock", "jump", "dome", "swap", "chute"]) and own == 0 and t < 11.0, "урон %d, себе %d, %.1f с, снарядов %d, взрывов %d" % [hit, own, t, r["shells"].size(), r["events"].filter(func(e): return e[1] == "boom").size()])
 		ok("%s: снаряды закончились" % Sim.KINDS[k]["name"], r["shells"].all(func(x): return x.has("end")))
 	var m := fire(flat(600), shot("mole", -0.85, power_to(flat(600), shot("mole", -0.85, 1.0), 840.0)))
 	ok("Крот: достаёт из-под земли", total(m, 2) > 15, total(m, 2))
@@ -163,11 +160,11 @@ func test_odd() -> void:
 	var good := true
 	for i in 200:
 		var kit := Sim.kit(i)
-		good = good and kit.size() == 8 and kit == Sim.kit(i)
+		good = good and kit.size() == 9 and kit == Sim.kit(i)
 		for k in kit:
 			good = good and kit.count(k) == 1
 			seen[k] = true
-	ok("набор раунда: восемь разных, одинаков при одном seed, выпадает всё", good and seen.size() == 16, seen.size())
+	ok("набор раунда: девять разных, одинаков при одном seed, выпадает всё", good and seen.size() == 24, seen.size())
 	# «Бумеранг»: за стеной, попадает сзади
 	var wall := flat(600)
 	for i in range(350, 400):
@@ -224,6 +221,100 @@ func test_odd() -> void:
 	m.rpc_script({"shells": [], "events": [[1, "plant", {"x": 800.0, "o": 1, "dmg": 60.0, "r": 90.0, "left": 1}]], "len": 3}, {})
 	ok("Будильник: лежит на карте", await until(func(): return m.bombs.size() == 1, 2.0))
 	ok("Будильник: взорвался и убран", await until(func(): return m.bombs.is_empty(), 60.0))
+	game._show_menu("")
+
+
+## Оружие второй партии: «Дальнобой», «Парашют», «Бур», «Утюг», «Паучок», «Зонт», «Рокировка», «Громовержец».
+func test_new() -> void:
+	var low := shot("far", -0.6, 60.0)
+	low["p"] = power_to(flat(600), low, 900.0)
+	var high := shot("far", -1.25, 60.0)
+	high["p"] = power_to(flat(600), high, 900.0)
+	var dl := total(fire(flat(600), low), 2)
+	var dh := total(fire(flat(600), high), 2)
+	ok("Дальнобой: навесом больнее", dh > 45 and dl < 32, "%d и %d" % [dl, dh])
+	var s := shot("chute", -1.0, 60.0)
+	s["p"] = power_to(flat(600), s, 900.0, 5.0)
+	var r := fire(flat(600), s, 900.0, 5.0)
+	ok("Парашют: прицел учитывает ветер, взрыв большой", total(r, 2) > 35 and r["shells"].size() == 2, total(r, 2))
+	var x5: float = r["shells"][1]["pts"][-1].x
+	r = fire(flat(600), s, 900.0, -5.0)
+	ok("Парашют: ветер уносит далеко", x5 - r["shells"][1]["pts"][-1].x > 250.0, x5 - r["shells"][1]["pts"][-1].x)
+	# «Бур»: холм между танками, выстрел почти прямой
+	var hill := flat(600)
+	for i in range(300, 390):
+		hill[i] = 480
+	s = shot("drill", -0.06, 95.0)
+	r = fire(hill, s, 880.0)
+	ok("Бур: насквозь через холм", total(r, 2) > 30 and total(fire(hill, shot("ball", -0.06, 95.0), 880.0), 2) == 0, total(r, 2))
+	ok("Бур: проход остаётся", r["events"].filter(func(e): return e[1] == "bore").size() > 8)
+	# «Утюг»: танк на столбе падает вместе с ним
+	var peak := flat(700)
+	for i in range(430, 471):
+		peak[i] = 480
+	var sim := Sim.new()
+	s = shot("iron", -1.0, 60.0, 300.0, 700.0)
+	s["p"] = power_to(peak, s, 900.0)
+	r = sim.simulate(peak, {1: {"x": 300.0, "y": 700.0}, 2: {"x": 900.0, "y": 480.0}}, [s], 0.0, 5, 1.0, foe)
+	ok("Утюг: вершина срезана, танк упал", sim.h[450] > 600 and r["events"].any(func(e): return e[1] == "fall" and e[2] == 2), "%d, урон %d" % [sim.h[450], total(r, 2)])
+	var pit := flat(500)
+	for i in range(430, 471):
+		pit[i] = 700
+	Sim.flatten(pit, Vector2i(900, 700), 170)
+	ok("Утюг: яма засыпана", pit[450] < 580 and pit[300] == 500, pit[450])
+	# «Паучок»: недолёт и холм на пути
+	var up := flat(600)
+	for i in range(330, 460):
+		up[i] = 600 - (i - 330)
+	s = shot("spider", -0.9, 60.0)
+	s["p"] = power_to(up, s, 700.0)
+	r = fire(up, s, 880.0)
+	ok("Паучок: добежал в гору", total(r, 2) > 20, total(r, 2))
+	ok("Паучок: далеко не бегает", total(fire(flat(600), s, 1250.0), 2) == 0)
+	# «Громовержец»: рядом с танком столб — бьёт в столб; нет столба — в танк
+	s = shot("bolt", -0.85, 60.0)
+	s["p"] = power_to(flat(600), s, 830.0)
+	ok("Громовержец: бьёт того, кто выше", total(fire(flat(600), s), 2) > 30, total(fire(flat(600), s), 2))
+	var pole := flat(600)
+	for i in range(385, 392):
+		pole[i] = 500
+	ok("Громовержец: громоотвод спасает", total(fire(pole, s), 2) == 0)
+	# «Рокировка»
+	sim = Sim.new()
+	s = shot("swap", -0.85, 60.0)
+	s["p"] = power_to(flat(600), s, 960.0)
+	r = sim.simulate(flat(600), {1: {"x": 300.0, "y": 600.0}, 2: {"x": 900.0, "y": 600.0}}, [s], 0.0, 5, 1.0, foe)
+	ok("Рокировка: поменялись местами", sim.tanks[1]["x"] == 900.0 and sim.tanks[2]["x"] == 300.0 and total(r, 2) == 0)
+	s["p"] = power_to(flat(600), s, 1150.0)
+	ok("Рокировка: промах ничего не меняет", not fire(flat(600), s)["events"].any(func(e): return e[1] == "jump"))
+	# «Зонт»
+	var dome := [{"x": 900.0, "o": 2, "r": 78, "left": 2}]
+	var body := {1: {"x": 300.0, "y": 600.0}, 2: {"x": 900.0, "y": 600.0}}
+	s = shot("ball", -0.85, 60.0)
+	s["p"] = power_to(flat(600), s, 900.0)
+	r = Sim.new().simulate(flat(600), body, [s], 0.0, 5, 1.0, foe, [], dome)
+	ok("Зонт: снаряд пойман", total(r, 2) == 0 and r["events"].size() == 1 and dome[0]["left"] == 2, r["events"])
+	s["k"] = "triple"
+	r = Sim.new().simulate(flat(600), body, [s], 0.0, 5, 1.0, foe, [], [{"x": 900.0, "o": 2, "r": 78, "left": 2}])
+	ok("Зонт: третий снаряд проходит", r["events"].filter(func(e): return e[1] == "block").size() == 2 and r["events"].any(func(e): return e[1] == "boom"))
+	var own := shot("ball", -0.85, 60.0, 900.0)
+	own["id"] = 2
+	r = Sim.new().simulate(flat(600), body, [own], 0.0, 5, 1.0, foe, [], dome)
+	ok("Зонт: свои снаряды вылетают", not r["events"].any(func(e): return e[1] == "block"))
+	r = fire(flat(600), shot("dome", -PI / 2.0, 14.0))
+	ok("Зонт: выстрел вверх накрывает себя", r["events"].size() == 1 and absf(r["events"][0][2]["x"] - 300.0) < 5.0)
+	# то же в игре
+	var m := await start(1)
+	await until(func(): return m.my_turn(), 40.0)
+	m.stage = "fly"
+	m.rpc_script({"shells": [], "events": [[1, "dome", {"x": 800.0, "o": 1, "r": 78, "left": 2}], [2, "block", Vector2(800, 400), 800.0]], "len": 4}, {})
+	await wait(0.15)
+	ok("Зонт: стоит и считает снаряды", m.domes.size() == 1 and m.domes[0]["left"] == 1, m.domes)
+	m._apply([3, "block", Vector2(800, 400), 800.0])
+	ok("Зонт: второй снаряд его снимает", m.domes.is_empty())
+	ok("на раунд десять клеток", m.ammo[1].size() == 10, m.ammo[1].keys())
+	await key(KEY_0)
+	ok("клавиша 0 — десятая клетка", m.aim[1]["k"] == m.ammo[1].keys()[9] or not m.can_prepare(), m.aim[1]["k"])
 	game._show_menu("")
 
 
@@ -412,7 +503,36 @@ func test_bots() -> void:
 			await get_tree().process_frame
 		res.append([first, third])
 		game._show_menu("")
-	ok("боты: чем сложнее, тем точнее; пристреливаются", res[0][0] < res[1][0] and res[1][0] < res[2][0] and res[0][1] > res[0][0], "урон за выстрел [первый, третий]: %s" % [res])
+	# побитый бот накрывается «Зонтом», бот в яме отбирает гору «Рокировкой»
+	game.bot_skill = 2
+	for k in ["dome", "swap"]:
+		var m := await start(1)
+		var b: int = game.BOT_ID
+		var used := 0
+		for i in 12:
+			seed(i)
+			m.build_round(i + 1, i * 17 + 3)
+			m.stage = "test"
+			m.wind = 3
+			m.ammo[b] = {"ball": -1, k: 1}
+			var me: Node2D = game.tanks[1]
+			var bot_t: Node2D = game.tanks[b]
+			if k == "dome":
+				bot_t.hp = 25.0
+			else:
+				var hh: PackedInt32Array = m.h.duplicate()
+				for q in Sim.N:
+					hh[q] = 480 if absf(q * Sim.STEP - me.position.x) < 60.0 else 720
+				m.h = hh
+				for t in [me, bot_t]:
+					t.put(t.position.x, Sim.rest_y(hh, t.position.x))
+			var bot: RefCounted = Mode.BotScript.new(m, b)
+			while not bot.done:
+				bot.step(1.0 / 60.0)
+			used += int(m.aim[b]["k"] == k)
+		ok("боты применяют «%s»" % Sim.KINDS[k]["name"], used >= 3, "%d из 12" % used)
+		game._show_menu("")
+	ok("боты: чем сложнее, тем точнее; пристреливаются", res[0][0] < res[1][0] and res[1][0] < res[2][0] and res[1][1] > res[1][0], "урон за выстрел [первый, третий]: %s" % [res])
 	game.bot_skill = 1
 
 

@@ -41,6 +41,7 @@ var script_now: Dictionary = EMPTY
 var play_t := 0.0                  # такт сценария
 var ev_i := 0
 var bombs: Array = []              # «Будильники» на земле: {x, o, dmg, r, left}
+var domes: Array = []              # «Зонты» на карте: {x, o, r, left} — left снарядов ещё поймает
 var stuck: Dictionary = {}         # id → true: в «Киселе», пока не выстрелит
 var salvo := false                 # «залпом»: все целятся одновременно
 
@@ -118,6 +119,7 @@ func reset_round() -> void:
 	_last_words.clear()
 	last_trace = {}
 	bombs = []
+	domes = []
 	stuck = {}
 	_drag = false
 
@@ -437,7 +439,7 @@ func _host_launch() -> void:
 	var sim := Sim.new()
 	sim.fuse = 1 if salvo else maxi(1, alive().size() - 1)
 	var due: Array = [] if used.is_empty() else bombs.filter(func(b): return b["left"] <= 1)
-	var d := sim.simulate(h, _bodies(), _shots.values(), wind, randi(), damage_mult(), _foe, due)
+	var d := sim.simulate(h, _bodies(), _shots.values(), wind, randi(), damage_mult(), _foe, due, domes)
 	rpc_script.rpc(d, used)
 
 
@@ -539,7 +541,7 @@ func hidden(a: Vector2, b: Vector2) -> bool:
 
 ## Задания и достижения: что мой снаряд сделал врагам.
 func _credit(e: Array) -> void:
-	if e[1] in ["boom", "push"]:
+	if e[1] in ["boom", "push", "flat"]:
 		for id in game.tanks:
 			if absf(game.tanks[id].position.x - e[2].x) < float(e[4]) + 20.0:
 				_shook[id] = e[3]
@@ -566,9 +568,9 @@ func _credit(e: Array) -> void:
 
 func _apply(e: Array) -> void:
 	_credit(e)
+	Sim.reshape(h, e)
 	match e[1]:
 		"boom":
-			Sim.carve(h, Vector2i(e[2]), e[4])
 			view.boom(e[2], e[4], str(e[6]))
 			if str(e[6]) == "clock":
 				bombs = bombs.filter(func(b): return b["left"] > 0 or absf(b["x"] - e[2].x) > 1.0)
@@ -602,8 +604,24 @@ func _apply(e: Array) -> void:
 				t.put(e[3], Sim.rest_y(h, e[3]))
 				view.ring(t.position, 60.0, false)
 		"pile":
-			Sim.pile(h, Vector2i(e[2]), e[3])
 			view.dust(e[2], e[3])
+		"flat":
+			view.dust(e[2], e[4])
+			_host_hurt(e[5], e[3])
+		"bore":
+			view.bore(e[2])
+		"bolt":
+			view.bolt(e[2])
+		"dome":
+			domes = domes.filter(func(d): return absf(d["x"] - e[2]["x"]) > 1.0)
+			domes.append(e[2].duplicate())
+			view.ring(Vector2(e[2]["x"], Sim.ground(h, e[2]["x"])), e[2]["r"], false)
+		"block":
+			for d in domes:
+				if absf(d["x"] - e[3]) < 1.0:
+					d["left"] -= 1
+			domes = domes.filter(func(d): return d["left"] > 0)
+			view.block(e[2])
 		"fire":
 			view.fire(e[4])
 			_host_hurt(e[5], e[3], true)
@@ -799,10 +817,11 @@ func _unhandled_input(ev: InputEvent) -> void:
 		var kc: int = ev.physical_keycode
 		if kc in [game.ControlsScript.primary("fire"), KEY_ENTER, KEY_KP_ENTER]:
 			fire()
-		elif kc >= KEY_1 and kc <= KEY_9:
+		elif kc >= KEY_0 and kc <= KEY_9:
 			var list: Array = ammo.get(me(), {}).keys()
-			if kc - KEY_1 < list.size():
-				pick(list[kc - KEY_1])
+			var i := posmod(kc - KEY_1, 10)          # «0» — десятая клетка
+			if i < list.size():
+				pick(list[i])
 		elif kc == game.ControlsScript.primary("ability"):
 			pick_next(1)
 		elif kc == KEY_Q:

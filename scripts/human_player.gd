@@ -991,7 +991,7 @@ func _cannon(_delta: float) -> void:
 		var full: Array = kinds.filter(func(x): return c.has_ammo(m.peer_id, x))
 		var k: String = "ball" if who == "cheese" or randf() < 0.3 else full[randi() % full.size()]
 		if k != c.aim[m.peer_id]["k"]:
-			await hands.tap(KEY_1 + kinds.find(k))
+			await hands.tap(KEY_0 + posmod(kinds.find(k) + 1, 10))
 			await hands.wait(0.3)
 			if c.aim[m.peer_id]["k"] != k:
 				watch.note("снаряд не выбрался", k)
