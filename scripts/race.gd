@@ -674,6 +674,8 @@ func _host_gp_end() -> void:
 	if game.autotest:
 		print("[gp] заезд %d/%d %s: %s очки %s" % [game.round_num, gp_tracks(), cur()["name"], order, pts])
 	game.progress.give(order[0], "race_win")
+	if _tail.get(order[0], false):
+		game.progress.give(order[0], "race_tail")
 	rpc_gp_result.rpc(order, pts)
 	game._host_finish_round(int(game.teams[order[0]]))
 

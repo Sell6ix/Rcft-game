@@ -229,6 +229,7 @@ func _hill() -> void:
 # ---------- Гонки ----------
 
 func _race() -> void:
+	game.race_kind = 1   # заезды до побед: победа сразу на финише
 	game._start_bot_race()
 	await fight()
 	freeze_others()
@@ -255,6 +256,16 @@ func _race() -> void:
 	r.next_cp[me] = 0
 	await frames(3)
 	ok("гонки: победа из хвоста", stat("race_win") == 1 and stat("race_tail") == 1)
+	# Гран-при: заезд засчитывается, когда доехали все или вышло время
+	game._show_menu("")
+	await frames(5)
+	game.race_kind = 0
+	game._start_bot_race()
+	await fight()
+	r._finished = [me]
+	r._tail = {me: true}
+	r._host_gp_end()
+	ok("Гран-при: победа из хвоста", stat("race_win") == 2 and stat("race_tail") == 2, "%d %d" % [stat("race_win"), stat("race_tail")])
 	game._show_menu("")
 	await frames(5)
 
