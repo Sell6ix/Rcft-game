@@ -74,6 +74,8 @@ var scoreboard: Control         # таблица матча (держать Tab)
 var tutorial: Node
 var market: Control
 var updater: Control
+const OnlineView = preload("res://scripts/online_view.gd")
+var online_view: ColorRect
 var bugreport: Control
 var mutator_btn: Button
 var recap_box: VBoxContainer
@@ -93,6 +95,8 @@ const MapEditorScript := preload("res://scripts/editor.gd")
 const ControlsScript := preload("res://scripts/controls.gd")
 const SettingsScript := preload("res://scripts/settings.gd")
 const ProgressScript := preload("res://scripts/progress.gd")
+const TouchScript := preload("res://scripts/touch.gd")
+const PhoneUi := preload("res://scripts/phone_ui.gd")
 const PadNavScript := preload("res://scripts/pad_nav.gd")
 const NetDiagScript := preload("res://scripts/net_diag.gd")
 const PingsScript := preload("res://scripts/pings.gd")
@@ -178,6 +182,7 @@ var status_label: Label
 var ip_edit: LineEdit
 var steam_host_btn: Button
 var ip_panel: ColorRect
+var phone_ui: Node           # только при управлении пальцами
 var lobby_panel: Control
 var lobby_label: Label          # мутатор недели в левой колонке лобби
 var lobby_players: VBoxContainer
@@ -217,6 +222,7 @@ const OVER_FONT := 30
 var pause_panel: Control
 var settings_panel: Control
 var pad_nav: Node
+var touch: Control            # управление пальцами (touch.gd), на компьютере выключено
 var help_label: Label         # строка управления внизу меню
 var pad_aiming := false   # прицел правым стиком; движение мыши возвращает прицел мышью
 var hint_panel: Control
@@ -377,6 +383,8 @@ func _ready() -> void:
 		lobby_status.text = t)
 	Net.hosting_started.connect(_on_hosting_started)
 	Net.invited.connect(_on_invited)
+	if ControlsScript.touch:
+		refresh_key_hints()
 	_handle_cmdline()
 	_show_menu("")
 
@@ -447,7 +455,11 @@ func _handle_cmdline() -> void:
 			var spec := a.substr(12) if a.length() > 12 else "duel:2"
 			autostart_mode = spec.split(":")[0]
 			autostart_players = int(spec.split(":")[1]) if spec.contains(":") else 2
-			call_deferred("_on_host_ip")
+			if Net.relay_test:
+				Net.hosting_started.connect(func() -> void: print("[relay] код %s" % Net.room_code))
+				call_deferred("join_room", "")
+			else:
+				call_deferred("_on_host_ip")
 		elif a == "--test-quick-host":
 			autotest = true
 			autopilot = true
@@ -730,6 +742,13 @@ func _handle_cmdline() -> void:
 			ct.game = self
 			add_child(ct)
 			ct.call_deferred("run" if a == "--cards-test" else "demo")
+		elif a == "--touch-test" or a.begins_with("--touch-test="):
+			var tt: Node = load("res://scripts/touch_tests.gd").new()
+			tt.game = self
+			tt.only = a.substr(13)
+			tt.shots = OS.get_cmdline_user_args().has("--touch-shots")
+			add_child(tt)
+			tt.call_deferred("run")
 		elif a == "--pad-test" or a.begins_with("--pad-test="):
 			# проверка геймпада: все экраны и режимы проходятся только событиями геймпада
 			Profile.persist = false
@@ -1621,6 +1640,7 @@ func _fade_hud(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_fade_hud(delta)
+	_tick_room(delta)
 	if fps_label and fps_label.visible:
 		fps_label.text = "FPS %d" % Engine.get_frames_per_second()
 	shake_amount = maxf(0.0, shake_amount - delta * 30.0)
@@ -1908,6 +1928,9 @@ func _mark_others_picks() -> void:
 
 
 func _refresh_pick_hint() -> void:
+	if ControlsScript.touch and not ControlsScript.pad:
+		pick_hint.text = tr("Коснитесь карточки, затем «Взять»")
+		return
 	pick_hint.text = tr("Крестовина — выбрать карточку, A — взять") if ControlsScript.pad else tr("Выберите карточку (клик или 1–%d), затем «Взять» / Enter") % _cs_opts.size()
 
 
@@ -4537,6 +4560,9 @@ func _start_netlog() -> void:
 func _on_join_ip() -> void:
 	Net.leave()
 	var addr := ip_edit.text.strip_edges()
+	if Net.relay_available() and Net.is_code(addr):   # код комнаты; так же работает «Вернуться в матч»
+		join_room(addr)
+		return
 	if addr == "":
 		addr = "127.0.0.1"
 	if addr.is_valid_int() and addr.length() >= 15:
@@ -4723,7 +4749,38 @@ func _on_connected_to_server() -> void:
 
 
 func _on_connection_failed() -> void:
-	_back_to_menu("Не удалось подключиться: хост недоступен или матч уже идёт.")
+	_back_to_menu(Net.relay_error if Net.relay_error != "" else "Не удалось подключиться: хост недоступен или матч уже идёт.")
+	Net.relay_error = ""
+
+
+## Комната по интернету: пустой код — создать свою.
+func join_room(code: String) -> void:
+	Net.leave()
+	if code == "":
+		Net.host_relay(Net.room_public)
+	elif Net.join_relay(code):
+		_show_lobby(false)
+
+
+## Кнопка в лобби: приглашение Steam или код комнаты (касание копирует).
+func _on_invite() -> void:
+	if Net.mode == "relay":
+		DisplayServer.clipboard_set(Net.room_code)
+		lobby_status.text = "Код скопирован. Отправьте его друзьям: «Играть онлайн», затем «Войти по коду»."
+	else:
+		Net.invite_friend()
+
+
+var _room_t := 0.0
+
+
+## Хост комнаты раз в секунду обновляет строку в списке открытых игр (отправка — только если что-то изменилось).
+func _tick_room(delta: float) -> void:
+	_room_t += delta / Engine.time_scale
+	if Net.mode != "relay" or _room_t < 1.0:
+		return
+	_room_t = 0.0
+	Net.room_meta({"name": my_name(), "mode": MENU_MODES[lobby_mode][0], "n": _lobby_humans().size(), "max": MAX_PLAYERS, "open": phase == Phase.WAITING})
 
 
 func _on_server_disconnected() -> void:
@@ -5430,9 +5487,10 @@ func _fit_ui_root() -> void:
 	if hud != null:
 		var k := s / sm
 		hud.set_anchors_preset(Control.PRESET_TOP_LEFT)
-		hud.position = Vector2.ZERO
+		var side: Vector2 = TouchScript.side_margins(vs) / sm   # вырез камеры и скруглённые углы телефона
+		hud.position = Vector2(side.x, 0.0)
 		hud.scale = Vector2(k, k)
-		hud.size = ui.size / k
+		hud.size = Vector2(ui.size.x - side.x - side.y, ui.size.y) / k
 
 
 var fps_label: Label
@@ -5536,7 +5594,8 @@ func _show_lobby(is_host: bool) -> void:
 	lobby_start_btn.visible = is_host
 	lobby_wait_label.visible = not is_host
 	_refresh_settings()
-	invite_btn.visible = is_host and Net.mode == "steam"
+	invite_btn.visible = is_host and Net.mode == "steam" or Net.mode == "relay"
+	invite_btn.text = tr("Код комнаты: %s") % (Net.room_code.left(3) + " " + Net.room_code.right(3)) if Net.mode == "relay" else "Пригласить друга в Steam"
 	_refresh_map_btns()
 	_refresh_lobby()
 
@@ -5814,6 +5873,8 @@ func _refresh_poly_panel() -> void:
 		b.text = "%d  %-18s %s" % [i + 1, tr(arena.poly.STATS[i][1]), bar]
 		b.disabled = pts <= 0 or n >= arena.poly.STAT_MAX
 	poly_rows[9].visible = arena.poly.can_rebuild(me)
+	if ControlsScript.touch:
+		poly_panel.visible = pts > 0 or poly_rows[9].visible   # на телефоне место дороже: видна, когда есть что нажать
 
 
 func _cards_text(id: int) -> String:
@@ -5926,7 +5987,39 @@ func _card_box(parent: Control, sep: int, min_w := 420) -> VBoxContainer:
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", sep)
 	p.add_child(box)
+	if ControlsScript.touch:
+		PhoneUi.zoom_box(p)
 	return box
+
+
+## Телефон: внизу лежат пальцы, поэтому списки и панели переезжают наверх, а кнопки прокачки крупнее.
+func _phone_layout() -> void:
+	touch = TouchScript.new()
+	touch.name = "Touch"
+	touch.game = self
+	hud.add_child(touch)
+	hud.move_child(touch, 0)
+	phone_ui = PhoneUi.new()
+	phone_ui.game = self
+	add_child(phone_ui)
+	for l in [cards_left, cards_right]:
+		l.anchor_top = 0.0
+		l.anchor_bottom = 0.0
+		l.offset_top = 84.0
+		l.offset_bottom = 320.0
+		l.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	siege_panel.anchor_top = 0.0
+	siege_panel.anchor_bottom = 0.0
+	siege_panel.offset_top = 78.0
+	siege_panel.offset_bottom = 188.0
+	poly_panel.anchor_top = 0.0
+	poly_panel.anchor_bottom = 0.0
+	poly_panel.grow_vertical = Control.GROW_DIRECTION_END
+	poly_panel.offset_top = 146.0
+	poly_panel.offset_bottom = 146.0
+	for i in range(1, poly_rows.size()):
+		poly_rows[i].custom_minimum_size = Vector2(300, 36)
+		poly_rows[i].add_theme_font_size_override("font_size", 16)
 
 
 func _build_ui() -> void:
@@ -5954,7 +6047,7 @@ func _build_ui() -> void:
 	title.size = Vector2(600, 74)
 	menu_panel.add_child(title)
 	var sub := _make_label(18)
-	sub.text = "выберите режим — сыграть одному с ботами, или соберите друзей в лобби (Steam / IP)"
+	sub.text = ControlsScript.kt("выберите режим — сыграть одному с ботами, или соберите друзей в лобби (Steam / IP)")
 	sub.modulate = Color(1, 1, 1, 0.65)
 	sub.position = Vector2(0, 76)
 	sub.size = Vector2(1280, 26)
@@ -6019,13 +6112,21 @@ func _build_ui() -> void:
 	bar.position = Vector2(0, 610)
 	bar.size = Vector2(1280, 60)
 	menu_panel.add_child(bar)
-	var online := _bar_button("Играть онлайн", 170, Color("3fae5a"), _quick_play)
+	var online := _bar_button("Играть онлайн", 170, Color("3fae5a"), func() -> void:
+		if Net.relay_available():
+			online_view.open()
+		else:
+			_quick_play())
 	online.tooltip_text = "Быстрый матч «Раунды» с другими игроками через Steam.\nЕсли никого нет — сразу играете с ботами, а люди заменяют ботов по ходу игры."
 	bar.add_child(online)
+	online.visible = Net.relay_available() or not Profile.on_phone()   # Steam на телефоне нет
+	if Net.relay_available():
+		online.tooltip_text = "Играть с кем угодно по интернету: своя комната, вход по коду или открытые игры."
 	steam_host_btn = _bar_button("Steam: лобби с друзьями", 230, Color("ff8a3d"), func() -> void:
 		Net.leave()
 		Net.host_steam())
 	bar.add_child(steam_host_btn)
+	steam_host_btn.visible = not Profile.on_phone()
 	bar.add_child(_bar_button("Игра по IP", 130, Color(0.2, 0.24, 0.3), func() -> void: ip_panel.visible = true))
 	bar.add_child(_bar_button("Гараж", 110, Color(0.2, 0.24, 0.3), _show_garage))
 	bar.add_child(_bar_button("Редактор", 120, Color(0.2, 0.24, 0.3), _open_editor))
@@ -6056,6 +6157,14 @@ func _build_ui() -> void:
 	bug_btn.modulate = Color(1, 1, 1, 0.6)
 	bug_btn.focus_mode = Control.FOCUS_NONE
 	bug_btn.pressed.connect(func() -> void: bugreport.open())
+	if ControlsScript.touch:
+		bug_btn.custom_minimum_size = Vector2(200, 50)
+		bug_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		bug_btn.add_theme_font_size_override("font_size", 17)
+		mid.position.y = 520.0
+		profile_label.position.y = 490.0
+		status_label.position.y = 572.0
+		status_label.size.y = 36.0
 	menu_panel.add_child(bug_btn)
 	# окно «Игра по IP»
 	ip_panel = _overlay(0.6)
@@ -6082,6 +6191,14 @@ func _build_ui() -> void:
 		ip_panel.visible = false
 		_on_join_ip()))
 	ibox.add_child(_bar_button("Назад", 360, Color(0.2, 0.24, 0.3), func() -> void: ip_panel.visible = false))
+	online_view = OnlineView.new()
+	online_view.game = self
+	online_view.color = ip_panel.color
+	online_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	online_view.mouse_filter = Control.MOUSE_FILTER_STOP
+	online_view.visible = false
+	menu_panel.add_child(online_view)
+	online_view.setup()
 	if not Net.steam_available():
 		steam_host_btn.tooltip_text = Net.steam_problem()
 
@@ -6163,6 +6280,7 @@ func _build_ui() -> void:
 	gleft.add_child(nick)
 	garage_info = _make_label(14)
 	garage_info.custom_minimum_size = Vector2(300, 0)
+	garage_info.set_meta("phone_keep", true)   # крупнее — и «Назад» уедет за экран
 	garage_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	garage_info.modulate = Color(1, 1, 1, 0.75)
 	gleft.add_child(garage_info)
@@ -6238,7 +6356,7 @@ func _build_ui() -> void:
 	sgap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sgap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sbx.add_child(sgap)
-	invite_btn = _bar_button("Пригласить друга в Steam", 284, Color("ff8a3d"), Net.invite_friend)
+	invite_btn = _bar_button("Пригласить друга в Steam", 284, Color("ff8a3d"), _on_invite)
 	invite_btn.custom_minimum_size.y = 46
 	invite_btn.add_theme_font_size_override("font_size", 17)
 	sbx.add_child(invite_btn)
@@ -6551,6 +6669,8 @@ func _build_ui() -> void:
 		UiFit.frame(pnl)
 	UiFit.pin_children(hud)
 	UiFit.pin_children(siege_panel)
+	if ControlsScript.touch:
+		_phone_layout()
 	editor.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	editor.offset_left = -640
 	editor.offset_top = -360
@@ -6620,7 +6740,8 @@ func _build_ui() -> void:
 	pause_resume_btn = _make_button("Продолжить (Esc)", func() -> void: _set_pause(false))
 	pause_resume_btn.set_meta("pad_back", true)
 	pzbox.add_child(pause_resume_btn)
-	pzbox.add_child(_make_button("Полный экран (F11)", _toggle_fullscreen))
+	if not ControlsScript.touch:
+		pzbox.add_child(_make_button("Полный экран (F11)", _toggle_fullscreen))
 	pzbox.add_child(_make_button("Настройки", open_settings))
 	pzbox.add_child(_make_button("Сообщить о баге", func() -> void: bugreport.open()))
 	pause_music_btn = _make_button("", func() -> void:
@@ -6629,7 +6750,8 @@ func _build_ui() -> void:
 		Sfx.play_music(Sfx.wanted_music)
 		_refresh_pause())
 	pzbox.add_child(pause_music_btn)
-	pzbox.add_child(_make_button("Папка с логами сети (F3 — таблица)", func() -> void: diag.open_logs_folder()))
+	if not ControlsScript.touch:
+		pzbox.add_child(_make_button("Папка с логами сети (F3 — таблица)", func() -> void: diag.open_logs_folder()))
 	pause_finish_btn = _make_button("Закончить матч и показать итоги", func() -> void:
 		_set_pause(false)
 		host_finish_match())
@@ -6737,7 +6859,7 @@ func refresh_shop_btn() -> void:
 		return
 	_shop_tag.amount = Profile.tokens
 	_shop_tag.refresh()
-	_shop_tag.position = Vector2(shop_btn.custom_minimum_size.x - _shop_tag.size.x - 12, 7)
+	_shop_tag.position = Vector2(shop_btn.custom_minimum_size.x - _shop_tag.size.x - 12, 12 if ControlsScript.touch else 7)
 
 
 func refresh_progress_btn() -> void:

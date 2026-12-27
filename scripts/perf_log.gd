@@ -1,7 +1,7 @@
 extends Node
 ## Замер (--perf[=СЕКУНДЫ]): раз в столько секунд игры — сколько стоит кадр, сколько узлов, памяти и команд рисования.
 ## С --fixed-fps кадры идут без пауз, поэтому время между ними и есть расчёт. --perf-hitches — ещё и каждый рывок.
-## --perf-cards=N — всем по N карточек в каждом бою.
+## --perf-cards=N — всем по N карточек в каждом бою. --perf-style=neon — в каком стиле, --perf-low — простые эффекты, как на телефоне.
 
 var game: Node
 var every := 30.0
@@ -23,6 +23,13 @@ func _ready() -> void:
 			every = float(a.substr(7))
 		elif a.begins_with("--perf-cards="):
 			give = int(a.substr(13))
+		elif a.begins_with("--perf-style="):
+			Profile.persist = false
+			game.set_gfx_style(a.substr(13))
+		elif a == "--perf-low":
+			Profile.persist = false
+			Profile.fx_low = true
+			game.apply_graphics()
 
 
 func _process(delta: float) -> void:

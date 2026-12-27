@@ -189,6 +189,10 @@ func _add_node(r: int, i: int) -> void:
 	b.mouse_entered.connect(func() -> void: _hover(r, i, true))
 	b.mouse_exited.connect(func() -> void: _hover(r, i, false))
 	b.pressed.connect(_press.bind(r, i))
+	if game.ControlsScript.touch:   # пальцем не навести: касание рассказывает и про дальние остановки
+		b.gui_input.connect(func(ev: InputEvent) -> void:
+			if ev is InputEventMouseButton and ev.pressed:
+				_hover(r, i, true))
 	b.set_meta("pad_focus", func() -> void:
 		if _sel != i:
 			_press(r, i))
@@ -200,6 +204,8 @@ var _look := []   # на какую остановку навели мышь: м
 
 
 func _hover(r: int, i: int, on: bool) -> void:
+	if not on and game.ControlsScript.touch:
+		return   # палец убрали — рассказ остаётся до следующего касания
 	_look = [r, i] if on else []
 	_refresh_info()
 
@@ -249,10 +255,12 @@ func _refresh_info() -> void:
 	var voted: bool = trek.votes.has(_me())
 	_go.visible = true
 	_go.disabled = _sel < 0 or (voted and int(trek.votes[_me()]) == _sel)
-	_go.text = "В путь" if trek.humans().size() < 2 else ("Голос отдан" if _go.disabled and voted else "Голосовать")
+	if game.ControlsScript.touch and not _look.is_empty() and _look != [trek.row + 1, _sel]:
+		_go.disabled = true   # читают про дальнюю остановку: туда ещё не едут
+	_go.text = "В путь" if trek.humans().size() < 2 else ("Голос отдан" if voted and int(trek.votes[_me()]) == _sel else "Голосовать")
 	if at.is_empty() or at[0] >= trek.rows.size() or at[1] >= trek.rows[at[0]].size():
 		_info.text = "Куда едем?"
-		_hint.text = tr("Выберите одну из подсвеченных остановок. Наведите на любую, чтобы узнать, что там.") + sec
+		_hint.text = game.ControlsScript.kt("Выберите одну из подсвеченных остановок. Наведите на любую, чтобы узнать, что там.") + sec
 		return
 	var t := describe(trek.rows[at[0]][at[1]])
 	_info.text = t[0]

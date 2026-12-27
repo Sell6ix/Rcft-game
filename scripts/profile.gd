@@ -3,17 +3,25 @@ extends Node
 ## Версия игры: у всех игроков в лобби должна совпадать (иначе хост не пустит).
 ## Повышать при каждой новой сборке: X.Y.Z — Y для новых режимов/механик, Z для правок.
 const GAME_VERSION := "0.24.1"
+const ANDROID_BUILD := 3            # номер пробной сборки для телефона; вместе с version/code в export_presets.cfg
 const BUILD_DATE := "27.12.2026"
 var sent_version := GAME_VERSION   # отладка: --fake-version=X
 
 
 ## На Steam Deck экран 7 дюймов: интерфейс боя по умолчанию крупнее (Steam ставит эту переменную сам).
 static func default_ui_scale() -> float:
+	if on_phone():
+		return 1.1
 	return 1.2 if OS.get_environment("SteamDeck") == "1" else 1.0
 
 
+## Телефон: первый запуск — с упрощёнными эффектами и 60 кадрами, чтобы не грелся (меняется в настройках).
+static func on_phone() -> bool:
+	return OS.has_feature("mobile")
+
+
 func version_text() -> String:
-	return "v%s (%s)" % [GAME_VERSION, BUILD_DATE]
+	return "v%s (%s)" % [GAME_VERSION, BUILD_DATE] + (" · Android, проба %d" % ANDROID_BUILD if on_phone() else "")
 
 ## Локальный профиль: ник, цвет, раскраска, опыт и открытые карточки/классы/раскраски.
 ## Хранится в user://profile.cfg.
@@ -104,6 +112,8 @@ var fx_low := false         # упрощённые эффекты (для сла
 var shake_on := true
 var show_fps := false
 var emotes_on := true       # показывать фразы и смайлики других игроков
+var stick_k := 1.0          # телефон: размер стиков
+var vibro_on := true        # телефон: вибрация кнопок
 var colorblind := false     # режим для дальтоников: палитра Окабэ–Ито + значки-фигуры над танками
 var ui_scale := 1.0         # размер игрового интерфейса (HUD, ники над танками), 0.8–1.3
 var rating := 1000.0        # рейтинг Эло (матчи против живых игроков)
@@ -126,6 +136,10 @@ var last_match: Dictionary = {}   # куда вернуться после об�
 
 
 func _ready() -> void:
+	if on_phone():
+		fps_cap = 60
+		fx_low = true
+		ui_scale = default_ui_scale()
 	var cfg := ConfigFile.new()
 	if cfg.load(PATH) == OK:
 		nickname = cfg.get_value("p", "nickname", "")
@@ -150,12 +164,14 @@ func _ready() -> void:
 		mutator_on = cfg.get_value("s", "mutator_opt", false)   # старый ключ mutator_on был включён у всех сам по себе
 		rules = load("res://scripts/rules.gd").clean(cfg.get_value("s", "rules", {}))
 		lang = str(cfg.get_value("s", "lang", "ru"))
-		fps_cap = int(cfg.get_value("s", "fps_cap", 0))
+		fps_cap = int(cfg.get_value("s", "fps_cap", fps_cap))
 		vsync = bool(cfg.get_value("s", "vsync", true))
-		fx_low = bool(cfg.get_value("s", "fx_low", false))
+		fx_low = bool(cfg.get_value("s", "fx_low", fx_low))
 		shake_on = bool(cfg.get_value("s", "shake_on", true))
 		show_fps = bool(cfg.get_value("s", "show_fps", false))
 		emotes_on = bool(cfg.get_value("s", "emotes_on", true))
+		stick_k = clampf(float(cfg.get_value("s", "stick_k", 1.0)), 0.8, 1.4)
+		vibro_on = bool(cfg.get_value("s", "vibro_on", true))
 		colorblind = bool(cfg.get_value("s", "colorblind", false))
 		ui_scale = clampf(float(cfg.get_value("s", "ui_scale", default_ui_scale())), 0.8, 1.3)
 		rating = float(cfg.get_value("s", "rating", 1000.0))
@@ -232,7 +248,7 @@ func save() -> void:
 	cfg.set_value("s", "roulette", roulette)
 	cfg.set_value("s", "fav_modes", fav_modes)
 	cfg.set_value("s", "race_best", race_best)
-	for k in ["lang", "fps_cap", "vsync", "fx_low", "shake_on", "show_fps", "emotes_on", "colorblind", "ui_scale"]:
+	for k in ["lang", "fps_cap", "vsync", "fx_low", "shake_on", "show_fps", "emotes_on", "colorblind", "ui_scale", "stick_k", "vibro_on"]:
 		cfg.set_value("s", k, get(k))
 	cfg.set_value("s", "rating", rating)
 	cfg.set_value("s", "friends", friends)

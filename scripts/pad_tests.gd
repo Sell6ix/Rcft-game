@@ -87,6 +87,8 @@ func _path(from: Control, to: Control) -> Array:
 func screen(name: String) -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
+	if OS.get_cmdline_user_args().has("--touch-audit"):   # размеры для телефона, см. touch_audit.gd
+		preload("res://scripts/touch_audit.gd").run(name, nav().root if nav().root != null else game.ui, get_viewport())
 	var n := nav()
 	if n.focus == null:
 		ok(name, false, "нет подсветки, экран %s" % n.root)
@@ -198,7 +200,7 @@ func test_menus() -> void:
 			await go(sl)
 			await btn(JOY_BUTTON_DPAD_LEFT)
 			ok("громкость меняется", sl.value < v0, "%.2f -> %.2f" % [v0, sl.value])
-		if i == 2:
+		if i == 2 and not game.ControlsScript.touch:   # на телефоне клавиш нет
 			await press(game.settings_panel._bind_btns["fire"])
 			ok("ждём клавишу", game.settings_panel._waiting == "fire")
 			await btn(JOY_BUTTON_B)

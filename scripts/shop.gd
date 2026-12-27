@@ -160,8 +160,12 @@ func _on_buy() -> void:
 func _build() -> void:
 	panel = game._overlay(0.94)
 	var root := VBoxContainer.new()
-	root.position = Vector2(40, 16)
-	root.size = Vector2(1200, 690)
+	root.anchor_left = 0.5     # по центру и на широком экране
+	root.anchor_right = 0.5
+	root.offset_left = -600
+	root.offset_right = 600
+	root.offset_top = 16
+	root.offset_bottom = 706
 	root.add_theme_constant_override("separation", 8)
 	panel.add_child(root)
 	var title: Label = game._make_label(32)

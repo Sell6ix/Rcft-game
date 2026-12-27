@@ -13,7 +13,7 @@ func _draw() -> void:
 	if game == null:
 		return
 	var t: Node2D = game.tanks.get(multiplayer.get_unique_id())
-	if game.cannon.on or t == null or t.dead or (game.siege_panel != null and game.siege_panel.visible):
+	if (game.ControlsScript.touch and not game.ControlsScript.pad) or game.cannon.on or t == null or t.dead or (game.siege_panel != null and game.siege_panel.visible):
 		return
 	# поле видно целиком или камера упёрлась в край карты — плашка не прячет танки и мяч
 	var sm: Node2D = game.score_mode()

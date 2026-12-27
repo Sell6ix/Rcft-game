@@ -14,6 +14,7 @@ var _pages: Array = []
 var _tabs: Dictionary = {}  # название страницы → вкладка
 var _mute_box: VBoxContainer
 const UI_STEPS := [0.8, 0.9, 1.0, 1.1, 1.2, 1.3]
+const STICK_STEPS := [0.8, 1.0, 1.2, 1.4]
 const FPS_STEPS := [0, 30, 60, 120, 144, 240]
 
 
@@ -128,12 +129,14 @@ func _ready() -> void:
 		_gfx[key] = b
 	_head(gfx, "Экран")
 	gfx.add_child(grid)
-	gb.call(grid, "full", func() -> void: game._toggle_fullscreen())
+	if not C.touch:
+		gb.call(grid, "full", func() -> void: game._toggle_fullscreen())
 	gb.call(grid, "uiscale", func() -> void:
 		var i := UI_STEPS.find(snappedf(Profile.ui_scale, 0.1))
 		Profile.ui_scale = UI_STEPS[(i + 1) % UI_STEPS.size()])
 	gb.call(grid, "fps", func() -> void: Profile.fps_cap = FPS_STEPS[(FPS_STEPS.find(Profile.fps_cap) + 1) % FPS_STEPS.size()])
-	gb.call(grid, "vsync", func() -> void: Profile.vsync = not Profile.vsync)
+	if not C.touch:
+		gb.call(grid, "vsync", func() -> void: Profile.vsync = not Profile.vsync)
 	gb.call(grid, "showfps", func() -> void: Profile.show_fps = not Profile.show_fps)
 	_head(gfx, "Картинка")
 	var grid2 := GridContainer.new()
@@ -149,39 +152,10 @@ func _ready() -> void:
 	gb.call(grid2, "cb", func() -> void: Profile.colorblind = not Profile.colorblind)
 	# --- Управление ---
 	var ctl: VBoxContainer = add_page.call("Управление")
-	_head(ctl, "Клавиши — нажмите на кнопку, затем новую клавишу")
-	var kgrid := GridContainer.new()
-	kgrid.columns = 4
-	kgrid.add_theme_constant_override("h_separation", 12)
-	kgrid.add_theme_constant_override("v_separation", 6)
-	ctl.add_child(kgrid)
-	for action in C.ACTIONS:
-		var l2 := Label.new()
-		l2.text = C.ACTIONS[action][0]
-		l2.custom_minimum_size = Vector2(190, 0)
-		l2.add_theme_font_size_override("font_size", 16)
-		kgrid.add_child(l2)
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(150, 36)
-		b.focus_mode = Control.FOCUS_NONE
-		var act: String = action
-		b.pressed.connect(func() -> void:
-			_waiting = act
-			_refresh())
-		kgrid.add_child(b)
-		_bind_btns[action] = b
-	var rb := _btn(ctl, "Сбросить клавиши", func() -> void:
-		C.reset()
-		_refresh())
-	rb.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_head(ctl, "Геймпад")
-	var pad := Label.new()
-	pad.text = C.PAD_HINT
-	pad.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	pad.custom_minimum_size = Vector2(600, 0)
-	pad.add_theme_font_size_override("font_size", 15)
-	pad.modulate = Color(1, 1, 1, 0.75)
-	ctl.add_child(pad)
+	if C.touch:
+		_touch_page(ctl, gb)
+	else:
+		_keys_page(ctl)
 	# --- Язык и подсказки ---
 	var misc: VBoxContainer = add_page.call("Язык и подсказки")
 	_head(misc, "Язык")
@@ -228,6 +202,57 @@ func _ready() -> void:
 	foot.add_child(close)
 
 
+func _keys_page(ctl: VBoxContainer) -> void:
+	_head(ctl, "Клавиши — нажмите на кнопку, затем новую клавишу")
+	var kgrid := GridContainer.new()
+	kgrid.columns = 4
+	kgrid.add_theme_constant_override("h_separation", 12)
+	kgrid.add_theme_constant_override("v_separation", 6)
+	ctl.add_child(kgrid)
+	for action in C.ACTIONS:
+		var l2 := Label.new()
+		l2.text = C.ACTIONS[action][0]
+		l2.custom_minimum_size = Vector2(190, 0)
+		l2.add_theme_font_size_override("font_size", 16)
+		kgrid.add_child(l2)
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(150, 36)
+		b.focus_mode = Control.FOCUS_NONE
+		var act: String = action
+		b.pressed.connect(func() -> void:
+			_waiting = act
+			_refresh())
+		kgrid.add_child(b)
+		_bind_btns[action] = b
+	var rb := _btn(ctl, "Сбросить клавиши", func() -> void:
+		C.reset()
+		_refresh())
+	rb.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_head(ctl, "Геймпад")
+	var pad := Label.new()
+	pad.text = C.PAD_HINT
+	pad.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pad.custom_minimum_size = Vector2(600, 0)
+	pad.add_theme_font_size_override("font_size", 15)
+	pad.modulate = Color(1, 1, 1, 0.75)
+	ctl.add_child(pad)
+
+
+## Телефон: вместо клавиш — размер стиков, вибрация и памятка.
+func _touch_page(ctl: VBoxContainer, gb: Callable) -> void:
+	_head(ctl, "Стики и кнопки")
+	gb.call(ctl, "stick", func() -> void:
+		Profile.stick_k = STICK_STEPS[(STICK_STEPS.find(snappedf(Profile.stick_k, 0.1)) + 1) % STICK_STEPS.size()])
+	gb.call(ctl, "vibro", func() -> void: Profile.vibro_on = not Profile.vibro_on)
+	_head(ctl, "Как играть")
+	var how := Label.new()
+	how.text = "Левый стик — езда: куда показали, туда танк и едет.\nПравый стик — прицел. Дотянули до красного круга — огонь.\nСтик появляется там, куда вы поставили палец.\nЕсли подержать палец на кнопке в меню, появится подсказка.\n«Назад» на телефоне открывает и закрывает паузу."
+	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	how.custom_minimum_size = Vector2(600, 0)
+	how.add_theme_font_size_override("font_size", 18)
+	ctl.add_child(how)
+
+
 func _head(box: Control, t: String) -> void:
 	var l := Label.new()
 	l.text = t
@@ -265,11 +290,15 @@ func _refresh() -> void:
 	if _gfx.is_empty():
 		return
 	var on := func(v: bool) -> String: return tr("вкл") if v else tr("выкл")
-	_gfx["full"].text = tr("Полный экран (F11)")
 	_gfx["lang"].text = "Язык / Language: " + ("Русский" if Profile.lang == "ru" else "English")
 	_gfx["lang"].auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_gfx["fps"].text = tr("Лимит FPS: %s") % (tr("нет") if Profile.fps_cap == 0 else str(Profile.fps_cap))
-	_gfx["vsync"].text = tr("Верт. синхр.: %s") % on.call(Profile.vsync)
+	if C.touch:
+		_gfx["stick"].text = tr("Размер стиков: %d%%") % int(round(Profile.stick_k * 100.0))
+		_gfx["vibro"].text = tr("Вибрация кнопок: %s") % on.call(Profile.vibro_on)
+	else:
+		_gfx["full"].text = tr("Полный экран (F11)")
+		_gfx["vsync"].text = tr("Верт. синхр.: %s") % on.call(Profile.vsync)
 	for st in game.GarageScript.STYLES:
 		if st[0] == Profile.gfx_style:
 			_gfx["style"].text = tr("Графика: %s") % tr(st[1]).to_lower()

@@ -1014,6 +1014,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 
 ## Куда ставим: мышь или курсор геймпада.
 func aim_point() -> Vector2:
+	if game.ControlsScript.touch and not game.ControlsScript.pad:
+		return game.touch.build_point if game.touch.build_point != Vector2.INF else BASES[team_of(multiplayer.get_unique_id())] + dir_in(team_of(multiplayer.get_unique_id())) * 140.0
 	return pad_cursor if game.ControlsScript.pad else layer.get_global_mouse_position()
 
 

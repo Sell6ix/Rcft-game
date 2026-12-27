@@ -116,5 +116,5 @@ func _draw() -> void:
 		draw_rect(rr, Color("1b1f27"))
 		draw_rect(rr, ribbon_col, false, 2.0)
 		draw_string(font, Vector2(8, 3), ribbon, HORIZONTAL_ALIGNMENT_CENTER, 204, fit_size([ribbon], 200.0, 14), ribbon_col)
-	if key_hint != "" and not ControlsScript.pad:
+	if key_hint != "" and not ControlsScript.pad and not ControlsScript.touch:
 		draw_string(font, Vector2(10, 280), tr("клавиша %s") % key_hint, HORIZONTAL_ALIGNMENT_CENTER, 200, 13, Color(0.4, 0.37, 0.33) * mod)

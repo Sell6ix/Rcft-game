@@ -119,11 +119,16 @@ func _build_lobby() -> void:
 
 
 func refresh_lobby() -> void:
+	if C.touch and not C.pad:
+		lobby_btn.text = tr("Фразы")
+		return
 	lobby_btn.text = tr("Фразы (%s)") % ("X" if C.pad else C.key_name(C.primary("emote")))
 
 
 ## Строка для подсказок к режимам.
 func hint() -> String:
+	if C.touch and not C.pad:
+		return tr("Кнопка с облачком вверху — фразы и смайлики для соперников.")
 	return tr("B — фразы и смайлики для соперников.") if C.pad else tr("Держите %s — фразы и смайлики для соперников.") % C.key_name(C.primary("emote"))
 
 
@@ -155,6 +160,9 @@ func open_wheel(sticky: bool) -> void:
 	_press = _overlay.get_local_mouse_position()
 	# с геймпада колесо в углу, чтобы не закрывать свой танк
 	_center = Vector2(vs.x - 250.0, vs.y - 230.0) if _by_pad else _press
+	if C.touch and not C.pad:
+		_center = vs / 2.0
+		_press = Vector2(-1000, -1000)     # палец не «стоит» в точке открытия: любое касание — выбор
 	_center = _center.clamp(Vector2(250, 175), (vs - Vector2(250, 195)).max(Vector2(250, 175)))
 	_overlay.queue_redraw()
 
