@@ -5,11 +5,13 @@ extends Node
 signal style_changed
 
 const ROOT := "res://art/sprites"
+const ATLAS := "res://art/atlas"
 const SHADOW := Vector2(4, 5)
 
 var style := "cartoon"
 var manifest: Dictionary = {}
 var _cache: Dictionary = {}
+var _sheets: Dictionary = {}  # стиль -> [лист, где на нём какая картинка]
 var _parts: Dictionary = {}   # часть -> [основа, тень, краска, масштаб, центр]: рисуем их сотни раз за кадр
 var _queue: Array = []        # что ещё подгрузить заранее, чтобы первый босс или новая карточка не дёргали картинку
 
@@ -117,10 +119,31 @@ func tex(part: String, layer: String = "base") -> Texture2D:
 	var t: Texture2D = null
 	var file: String = info(part).get("files", {}).get(layer, "")
 	if file != "":
-		var path := "%s/%s/%s" % [ROOT, _style_of(part), file]
-		if ResourceLoader.exists(path):
-			t = load(path)
+		t = _from_sheet(_style_of(part), file)
+		if t == null:
+			var path := "%s/%s/%s" % [ROOT, _style_of(part), file]
+			if ResourceLoader.exists(path):
+				t = load(path)
 	_cache[key] = t
+	return t
+
+
+## Картинка с общего листа (tools/atlas.py): соседние картинки с одного листа видеокарта рисует одним вызовом.
+func _from_sheet(st: String, file: String) -> Texture2D:
+	if not _sheets.has(st):
+		var where = null
+		var f := FileAccess.open("%s/%s.json" % [ATLAS, st], FileAccess.READ)
+		if f:
+			where = JSON.parse_string(f.get_as_text())
+		var png := "%s/%s.png" % [ATLAS, st]
+		_sheets[st] = [load(png) if where is Dictionary and ResourceLoader.exists(png) else null, where if where is Dictionary else {}]
+	var sheet: Array = _sheets[st]
+	if sheet[0] == null or not sheet[1].has(file):
+		return null
+	var q: Array = sheet[1][file]
+	var t := AtlasTexture.new()
+	t.atlas = sheet[0]
+	t.region = Rect2(q[0], q[1], q[2], q[3])
 	return t
 
 
