@@ -11,6 +11,7 @@ const LIMITS := {
 	"wins": ["Побед для матча", [1, 2, 3, 5, 7, 10, 0]],
 	"time": ["Длина матча", [3, 5, 10, 15, 20, 0]],       # минуты
 	"waves": ["Сколько волн", [5, 10, 15, 20, 30, 0]],
+	"acts": ["Сколько актов", [1, 2, 3, 0]],
 	"laps": ["Кругов в заезде", [1, 2, 3, 5, 8]],
 	"pts": ["Очков за раунд", [10, 20, 30, 50]],
 	"turn": ["Время на ход, с", [10, 15, 20, 30, 45]],
@@ -25,6 +26,7 @@ const GROUPS := {
 	"duel": {"limits": {"wins": 5, "picks": PICKS, "zone": 60}, "hp": true, "cards": COMMON + ["syn", "rare"]},
 	"ffa": {"limits": {"time": 5, "wins": 0, "picks": PICKS}, "hp": true, "cards": COMMON + ["wagon", "class", "syn", "rare"]},
 	"coop": {"limits": {"waves": 0, "picks": PICKS}, "hp": true, "cards": COMMON + ["wagon", "class", "syn", "rare"]},
+	"trek": {"limits": {"acts": 3, "picks": PICKS}, "hp": true, "cards": COMMON + ["class", "syn", "rare"]},
 	"poly": {"limits": {"time": 10}, "hp": true, "cards": []},
 	"siege": {"limits": {"wins": 3}, "hp": true, "cards": COMMON + ["syn"]},
 	"race": {"limits": {"wins": 3, "laps": 2}, "hp": false, "cards": ["race"]},
@@ -33,7 +35,7 @@ const GROUPS := {
 	"cannon": {"limits": {"wins": 3, "turn": 15}, "hp": true, "cards": ["cannon"]},
 }
 ## Группа режима по его номеру в main.MENU_MODES.
-const MODE_GROUPS := ["duel", "ffa", "coop", "duel", "duel", "poly", "siege", "race", "football", "hill", "cannon"]
+const MODE_GROUPS := ["duel", "ffa", "coop", "duel", "duel", "poly", "siege", "race", "football", "hill", "cannon", "trek"]
 const HP_CHOICES := [50, 75, 100, 150, 200, 300]
 const MIN_CARDS := 3   # столько вариантов показывает экран выбора
 

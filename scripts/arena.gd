@@ -7,10 +7,12 @@ const OrbsScript := preload("res://scripts/orbs.gd")
 const PolyScript := preload("res://scripts/poly.gd")
 const SiegeScript := preload("res://scripts/siege.gd")
 const BossScript := preload("res://scripts/bosses.gd")
+const TrekScript := preload("res://scripts/trek.gd")
 var poly: Node
 var boss: Node
 var debug_boss := ""             # отладка: --boss=ИМЯ
 var siege: Node
+var trek: Node
 var poly_teams := false          # «Полигон»: две команды вместо «каждый сам»
 var WORLD := Rect2(0, 0, 2400, 1600)  # меняется по режиму: «Полигону» нужна большая карта
 const WORLD_DEFAULT := Rect2(0, 0, 2400, 1600)
@@ -118,10 +120,15 @@ func _ready() -> void:
 	boss.arena = self
 	boss.game = get_parent()
 	add_child(boss)
+	trek = TrekScript.new()
+	trek.name = "Trek"
+	trek.arena = self
+	trek.game = get_parent()
+	add_child(trek)
 
 
 func host_start(humans: Array, p_sub: String, bot_n: int = -1) -> void:
-	game.host_sync_mutator(p_sub in ["ffa", "coop", "siege"])
+	game.host_sync_mutator(p_sub in ["ffa", "coop", "siege", "trek"])
 	game.rules.host_apply(p_sub)
 	round_no = 1
 	round_wins.clear()
@@ -148,8 +155,8 @@ func _host_launch(ids: Array, names: Dictionary, p_sub: String) -> void:
 	_crate_timer = 3.0
 	var seed := randi()
 	rng.seed = seed
-	WORLD = WORLD_POLY if p_sub == "poly" else (WORLD_SIEGE if p_sub == "siege" else (WORLD_FFA if p_sub == "ffa" else WORLD_DEFAULT))
-	wall_rects = _gen_walls(seed, 0 if p_sub == "poly" else 26)
+	WORLD = _world_for(p_sub)
+	wall_rects = _gen_walls(seed, _walls_for(p_sub))
 	if p_sub == "siege":
 		wall_rects = siege.make_walls(siege.map_seed)
 	var spawns: Array = []
@@ -193,7 +200,20 @@ func _host_launch(ids: Array, names: Dictionary, p_sub: String) -> void:
 	if p_sub == "siege":
 		rinfo["siege"] = siege.pack()
 		rinfo["perm"] = perm
+	Net.api.record[&"rpc_trek_fight"] = []   # бой прошлого похода вернувшемуся не нужен
+	if p_sub == "trek":
+		rinfo["acts"] = game.rules.lim("acts", 3)
 	rpc_arena_start.rpc(ids, names, seed, spawns, orb_list, p_sub, rinfo)
+	if p_sub == "trek":
+		trek.host_begin()
+
+
+func _world_for(p_sub: String) -> Rect2:
+	return {"poly": WORLD_POLY, "siege": WORLD_SIEGE, "ffa": WORLD_FFA, "trek": TrekScript.WORLD}.get(p_sub, WORLD_DEFAULT)
+
+
+func _walls_for(p_sub: String) -> int:
+	return {"poly": 0, "trek": 13}.get(p_sub, 26)
 
 
 ## Длина матча на время, с. Без конца — обычная длина: по ней повторяются события.
@@ -232,11 +252,12 @@ func rpc_arena_start(ids: Array, names: Dictionary, seed: int, spawns: Array, or
 	wave = 0
 	bosses.clear()
 	boss.reset()
+	trek.stop()
 	if submode == "coop":
 		for id in ids:
 			game.teams[id] = 0
-	WORLD = WORLD_POLY if p_sub == "poly" else (WORLD_SIEGE if p_sub == "siege" else (WORLD_FFA if p_sub == "ffa" else WORLD_DEFAULT))
-	wall_rects = _gen_walls(seed, 0 if p_sub == "poly" else 26)
+	WORLD = _world_for(p_sub)
+	wall_rects = _gen_walls(seed, _walls_for(p_sub))
 	if p_sub == "siege":
 		siege.game = game
 		siege.setup_bases(int(rinfo["siege"].get("nb", 2)), bool(rinfo["siege"].get("solo", false)))
@@ -276,6 +297,8 @@ func rpc_arena_start(ids: Array, names: Dictionary, seed: int, spawns: Array, or
 		poly.game = game
 		poly.local_start(ids, orb_list, bool(rinfo.get("teams", false)))
 		game.spawn_props(seed + 1, 10, 10, WORLD.grow(-60), wall_rects, spawns)
+	elif p_sub == "trek":
+		pass   # карту строит каждый бой
 	elif p_sub == "siege":
 		game.spawn_props(seed + 1, 18, 10, Rect2(WORLD.size.x * 0.25, WORLD.size.y * 0.2, WORLD.size.x * 0.5, WORLD.size.y * 0.6), wall_rects, spawns)
 	else:
@@ -295,6 +318,8 @@ func rpc_arena_start(ids: Array, names: Dictionary, seed: int, spawns: Array, or
 		siege.local_start(rinfo["siege"])
 		if multiplayer.is_server():
 			siege.host_bot_build()
+	elif p_sub == "trek":
+		trek.local_start(ids, int(rinfo.get("acts", 3)))
 	else:
 		game.start_countdown(2.0)
 	game.refresh_arena_hud()
@@ -303,11 +328,12 @@ func rpc_arena_start(ids: Array, names: Dictionary, seed: int, spawns: Array, or
 func stop() -> void:
 	active = false
 	my_offers.clear()
+	trek.stop()
 
 
 ## Режимы, где люди вместе против врагов: игроки — команда 0, враги — команда 1.
 func pve() -> bool:
-	return submode in ["coop"]
+	return submode in ["coop", "trek"]
 
 
 func _gen_walls(seed: int, count: int = 26) -> Array:
@@ -533,6 +559,8 @@ func _physics_process(delta: float) -> void:
 	if submode == "coop":
 		_host_coop()
 		_host_meteors(delta)
+	if submode == "trek":
+		trek.host_tick(delta)
 	_host_pickups()
 	_host_rams(delta)
 	_host_respawns()
@@ -651,7 +679,7 @@ func rpc_crate_taken(cid: int, id: int) -> void:
 	var t: Node2D = game.tanks[id]
 	Sfx.play("crate", p)
 	if kind == "repair":
-		t.hp = minf(float(t.st["max_hp"]), t.hp + float(t.st["max_hp"]) * 0.5)
+		t.hp = minf(float(t.st["max_hp"]), t.hp + float(t.st["max_hp"]) * (0.25 if submode == "trek" else 0.5))
 		game.spawn_fx(p, 40.0, Color("7ee081"), 0.4, false)
 	else:
 		t.overdrive_left = 8.0
@@ -724,6 +752,8 @@ func _host_no_humans(delta: float) -> bool:
 
 ## Вернётся ли танк через пару секунд (знают все копии игры, не только хост).
 func _respawn_soon(id: int) -> bool:
+	if submode == "trek":
+		return trek.returns(id)
 	if submode == "coop" or submode == "ffa" and zone_active:
 		return false
 	return lives_per_round == 0 or submode != "ffa" or int(lives.get(id, 0)) > 0
@@ -747,6 +777,9 @@ func _host_respawns() -> void:
 func host_on_death(victim: int, attacker: int) -> void:
 	if submode == "coop":
 		_coop_on_death(victim, attacker)
+		return
+	if submode == "trek":
+		trek.host_on_death(victim, attacker)
 		return
 	if submode == "siege":
 		siege.host_on_death(victim, attacker)
@@ -950,6 +983,12 @@ func rpc_arena_card(id: int, card_id: String) -> void:
 	if submode == "poly":
 		poly.apply_class(id, card_id)
 		return
+	if TrekScript.INSTANT.has(card_id):
+		trek.take(id, card_id)
+		if id == multiplayer.get_unique_id():
+			Sfx.play("card_pick")
+		game.refresh_arena_hud()
+		return
 	var s: Dictionary = game.stats[id]
 	var old_max: float = s["max_hp"]
 	var old_shield := int(s["shield"])
@@ -959,16 +998,19 @@ func rpc_arena_card(id: int, card_id: String) -> void:
 		t.hp = maxf(1.0, t.hp + float(s["max_hp"]) - old_max)  # «Стеклянная пушка» не должна убивать раненого
 		t.shield_left += int(s["shield"]) - old_shield  # все карточки со щитом действуют сразу
 	game.cards_taken[id].append(card_id)
-	if (rounds_mode and submode == "ffa") or submode == "siege":
+	if (rounds_mode and submode == "ffa") or submode in ["siege", "trek"]:
 		_add_perm(id, card_id)
 	var n: int = game.cards_taken[id].size()
 	var wag: int = 0 if submode == "siege" else mini(n + int(s["wagon_extra"]) + int(bonus_w.get(id, 0)), MAX_WAGONS + int(s["wagon_cap"]))
-	t.set_growth(1.0 + minf(n, 12) * 0.05, wag)
+	if submode != "trek":   # в походе карточек много: танк остаётся своего размера и без вагончиков
+		t.set_growth(1.0 + minf(n, 12) * 0.05, wag)
 	if id == multiplayer.get_unique_id():
 		Sfx.play("card_pick")
 		var head := "Класс: " if card_id.begins_with("cls_") else "+ "
 		game.flash_text(head + Cards.get_card(card_id)["name"])
-	if id == multiplayer.get_unique_id():
+	if submode == "trek":
+		trek.take(id, card_id)
+	if id == multiplayer.get_unique_id() and not card_id.begins_with("tk_"):
 		game.progress.event("card")
 		if card_id.begins_with("syn_"):
 			game.progress.event("synergy")
@@ -995,6 +1037,8 @@ func _apply_perm(id: int) -> void:
 	t.shield_left = int(s["shield"])
 	t.ammo = int(s["ammo"])
 	var n: int = list.size()
+	if submode == "trek":
+		return
 	t.set_growth(1.0 + minf(n, 12) * 0.05, 0 if submode == "siege" else mini(n + int(s["wagon_extra"]) + int(bonus_w.get(id, 0)), MAX_WAGONS + int(s["wagon_cap"])))
 
 
@@ -1144,6 +1188,8 @@ func host_finish() -> void:
 	active = false
 	if submode == "coop":
 		rpc_coop_over.rpc(wave, score, kills, 2)
+	elif submode == "trek":
+		trek.host_finish()
 	elif rounds_mode:
 		host_finish_rounds()
 	else:
@@ -1152,6 +1198,9 @@ func host_finish() -> void:
 
 ## Хост: играем дальше после итогов — счёт, карточки и постройки те же.
 func host_continue() -> void:
+	if submode == "trek":
+		trek.host_continue()
+		return
 	if submode == "siege":
 		if siege.limit_hit():
 			game.rules.host_extend("wins", siege.team_wins.max())
@@ -1531,6 +1580,11 @@ func _enemy_type(s: Dictionary, w: int) -> String:
 	if w >= 6: types.append("Штурмовик")
 	if w >= 8: types.append("Подрывник")
 	var t: String = types[rng.randi_range(0, types.size() - 1)]
+	_type_stats(s, t)
+	return t
+
+
+func _type_stats(s: Dictionary, t: String) -> void:
 	match t:
 		"Скаут":
 			s["max_hp"] *= 0.6
@@ -1554,7 +1608,6 @@ func _enemy_type(s: Dictionary, w: int) -> String:
 			s["bounces"] = 0
 			s["bullet_speed"] *= 0.75
 			s["cooldown"] *= 1.5
-	return t
 
 
 @rpc("authority", "call_local", "reliable")
@@ -1579,6 +1632,10 @@ func _add_enemy(e: Array) -> void:
 		game.tanks[id].set_growth(1.25, 0)
 	elif e[4] == "Скаут":
 		game.tanks[id].set_growth(0.85, 0)
+	elif e[4] in ["Командир", "Гнездо"]:
+		game.tanks[id].set_growth(1.5, 0)
+	if submode == "trek":
+		game.tanks[id].protect_left = 1.0   # гнёзда шлют трутней часто: долгая защита выглядела бы бессмертием
 
 
 @rpc("authority", "call_local", "reliable")

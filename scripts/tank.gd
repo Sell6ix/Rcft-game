@@ -1181,6 +1181,8 @@ func _draw_sprites(body_col: Color) -> void:
 		opt = {"hull": Art.part_or("hull_boss_pylon", "hull_emplacement"), "turret": Art.part_or("turret_boss_pylon", "turret_emplacement"), "plain": true}
 	elif cls != "":
 		opt = class_parts(cls)
+	if int(st.get("nest", 0)) > 0:   # гнездо «Похода»: неподвижная Матка
+		opt = {"hull": Art.part_or("hull_boss_hive", "hull"), "turret": Art.part_or("turret_boss_hive", "turret")}
 	if int(st.get("emplacement", 0)) > 0:
 		opt["plain"] = true
 		if Art.has_part("hull_emplacement"):

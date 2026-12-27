@@ -2,7 +2,7 @@ extends Node
 ## Проверка заданий и достижений (--quest-test): тройка дня собирается честно, события новых режимов
 ## засчитываются тому, кому нужно, и ровно один раз. Код выхода 1, если что-то не сошлось.
 
-const MODES := ["", "coop", "siege", "poly", "football", "hill", "cannon", "race", "tour"]
+const MODES := ["", "coop", "trek", "siege", "poly", "football", "hill", "cannon", "race", "tour"]
 
 var game: Node
 var fails := 0

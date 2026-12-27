@@ -93,8 +93,8 @@ static func _parents(rows: Array, r: int, i: int) -> Array:
 
 static func _fill_kinds(rows: Array, act: int, rng: RandomNumberGenerator) -> void:
 	for r in range(1, ROWS - 1):
-		var calm_left := 2           # в ряду не больше двух остановок без боя: выбор «драться или нет» есть всегда
-		var used: Array = []
+		var calm_left := 2 if r < ROWS - 2 else 0   # перед последней передышкой — снова бой
+		var used: Array = []    # без боя — не больше двух остановок в ряду: выбор «драться или нет» есть всегда
 		for i in rows[r].size():
 			var after_calm: bool = _parents(rows, r, i).any(func(p): return not p["k"] in ["fight", "elite"])
 			var pool: Array = ["fight", "fight"]

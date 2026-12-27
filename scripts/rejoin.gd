@@ -13,7 +13,7 @@ const PROTECT := 3.0           # защита вернувшегося в «Ар
 ## RULES — правила матча: их нужно знать до постройки танков.
 const RULES: Array[StringName] = [&"rpc_set_mutator", &"rpc_match_rules"]
 const START_DUEL: Array[StringName] = [&"rpc_duel_init", &"rpc_start_round"]
-const START_ARENA: Array[StringName] = [&"rpc_arena_start"]
+const START_ARENA: Array[StringName] = [&"rpc_arena_start", &"rpc_trek_fight"]   # второй бывает только в «Походе»
 const TANK_FIELDS := ["hp", "shield_left", "ammo", "reload_left", "cooldown_left", "turret_angle", "dead", "protect_left",
 	"overdrive_left", "ability_cd", "block_left", "slow_left", "slow_amt", "nitro_left", "spin_left", "adren_left",
 	"burn_left", "poison_left", "poison_pending", "reflect_left", "phoenix_used", "phoenix_left", "stamina", "wagons_lost"]
@@ -26,6 +26,8 @@ const STATE := {
 	"boss": ["info", "marks", "beams", "link"],
 	"siege": ["team_wins", "round_kills", "coins", "upgrades", "flags", "building", "ready_ids"],
 	"poly": ["total", "stat_lv", "classes"],
+	"trek": ["crew", "stage", "src", "act", "acts", "row", "col", "rows", "path", "parts", "spares", "hp", "votes", "left", "shop", "spent_phoenix", "fight_no",
+		"won_fights", "deaths", "fight", "fight_t", "bosses_seen", "rescue"],
 	"race": ["next_cp", "lap", "held", "boxes_on", "drones", "mines"],
 	"football": ["clock", "respawn_at", "bpos", "bvel", "last_touch"],
 	"hill": ["clock", "respawn_at", "score", "holder"],
@@ -248,7 +250,7 @@ func rpc_wait(p_names: Dictionary, p_profiles: Dictionary, p_mode: String, rules
 # ---------- Снимок матча ----------
 
 func _nodes() -> Dictionary:
-	return {"main": game, "recap": game.recap, "arena": game.arena, "boss": game.arena.boss, "siege": game.arena.siege, "poly": game.arena.poly, "race": game.race, "live": game.live, "zone": game.zone,
+	return {"main": game, "recap": game.recap, "arena": game.arena, "boss": game.arena.boss, "siege": game.arena.siege, "poly": game.arena.poly, "trek": game.arena.trek, "race": game.race, "live": game.live, "zone": game.zone,
 		"football": game.football, "hill": game.hill, "cannon": game.cannon}
 
 
@@ -265,7 +267,7 @@ func snapshot(s: int) -> Dictionary:
 	if is_arena:
 		used.append("arena")
 		used.append("boss")
-		if arena.submode in ["siege", "poly"]:
+		if arena.submode in ["siege", "poly", "trek"]:
 			used.append(arena.submode)
 	elif game.race.on:
 		used.append("race")
@@ -356,7 +358,9 @@ func rpc_resume(d: Dictionary) -> void:
 	if d["arena"]:
 		arena.rpc_set_offers(d["offers"])
 	_refresh()
-	if game.phase == game.Phase.PICK:
+	if d["arena"] and arena.submode == "trek":
+		arena.trek.on_resume()
+	elif game.phase == game.Phase.PICK:
 		game.rpc_show_pick(d["picks"])
 	elif game.phase == game.Phase.FIGHT:
 		game.flash_text("Вы вернулись в матч", 1.6)

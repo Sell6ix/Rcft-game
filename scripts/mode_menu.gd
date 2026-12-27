@@ -1,5 +1,5 @@
 extends VBoxContainer
-## Выбор режима — один и тот же в главном меню и в лобби: сверху «Любимые» и «Рулетка режимов»,
+## Выбор режима — один и тот же в главном меню и в лобби: сверху «Любимые», «Турнир» и «Рулетка режимов»,
 ## ниже карточки, разложенные по группам. Нажатие сообщает сигналом, что с ним делать, решает экран.
 ## Новый режим: дописать его номер (main.MENU_MODES) в одну из SECTIONS — `--menu-test` это проверяет.
 
@@ -7,11 +7,11 @@ const ModeCardScript := preload("res://scripts/mode_card.gd")
 const UiTheme := preload("res://scripts/ui_theme.gd")
 const C := preload("res://scripts/controls.gd")
 
-const TOUR := -1   # карточка «Турнир»: не режим, открывает своё окно
+const TOUR := -1   # «Турнир»: не режим, открывает своё окно; стоит сверху рядом с рулеткой
 const SECTIONS := [
 	["Бои по раундам", [0, 3, 4, 9]],
 	["Большие карты", [1, 2, 5, 6]],
-	["Необычные режимы", [7, 8, 10, TOUR]],
+	["Необычные режимы", [7, 8, 10, 11]],
 ]
 const WIDTH := 1240.0
 const LOBBY_WIDTH := 880.0      # в лобби слева колонка игроков: группы идут строками
@@ -19,7 +19,8 @@ const LOBBY_CARD := Vector2(172, 50)
 const CARD_W := 190.0
 const CHIP := Vector2(150, 44)   # карточка в ряду любимых; если любимых много, остаётся только иконка
 const CHIP_GAP := 8
-const ROULETTE_W := 300
+const ROULETTE_W := 240
+const TOUR_W := 150
 
 signal picked(mode: int)
 signal roulette_pressed
@@ -78,14 +79,10 @@ func _build_row(caption: String, modes: Array) -> Control:
 	row.add_child(head)
 	for mi in modes:
 		var c: Button = ModeCardScript.new()
-		if mi == TOUR:
-			c.setup("Турнир", "", "mode_tour", Color("7fa8ff"), "", 1.0, LOBBY_CARD)
-			c.pressed.connect(func() -> void: tour_pressed.emit())
-		else:
-			var m: Array = game.MENU_MODES[mi]
-			c.setup(m[0], m[1], m[2], m[3], "", 1.0, LOBBY_CARD)
-			c.pressed.connect(func() -> void: picked.emit(mi))
-			c.add_star(toggle_fav.bind(mi))
+		var m: Array = game.MENU_MODES[mi]
+		c.setup(m[0], m[1], m[2], m[3], "", 1.0, LOBBY_CARD)
+		c.pressed.connect(func() -> void: picked.emit(mi))
+		c.add_star(toggle_fav.bind(mi))
 		cards[mi] = c
 		row.add_child(c)
 	return row
@@ -113,6 +110,12 @@ func _build_top() -> void:
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(gap)
+	var tour: Button = ModeCardScript.new()
+	tour.setup("Турнир", "", "mode_tour", Color("7fa8ff"), "", 1.0, Vector2(TOUR_W, CHIP.y))
+	tour.tooltip_text = "Несколько режимов подряд с общим счётом."
+	tour.pressed.connect(func() -> void: tour_pressed.emit())
+	cards[TOUR] = tour
+	top.add_child(tour)
 	roulette_btn = game._bar_button("Рулетка режимов", 230 if _lobby else ROULETTE_W, Color("d9631e"), func() -> void: roulette_pressed.emit())
 	roulette_btn.custom_minimum_size.y = CHIP.y
 	roulette_btn.focus_mode = Control.FOCUS_NONE
@@ -145,14 +148,10 @@ func _build_section(caption: String, modes: Array) -> Control:
 	for mi in modes:
 		var c: Button = ModeCardScript.new()
 		var sz := Vector2(CARD_W, 60 if _lobby else 130)
-		if mi == TOUR:
-			c.setup("Турнир", "несколько режимов\nподряд с общим\nсчётом", "mode_tour", Color("7fa8ff"), "", 1.0, sz)
-			c.pressed.connect(func() -> void: tour_pressed.emit())
-		else:
-			var m: Array = game.MENU_MODES[mi]
-			c.setup(m[0], m[1], m[2], m[3], "", 1.0, sz)
-			c.pressed.connect(func() -> void: picked.emit(mi))
-			c.add_star(toggle_fav.bind(mi))
+		var m: Array = game.MENU_MODES[mi]
+		c.setup(m[0], m[1], m[2], m[3], "", 1.0, sz)
+		c.pressed.connect(func() -> void: picked.emit(mi))
+		c.add_star(toggle_fav.bind(mi))
 		cards[mi] = c
 		grid.add_child(c)
 	return panel
@@ -202,7 +201,7 @@ func _fill_chips(favs: Array) -> void:
 		c.queue_free()
 	var n := favs.size()
 	# место между подписью и кнопкой справа
-	var free := _width - 90.0 - (roulette_btn.custom_minimum_size.x) - 3 * CHIP_GAP
+	var free := _width - 90.0 - (roulette_btn.custom_minimum_size.x) - TOUR_W - 4 * CHIP_GAP
 	var w := minf(CHIP.x, floorf((free - CHIP_GAP * (n - 1)) / maxi(n, 1)))
 	if w < 120.0:
 		w = CHIP.y
@@ -232,7 +231,7 @@ func self_test() -> int:
 	for s in SECTIONS:
 		all += s[1]
 	all.sort()
-	ok.call("каждый режим ровно в одной группе", all == [TOUR] + range(n))
+	ok.call("каждый режим ровно в одной группе", all == range(n))
 	ok.call("мусор в любимых", clean([3, 3, 77, -1, "x", 5.0], n) == [3, 5] and clean("x", n) == [])
 	var was: Array = [Profile.fav_modes, Profile.persist]
 	Profile.persist = false
