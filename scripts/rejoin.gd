@@ -450,6 +450,10 @@ func summary() -> Dictionary:
 		if a.submode == "trek":
 			var tk: Node = a.trek
 			out["trek"] = [tk.stage, tk.act, tk.row, tk.col, tk.crew, tk.parts, tk.spares, tk.hp, tk.votes, tk.rows.hash(), tk.path, tk.fight, tk.shop, tk.view.visible, a.my_offers.is_empty()]
+		var bi := {}
+		for id in a.boss.info:
+			bi[id] = [a.boss.info[id]["kind"], a.boss.info[id]["act"], a.boss.info[id]["phase"]]
+		out.merge({"boss": bi, "marks": a.boss.marks.size(), "beams": a.boss.beams.size(), "link": not a.boss.link.is_empty(), "song": Sfx.wanted_music})
 	elif game.football.on:
 		out.merge({"clock": int(game.football.clock), "ball": game.football.bpos.round(), "wait": game.football.respawn_at.keys()})
 	elif game.hill.on:
