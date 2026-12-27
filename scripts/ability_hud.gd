@@ -51,7 +51,7 @@ func _draw_race(t: Node2D) -> void:
 	var gap := 8.0
 	var bottom := size.y
 	var x := (size.x - big - (slots - 1) * (small + gap)) / 2.0
-	for i in slots:
+	for i in (0 if game.race.kind == "tt" else slots):   # на время предметов нет — пустой ячейки тоже
 		var s := big if i == 0 else small
 		_draw_slot(Rect2(x, bottom - s, s, s), str(held[i]) if i < held.size() else "", i == 0)
 		x += s + gap

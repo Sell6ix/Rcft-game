@@ -212,6 +212,20 @@ func draw_light(ci: CanvasItem, pos: Vector2, r: float, c: Color) -> void:
 		ci.draw_texture_rect(t, Rect2(pos - Vector2(r, r), Vector2(r, r) * 2.0), false, c)
 
 
+## Ровный белый кружок. Много мелких кругов этой картинкой видеокарта рисует одним вызовом, а draw_circle — по вызову на круг.
+var _dot: Texture2D
+
+func draw_dot(ci: CanvasItem, pos: Vector2, r: float, c: Color) -> void:
+	if _dot == null:
+		var im := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+		for y in 64:
+			for x in 64:
+				im.set_pixel(x, y, Color(1, 1, 1, clampf(31.5 - Vector2(x - 31.5, y - 31.5).length(), 0.0, 1.0)))
+		im.generate_mipmaps()
+		_dot = ImageTexture.create_from_image(im)
+	ci.draw_texture_rect(_dot, Rect2(pos - Vector2(r, r), Vector2(r, r) * 2.0), false, c)
+
+
 ## Украшения, которые идут к полу n (0–2).
 const DECO := {"cartoon": [[1, 1, 2, 3, 3], [2], [2]], "pixel": [[1, 2, 3, 4], [1, 2, 3], [2, 3, 4]], "neon": [[1, 3, 4], [1, 4], [1, 3, 4]]}
 const POOL := {"cartoon": ["fff2b0", 0.16], "pixel": ["ffc890", 0.14], "neon": ["8a5cff", 0.22]}
