@@ -146,6 +146,7 @@ static var pad_wheel := false            # стиком выбирают фра�
 ## Подсказки написаны про клавиатуру и мышь; для геймпада меняем названия кнопок (по порядку).
 const PAD_WORDS := {
 	"ru": [
+		["Shift в повороте", "A в повороте"],
 		["WASD — езда · мышь — прицел · ЛКМ/пробел — огонь · ПКМ/E — способность · R — перезарядка · Shift — ускорение (арена) · Tab — таблица",
 			"Левый стик — езда · правый — прицел · RT — огонь · LT — способность · X — перезарядка · A — ускорение (арена) · Y — таблица · Start — пауза"],
 		["WASD — езда, мышь — прицел, ЛКМ — огонь", "Левый стик — езда, правый — прицел, RT — огонь"],
@@ -172,6 +173,7 @@ const PAD_WORDS := {
 		["Тяните мышью от танка: направление и сила.", "Правый стик — направление, левый — сила."],
 	],
 	"en": [
+		["Shift in a turn", "A in a turn"],
 		["WASD — drive · mouse — aim · LMB/space — fire · RMB/E — ability · R — reload · Shift — boost (arena) · Tab — scoreboard",
 			"Left stick — drive · right stick — aim · RT — fire · LT — ability · X — reload · A — boost (arena) · Y — scoreboard · Start — pause"],
 		["WASD — drive, mouse — aim, LMB — fire", "Left stick — drive, right stick — aim, RT — fire"],
