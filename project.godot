@@ -15,6 +15,10 @@ Sfx="*res://scripts/sfx.gd"
 Profile="*res://scripts/profile.gd"
 Art="*res://scripts/art.gd"
 
+[debug]
+
+file_logging/enable_file_logging.android=true
+
 [display]
 
 window/size/viewport_width=1280

@@ -2,7 +2,7 @@ extends Node
 ## Проверка управления пальцами (--touch --touch-test или --touch-test=имя,имя): играем только касаниями,
 ## мышь и клавиатура не используются. Код выхода 1, если что-то не сошлось. --touch-shots — снимки в /tmp/touch.
 
-const PARTS := {"menus": -1, "online": -1, "duel": 3, "arena": 1, "poly": 5, "siege": 6, "race": 7, "gp": 7, "tt": 7, "trek": 11, "football": 8, "cannon": 10, "coop": 2, "teams": 4}
+const PARTS := {"menus": -1, "screens": -1, "lobby": -1, "online": -1, "duel": 3, "ffa": 0, "hill": 9, "arena": 1, "poly": 5, "siege": 6, "race": 7, "gp": 7, "tt": 7, "trek": 11, "football": 8, "cannon": 10, "coop": 2, "teams": 4}
 
 var game: Node
 var only := ""
@@ -105,6 +105,10 @@ func run() -> void:
 			await _menus()
 		elif part == "online":
 			await _online()
+		elif part == "screens":
+			await _screens()
+		elif part == "lobby":
+			await _lobby()
 		else:
 			await _mode(part, PARTS[part])
 		game._back_to_menu("")
@@ -156,6 +160,148 @@ func _menus() -> void:
 
 
 ## Нужен запущенный посредник: --relay=ws://127.0.0.1:8787 (server/, wrangler dev).
+func btn(root: Node, text: String) -> Button:
+	for b in root.find_children("*", "Button", true, false):
+		if b.text == text and b.is_visible_in_tree():
+			return b
+	return null
+
+
+## Экраны меню пальцем: ничего не уезжает за край, долгое касание показывает подсказку, редактор рисует.
+func _screens() -> void:
+	var tip: Control = game.phone_ui._tip
+	var fav: int = Profile.fav_modes.size()
+	# долгое касание
+	var c: Control = game.menu_modes.cards[1]._star
+	await finger(0, center(c), true)
+	ok("долгое касание: подсказка", await until(func(): return tip.visible, 1.5), game.phone_ui._tip_label.text)
+	await shot("tip")
+	await finger(0, center(c), false)
+	ok("долгое касание не нажимает", Profile.fav_modes.size() == fav)
+	await tap_on(c)
+	ok("короткое касание нажимает", Profile.fav_modes.size() == fav + 1 and not tip.visible)
+	await tap_on(game.menu_modes.cards[1]._star)
+	# гараж, магазин, рынок, задания, турнир, рулетка
+	for s in [["garage", game._show_garage], ["shop", func(): game.shop.open()], ["market", func(): game.market.open()],
+			["quests", func(): game.progress.open()], ["tour", func(): game.tour.open_setup(true)], ["roulette", func(): game.tour.open_setup(true, true)]]:
+		s[1].call()
+		await wait(0.4)
+		await shot("s_" + s[0])
+		_inside(s[0])
+		if s[0] == "shop":
+			var tile: Button = game.shop.panel.find_children("*", "Button", true, false).filter(func(b): return b.get_script() == preload("res://scripts/garage_tile.gd") and b.is_visible_in_tree())[0]
+			await tap_on(tile)
+			ok("магазин: деталь примеряется касанием", game.shop._buy.is_visible_in_tree())
+			await shot("s_shop_item")
+		T().go_back()
+		await wait(0.15)
+		ok(s[0] + ": «Назад» закрывает", T().root == game.menu_panel, str(T().root))
+	for i in 5:
+		game.open_settings(game.settings_panel._tabs.keys()[i] if game.settings_panel else "")
+		await wait(0.2)
+		await shot("s_settings%d" % i)
+		_inside("настройки %d" % i)
+	game.open_settings("Управление")
+	await wait(0.1)
+	await tap_on(game.settings_panel._gfx["stick"])
+	ok("настройки: размер стиков", is_equal_approx(Profile.stick_k, 1.2), str(Profile.stick_k))
+	Profile.stick_k = 1.0
+	T().go_back()
+	await _editor()
+	# отчёт о баге
+	await tap_on(btn(game.menu_panel, "Сообщить о баге"))
+	await wait(0.3)
+	ok("отчёт о баге открыт", game.bugreport.visible)
+	_inside("отчёт")
+	await shot("s_bug")
+	for d in ["", "Танк застрял в стене", "ы".repeat(3000)]:
+		var u: String = game.bugreport.issue_url(d)
+		ok("отчёт: адрес не длиннее предела", u.length() <= game.bugreport.URL_MAX and u.contains("Rcft"), str(u.length()))
+	print("[touch] ", game.bugreport.issue_url("Танк застрял").uri_decode().left(900))
+	T().go_back()
+	await wait(0.1)
+	ok("отчёт: «Назад»", not game.bugreport.visible)
+
+
+## Кнопки верхнего окна целиком на экране (кроме того, что листается).
+func _inside(name: String) -> void:
+	var view := get_viewport().get_visible_rect().grow(1.0)
+	var bad: Array = []
+	for b in T().root.find_children("*", "Button", true, false):
+		if not b.is_visible_in_tree() or b.size.x < 2.0:
+			continue
+		var p: Node = b.get_parent()
+		while p != null and not p is ScrollContainer:
+			p = p.get_parent()
+		var xf: Transform2D = b.get_global_transform_with_canvas()
+		if p == null and not view.encloses(Rect2(xf.origin, b.size * xf.get_scale())):
+			bad.append(b.text)
+	ok(name + ": всё на экране", bad.is_empty(), str(bad))
+
+
+func _editor() -> void:
+	var e: Control = game.editor
+	game._open_editor()
+	await wait(0.3)
+	_inside("редактор")
+	var on := func(p: Vector2) -> Vector2: return e.get_global_transform_with_canvas() * p
+	var walls: int = e.map["walls"].size()
+	await finger(0, on.call(Vector2(400, 200)), true)
+	await slide(0, on.call(Vector2(520, 260)))
+	await finger(0, on.call(Vector2(520, 260)), false)
+	ok("редактор: стена пальцем", e.map["walls"].size() == walls + 1)
+	await tap_on(e._tool_btns["gate"])
+	ok("редактор: подсказка без мыши", not _has_keys(e._status.text) and not e._status.text.contains("клик"), e._status.text)
+	await tap(on.call(Vector2(640, 500)))
+	ok("редактор: первый портал ждёт второй", e._gate_a != Vector2.INF, e._status.text)
+	await shot("s_editor")
+	await tap_on(e._tool_btns["gate"])
+	ok("редактор: отмена портала", e._gate_a == Vector2.INF)
+	await tap_on(e._tool_btns["erase"])
+	await tap(on.call(Vector2(460, 230)))
+	ok("редактор: ластик", e.map["walls"].size() == walls)
+	T().go_back()
+	await wait(0.1)
+	ok("редактор: «Назад»", not e.visible)
+
+
+func _lobby() -> void:
+	game.ip_panel.visible = true
+	await wait(0.2)
+	await shot("s_ip")
+	_inside("игра по IP")
+	await tap_on(btn(game.ip_panel, "Создать игру (я хост)"))
+	ok("лобби открылось", await until(func(): return game.lobby_panel.visible, 3.0))
+	await wait(0.4)
+	for n in ["Дуэль", "Гонки", "Арена"]:
+		var card: Control = game.lobby_panel.find_children("*", "Button", true, false).filter(func(b): return b.has_method("add_star") and b.is_visible_in_tree() and str(b.get("title")) == n)[0]
+		await tap_on(card)
+		await wait(0.2)
+		ok("лобби: выбрать «%s»" % n, game.lobby_start_btn.text.contains(n), game.lobby_start_btn.text)
+		_inside("лобби " + n)
+		await shot("s_lobby_" + n)
+	await tap_on(game.lobby_start_btn)
+	ok("лобби: старт касанием", await until(func(): return game.phase != game.Phase.MENU, 4.0))
+
+
+## Проиграть раунд и взять карточку пальцем.
+func _round_cards(part: String) -> void:
+	var foe: int = game.tanks.keys().filter(func(i): return i != 1)[0]
+	var no: int = game.round_num
+	if not game.phase == game.Phase.FIGHT:
+		await until(func(): return game.phase == game.Phase.FIGHT, 40.0)
+	game._host_finish_round(game.wins.keys().filter(func(k): return k != game.teams[1])[0])
+	if await until(func(): return game.card_screen_open() and game._cs_ready, 8.0):
+		await wait(0.3)
+		await shot(part + "_cards")
+		_inside(part + ": карточки")
+		ok(part + ": подсказка к карточкам без клавиш", not _has_keys(game.pick_hint.text), game.pick_hint.text)
+		await _take_card()
+	else:
+		ok(part + ": карточки появились", false)
+	ok(part + ": следующий раунд", await until(func(): return game.phase == game.Phase.FIGHT and game.round_num > no, 30.0))
+
+
 func _online() -> void:
 	if not Net.relay_test:
 		print("[touch] online: посредник не задан (--relay=), пропуск")
@@ -224,6 +370,7 @@ func _mode(part: String, mi: int) -> void:
 		"gp": await _gp_end()
 		"tt": await _tt_end()
 		"trek": await _trek_boss()
+		"ffa", "hill", "duel": await _round_cards(part)
 
 
 func _has_keys(t: String) -> bool:

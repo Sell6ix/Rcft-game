@@ -1789,5 +1789,22 @@
  "Награда: две карточки, запчасти: %d.": "Reward: two cards, parts: %d.",
  "Босс акта: %s": "Act boss: %s",
  "Награда: редкая карточка, полный ремонт, запчасти: %d.": "Reward: a rare card, full repair, parts: %d.",
- "Вы готовы": "You are ready"
+ "Вы готовы": "You are ready",
+ "Размер стиков: %d%%": "Stick size: %d%%",
+ "Вибрация кнопок: %s": "Button vibration: %s",
+ "Стики и кнопки": "Sticks and buttons",
+ "Как играть": "How to play",
+ "Левый стик — езда: куда показали, туда танк и едет.\nПравый стик — прицел. Дотянули до красного круга — огонь.\nСтик появляется там, куда вы поставили палец.\nЕсли подержать палец на кнопке в меню, появится подсказка.\n«Назад» на телефоне открывает и закрывает паузу.": "Left stick drives: the tank goes where you point.\nRight stick aims. Pull it to the red circle to fire.\nA stick appears where you put your finger.\nHold a finger on a menu button to see its hint.\nThe phone's Back opens and closes the pause.",
+ "Стена — тяните пальцем. Ящик, бочка, старт — коснитесь места. «Ластик» — коснитесь объекта.": "Wall: drag a finger. Crate, barrel, start: tap the spot. “Eraser”: tap an object.",
+ "Портал: коснитесь места первого, потом второго. «Портал» ещё раз — отмена.": "Portal: tap the first spot, then the second. Tap “Portal” again to cancel.",
+ "Движущаяся стена: нарисуйте её пальцем (от 2×2 клеток), затем коснитесь места, докуда она поедет.": "Moving wall: draw it with a finger (2×2 cells or more), then tap where it should go.",
+ "Конвейер: тяните пальцем в ту сторону, куда лента повезёт танк.": "Conveyor: drag a finger the way the belt should carry the tank.",
+ "Теперь коснитесь места, докуда стена поедет. «Поршень» ещё раз — отмена.": "Now tap where the wall should go. Tap “Piston” again to cancel.",
+ "Теперь коснитесь места для второго портала. «Портал» ещё раз — отмена.": "Now tap the spot for the second portal. Tap “Portal” again to cancel.",
+ "Что случилось и что вы делали перед этим? Версия игры, телефон и конец лога подставятся сами.": "What happened and what were you doing before it? The game version, phone and end of the log are added automatically.",
+ "Открыть GitHub": "Open GitHub",
+ "Отправить архив…": "Send archive…",
+ "Открыта страница GitHub: проверьте текст и нажмите «Submit new issue». Если нет аккаунта — «Отправить архив…» отдаст отчёт в любой чат.": "A GitHub page opened: check the text and press “Submit new issue”. No account? “Send archive…” passes the report to any chat.",
+ "Выберите, куда отправить архив: чат, почта или «Файлы».": "Choose where to send the archive: a chat, mail or Files.",
+ "Окно «Поделиться» не открылось, поэтому текст отчёта скопирован: вставьте его в любой чат.": "The Share window did not open, so the report text was copied: paste it into any chat."
 }

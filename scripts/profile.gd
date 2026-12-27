@@ -112,6 +112,8 @@ var fx_low := false         # упрощённые эффекты (для сла
 var shake_on := true
 var show_fps := false
 var emotes_on := true       # показывать фразы и смайлики других игроков
+var stick_k := 1.0          # телефон: размер стиков
+var vibro_on := true        # телефон: вибрация кнопок
 var colorblind := false     # режим для дальтоников: палитра Окабэ–Ито + значки-фигуры над танками
 var ui_scale := 1.0         # размер игрового интерфейса (HUD, ники над танками), 0.8–1.3
 var rating := 1000.0        # рейтинг Эло (матчи против живых игроков)
@@ -168,6 +170,8 @@ func _ready() -> void:
 		shake_on = bool(cfg.get_value("s", "shake_on", true))
 		show_fps = bool(cfg.get_value("s", "show_fps", false))
 		emotes_on = bool(cfg.get_value("s", "emotes_on", true))
+		stick_k = clampf(float(cfg.get_value("s", "stick_k", 1.0)), 0.8, 1.4)
+		vibro_on = bool(cfg.get_value("s", "vibro_on", true))
 		colorblind = bool(cfg.get_value("s", "colorblind", false))
 		ui_scale = clampf(float(cfg.get_value("s", "ui_scale", default_ui_scale())), 0.8, 1.3)
 		rating = float(cfg.get_value("s", "rating", 1000.0))
@@ -244,7 +248,7 @@ func save() -> void:
 	cfg.set_value("s", "roulette", roulette)
 	cfg.set_value("s", "fav_modes", fav_modes)
 	cfg.set_value("s", "race_best", race_best)
-	for k in ["lang", "fps_cap", "vsync", "fx_low", "shake_on", "show_fps", "emotes_on", "colorblind", "ui_scale"]:
+	for k in ["lang", "fps_cap", "vsync", "fx_low", "shake_on", "show_fps", "emotes_on", "colorblind", "ui_scale", "stick_k", "vibro_on"]:
 		cfg.set_value("s", k, get(k))
 	cfg.set_value("s", "rating", rating)
 	cfg.set_value("s", "friends", friends)

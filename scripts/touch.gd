@@ -7,7 +7,7 @@ extends Control
 ## Проверка на компьютере: флаг --touch, автотест: --touch-test (touch_tests.gd).
 
 const C := preload("res://scripts/controls.gd")
-const R := 82.0                 # радиус стика
+const STICK := 82.0             # радиус стика при размере 100%
 const DEAD := 0.18
 const FIRE_AT := 0.78           # дальше этой доли радиуса — огонь
 const EDGE := 22.0              # отступ от скруглённых углов экрана
@@ -47,6 +47,10 @@ func _ready() -> void:
 func in_battle() -> bool:
 	return C.touch and not C.pad and root == null and not game.emotes.open \
 		and game.phase in [game.Phase.COUNTDOWN, game.Phase.FIGHT, game.Phase.ROUND_END]
+
+
+func _r() -> float:
+	return STICK * Profile.stick_k
 
 
 func _me() -> Node2D:
@@ -218,7 +222,7 @@ func _down(i: int, screen: Vector2) -> void:
 
 ## Стик появляется под пальцем, но целиком на экране.
 func _stick_center(p: Vector2) -> Vector2:
-	var m := R + 14.0
+	var m := _r() + 14.0
 	return p.clamp(Vector2(m, m), size - Vector2(m, m))
 
 
@@ -233,8 +237,8 @@ func _drag(i: int, screen: Vector2) -> void:
 			f["at"] = _local(screen)
 			# палец ушёл дальше круга — круг едет за ним, чтобы разворот не требовал тянуть обратно через весь экран
 			var v: Vector2 = f["at"] - f["from"]
-			if v.length() > R * 1.25:
-				f["from"] = f["at"] - v.limit_length(R * 1.25)
+			if v.length() > _r() * 1.25:
+				f["from"] = f["at"] - v.limit_length(_r() * 1.25)
 			_sticks()
 		"aim":
 			f["at"] = _local(screen)
@@ -272,9 +276,9 @@ func _sticks() -> void:
 	aim = Vector2.ZERO
 	for f in _fingers.values():
 		if f["kind"] == "move":
-			move = ((f["at"] - f["from"]) / R).limit_length(1.0)
+			move = ((f["at"] - f["from"]) / _r()).limit_length(1.0)
 		elif f["kind"] == "aim":
-			aim = ((f["at"] - f["from"]) / R).limit_length(1.0)
+			aim = ((f["at"] - f["from"]) / _r()).limit_length(1.0)
 
 
 ## Всё отпустить: открылся экран, игру свернули, начался другой раунд.
@@ -301,7 +305,7 @@ const TAP := {"ability": "ability", "item": "ability", "reload": "reload"}
 
 
 func _button(k: String, down: bool) -> void:
-	if down:
+	if down and Profile.vibro_on:
 		Input.vibrate_handheld(12)
 	match k:
 		"pause":
@@ -469,12 +473,12 @@ func _stick(kind: String, home: Vector2, v: Vector2, hot: bool) -> void:
 			c = f["from"]
 			on = true
 	var a := 1.0 if on else 0.55
-	draw_circle(c, R, Color(0, 0, 0, 0.2 * a))
-	draw_arc(c, R, 0, TAU, 48, Color(1, 1, 1, 0.45 * a), 3.0, true)
+	draw_circle(c, _r(), Color(0, 0, 0, 0.2 * a))
+	draw_arc(c, _r(), 0, TAU, 48, Color(1, 1, 1, 0.45 * a), 3.0, true)
 	if kind == "aim":
 		# за этим кругом — огонь
-		draw_arc(c, R * FIRE_AT, 0, TAU, 40, Color(1, 0.45, 0.3, (0.9 if hot else 0.5) * a), 2.0, true)
-	var k := c + v * R
+		draw_arc(c, _r() * FIRE_AT, 0, TAU, 40, Color(1, 0.45, 0.3, (0.9 if hot else 0.5) * a), 2.0, true)
+	var k := c + v * _r()
 	draw_circle(k, 34.0, Color(1, 0.45, 0.3, 0.75) if hot else Color(1, 1, 1, 0.5 * a))
 	draw_arc(k, 34.0, 0, TAU, 32, Color(0, 0, 0, 0.5 * a), 2.0, true)
 	if kind == "aim":

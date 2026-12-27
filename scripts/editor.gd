@@ -11,6 +11,12 @@ const GRID := 20.0
 const SIZE := Vector2(1280, 720)
 const LiveMapScript := preload("res://scripts/live_map.gd")
 const DEFAULT_HINT := "Стена — тянуть мышью. Ящик/бочка/старт — клик. Ластик — клик по объекту. ПКМ — тоже ластик."
+const TOUCH_HINT := "Стена — тяните пальцем. Ящик, бочка, старт — коснитесь места. «Ластик» — коснитесь объекта."
+const TOUCH_HINTS := {
+	"gate": "Портал: коснитесь места первого, потом второго. «Портал» ещё раз — отмена.",
+	"mover": "Движущаяся стена: нарисуйте её пальцем (от 2×2 клеток), затем коснитесь места, докуда она поедет.",
+	"belt": "Конвейер: тяните пальцем в ту сторону, куда лента повезёт танк.",
+}
 ## [инструмент, надпись, подсказка при наведении, строка внизу]
 const TOOLS := [
 	["wall", "Стена", "Обычная стена", DEFAULT_HINT],
@@ -33,6 +39,7 @@ var _mouse := Vector2.ZERO
 var _name_edit: LineEdit
 var _load_btn: OptionButton
 var _status: Label
+var _bar: HBoxContainer
 var _tool_btns: Dictionary = {}
 
 
@@ -73,6 +80,7 @@ func _ready() -> void:
 	bar.position = Vector2(8, 4)
 	bar.add_theme_constant_override("separation", 4)
 	add_child(bar)
+	_bar = bar
 	for t in TOOLS:
 		var b := Button.new()
 		b.text = t[1]
@@ -108,12 +116,38 @@ func _ready() -> void:
 		if c is Button:
 			preload("res://scripts/ui_theme.gd").compact(c)
 	_name_edit.add_theme_font_size_override("font_size", 15)
+	if ControlsScript.touch:
+		_phone_bars.call_deferred()
 	_status = Label.new()
 	_status.position = Vector2(12, 694)
 	_status.modulate = Color(1, 1, 1, 0.7)
+	if ControlsScript.touch:
+		_status.add_theme_font_size_override("font_size", 18)
+		_status.position.y = 690
 	add_child(_status)
 	_set_tool("wall")
 	_refresh_list()
+
+
+## Телефон: экран шире карты, поэтому инструменты встают столбиком слева, а команды — справа.
+func _phone_bars() -> void:
+	var spare: float = (get_parent_control().size.x - SIZE.x) / 2.0
+	if spare < 116.0:
+		return
+	var w := minf(spare - 8.0, 150.0)
+	for right in [false, true]:
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", 8)
+		col.position = Vector2(SIZE.x + 4.0 if right else -w - 4.0, 60)
+		col.size = Vector2(w, 0)
+		add_child(col)
+		for c in _bar.get_children():
+			if c is VSeparator or (_tool_btns.values().has(c) == right):
+				continue
+			c.reparent(col, false)
+			c.custom_minimum_size = Vector2(w, 56)
+			c.set_meta("phone_keep", true)
+	_bar.visible = false
 
 
 func open_editor() -> void:
@@ -137,7 +171,7 @@ func _set_tool(id: String) -> void:
 func _tool_hint() -> String:
 	for t in TOOLS:
 		if t[0] == tool:
-			return t[3]
+			return TOUCH_HINTS.get(tool, TOUCH_HINT) if ControlsScript.touch else t[3]
 	return ""
 
 
@@ -180,7 +214,7 @@ func _gui_input(ev: InputEvent) -> void:
 	if ev is InputEventMouseMotion:
 		_mouse = ev.position
 		queue_redraw()
-	elif ev is InputEventMouseButton and ev.pressed and ev.position.y > 40:
+	elif ev is InputEventMouseButton and ev.pressed and (ev.position.y > 40 or not _bar.visible):
 		if ev.button_index == MOUSE_BUTTON_RIGHT:
 			if not _cancel_step():
 				_erase_at(ev.position)
@@ -219,7 +253,7 @@ func _gui_input(ev: InputEvent) -> void:
 				var body := r.intersection(LiveMapScript.FIELD)
 				if minf(body.size.x, body.size.y) >= LiveMapScript.MOVER_MIN:
 					_mover = body
-					_status.text = "Теперь кликните, докуда стена поедет. ПКМ — отмена."
+					_status.text = "Теперь коснитесь места, докуда стена поедет. «Поршень» ещё раз — отмена." if ControlsScript.touch else "Теперь кликните, докуда стена поедет. ПКМ — отмена."
 				elif r.size != Vector2.ZERO:
 					_status.text = "Движущаяся стена слишком тонкая: нужно хотя бы 2 клетки."
 			_:
@@ -258,7 +292,7 @@ func _click_gate(p: Vector2) -> void:
 			_status.text = err
 			return
 		_gate_a = p
-		_status.text = "Теперь кликните, где будет второй портал. ПКМ — отмена."
+		_status.text = "Теперь коснитесь места для второго портала. «Портал» ещё раз — отмена." if ControlsScript.touch else "Теперь кликните, где будет второй портал. ПКМ — отмена."
 	elif _put("gates", [_gate_a.x, _gate_a.y, p.x, p.y]):
 		_gate_a = Vector2.INF
 

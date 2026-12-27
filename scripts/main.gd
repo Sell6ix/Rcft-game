@@ -96,6 +96,7 @@ const ControlsScript := preload("res://scripts/controls.gd")
 const SettingsScript := preload("res://scripts/settings.gd")
 const ProgressScript := preload("res://scripts/progress.gd")
 const TouchScript := preload("res://scripts/touch.gd")
+const PhoneUi := preload("res://scripts/phone_ui.gd")
 const PadNavScript := preload("res://scripts/pad_nav.gd")
 const NetDiagScript := preload("res://scripts/net_diag.gd")
 const PingsScript := preload("res://scripts/pings.gd")
@@ -181,6 +182,7 @@ var status_label: Label
 var ip_edit: LineEdit
 var steam_host_btn: Button
 var ip_panel: ColorRect
+var phone_ui: Node           # только при управлении пальцами
 var lobby_panel: Control
 var lobby_label: Label          # мутатор недели в левой колонке лобби
 var lobby_players: VBoxContainer
@@ -5983,6 +5985,8 @@ func _card_box(parent: Control, sep: int, min_w := 420) -> VBoxContainer:
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", sep)
 	p.add_child(box)
+	if ControlsScript.touch:
+		PhoneUi.zoom_box(p)
 	return box
 
 
@@ -5993,6 +5997,9 @@ func _phone_layout() -> void:
 	touch.game = self
 	hud.add_child(touch)
 	hud.move_child(touch, 0)
+	phone_ui = PhoneUi.new()
+	phone_ui.game = self
+	add_child(phone_ui)
 	for l in [cards_left, cards_right]:
 		l.anchor_top = 0.0
 		l.anchor_bottom = 0.0
@@ -6148,6 +6155,14 @@ func _build_ui() -> void:
 	bug_btn.modulate = Color(1, 1, 1, 0.6)
 	bug_btn.focus_mode = Control.FOCUS_NONE
 	bug_btn.pressed.connect(func() -> void: bugreport.open())
+	if ControlsScript.touch:
+		bug_btn.custom_minimum_size = Vector2(200, 50)
+		bug_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		bug_btn.add_theme_font_size_override("font_size", 17)
+		mid.position.y = 520.0
+		profile_label.position.y = 490.0
+		status_label.position.y = 572.0
+		status_label.size.y = 36.0
 	menu_panel.add_child(bug_btn)
 	# окно «Игра по IP»
 	ip_panel = _overlay(0.6)
@@ -6263,6 +6278,7 @@ func _build_ui() -> void:
 	gleft.add_child(nick)
 	garage_info = _make_label(14)
 	garage_info.custom_minimum_size = Vector2(300, 0)
+	garage_info.set_meta("phone_keep", true)   # крупнее — и «Назад» уедет за экран
 	garage_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	garage_info.modulate = Color(1, 1, 1, 0.75)
 	gleft.add_child(garage_info)
@@ -6714,7 +6730,8 @@ func _build_ui() -> void:
 	pause_resume_btn = _make_button("Продолжить (Esc)", func() -> void: _set_pause(false))
 	pause_resume_btn.set_meta("pad_back", true)
 	pzbox.add_child(pause_resume_btn)
-	pzbox.add_child(_make_button("Полный экран (F11)", _toggle_fullscreen))
+	if not ControlsScript.touch:
+		pzbox.add_child(_make_button("Полный экран (F11)", _toggle_fullscreen))
 	pzbox.add_child(_make_button("Настройки", open_settings))
 	pzbox.add_child(_make_button("Сообщить о баге", func() -> void: bugreport.open()))
 	pause_music_btn = _make_button("", func() -> void:
@@ -6723,7 +6740,8 @@ func _build_ui() -> void:
 		Sfx.play_music(Sfx.wanted_music)
 		_refresh_pause())
 	pzbox.add_child(pause_music_btn)
-	pzbox.add_child(_make_button("Папка с логами сети (F3 — таблица)", func() -> void: diag.open_logs_folder()))
+	if not ControlsScript.touch:
+		pzbox.add_child(_make_button("Папка с логами сети (F3 — таблица)", func() -> void: diag.open_logs_folder()))
 	pause_finish_btn = _make_button("Закончить матч и показать итоги", func() -> void:
 		_set_pause(false)
 		host_finish_match())
@@ -6829,7 +6847,7 @@ func refresh_shop_btn() -> void:
 		return
 	_shop_tag.amount = Profile.tokens
 	_shop_tag.refresh()
-	_shop_tag.position = Vector2(shop_btn.custom_minimum_size.x - _shop_tag.size.x - 12, 7)
+	_shop_tag.position = Vector2(shop_btn.custom_minimum_size.x - _shop_tag.size.x - 12, 12 if ControlsScript.touch else 7)
 
 
 func refresh_progress_btn() -> void:
