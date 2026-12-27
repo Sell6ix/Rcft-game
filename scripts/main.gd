@@ -170,7 +170,11 @@ var ip_edit: LineEdit
 var steam_host_btn: Button
 var ip_panel: ColorRect
 var lobby_panel: Control
-var lobby_label: Label
+var lobby_label: Label          # мутатор недели в левой колонке лобби
+var lobby_players: VBoxContainer
+var lobby_players_head: Label
+var lobby_tools: HBoxContainer
+var lobby_player_rows: Dictionary = {}   # id игрока -> строка в лобби (для пузырей фраз)
 var lobby_status: Label
 var poly_panel: VBoxContainer
 var siege_panel: Control
@@ -4528,7 +4532,8 @@ const MODE_NOTES := [
 func _build_mode_opts(parent: Control, solo: bool) -> Dictionary:
 	var panel := PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	panel.custom_minimum_size = Vector2(760 if solo else 1060, 0)   # в лобби мало места по высоте: пояснение в одну строку
+	panel.custom_minimum_size = Vector2(760 if solo else 880, 0)
+	panel.add_theme_stylebox_override("panel", UiTheme.box(Color(UiTheme.BG, 0.92), Color(1, 1, 1, 0.12), 12, 1, 16, 12))
 	parent.add_child(panel)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
@@ -4536,14 +4541,17 @@ func _build_mode_opts(parent: Control, solo: bool) -> Dictionary:
 	var head := UiTheme.section("", 19)
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(head)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 14)
+	# все плитки (настройки режима и правила) — одной сеткой, ряды по центру
+	var row := HFlowContainer.new()
+	row.alignment = FlowContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("h_separation", 12)
+	row.add_theme_constant_override("v_separation", 10)
 	box.add_child(row)
+	var tile_w := 170.0 if solo else 158.0
 	var note := _make_label(15)
 	note.modulate = Color(1, 1, 1, 0.6)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note.custom_minimum_size = Vector2(700 if solo else 1020, 0)
+	note.custom_minimum_size = Vector2(700 if solo else 840, 0)
 	box.add_child(note)
 	var tiles := {}
 	var btns := {}
@@ -4555,7 +4563,7 @@ func _build_mode_opts(parent: Control, solo: bool) -> Dictionary:
 		cap.modulate = Color(1, 1, 1, 0.6)
 		t.add_child(cap)
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(210, 42)
+		b.custom_minimum_size = Vector2(tile_w, 42)
 		b.clip_text = true
 		b.focus_mode = Control.FOCUS_NONE
 		b.add_theme_font_size_override("font_size", 17)
@@ -4567,7 +4575,7 @@ func _build_mode_opts(parent: Control, solo: bool) -> Dictionary:
 		if key == "map":
 			b.set_meta("short", true)
 			map_btns.append(b)
-	var rule_tiles: Dictionary = rules.build_tiles(box, _refresh_settings, func() -> int: return setup_mode if solo else lobby_mode)
+	var rule_tiles: Dictionary = rules.build_tiles(row, _refresh_settings, func() -> int: return setup_mode if solo else lobby_mode, tile_w)
 	box.move_child(note, -1)
 	return {"panel": panel, "head": head, "note": note, "rules": rule_tiles, "tiles": tiles, "btns": btns, "solo": solo}
 
@@ -5249,21 +5257,69 @@ func _show_lobby(is_host: bool) -> void:
 
 
 func _refresh_lobby() -> void:
-	var who: Array = []
 	var ids: Array = names.keys()
 	ids.sort()
+	lobby_players_head.text = tr("Игроки %d/%d") % [names.size(), MAX_PLAYERS]
+	for c in lobby_players.get_children():
+		lobby_players.remove_child(c)
+		c.queue_free()
+	lobby_player_rows.clear()
 	for id in ids:
-		var prt: String = tr(" · рейтинг %d") % int(profiles[id].get("rt", 1000)) if profiles.has(id) and profiles[id].has("rt") else ""
-		who.append(("★ " if id == 1 else "• ") + str(names[id]) + prt)
-	# в одну строку: под карточками режимов нужно место для правил
-	var lines: Array = [tr("Игроки (%d/%d):") % [names.size(), MAX_PLAYERS] + "  " + "    ".join(who)]
+		var row := _lobby_player_row(id)
+		lobby_players.add_child(row)
+		lobby_player_rows[id] = row
+	for i in maxi(0, MAX_PLAYERS - ids.size()):
+		lobby_players.add_child(_lobby_player_row(0))
 	var wm: Dictionary = Cards.week_mutator()
 	if multiplayer.is_server():
-		lines.append(tr("Мутатор недели: «%s» — %s (переключается в меню)") % [tr(wm["name"]), tr("вкл" if Profile.mutator_on else tr("выкл"))])
+		lobby_label.text = tr("Мутатор недели: «%s» — %s (переключается в меню)") % [tr(wm["name"]), tr("вкл" if Profile.mutator_on else tr("выкл"))]
 	else:
-		lines.append(tr("Мутатор недели: «%s» — включает хост") % tr(wm["name"]))
-	lobby_label.text = "\n".join(lines)
+		lobby_label.text = tr("Мутатор недели: «%s» — включает хост") % tr(wm["name"])
 	rules.broadcast()
+
+
+## Строка игрока в лобби: цвет танка, ник, хост, рейтинг. id 0 — свободное место.
+func _lobby_player_row(id: int) -> Control:
+	var p := PanelContainer.new()
+	var empty := id == 0
+	p.add_theme_stylebox_override("panel", UiTheme.box(Color(1, 1, 1, 0.03) if empty else Color(0.13, 0.16, 0.22), Color(1, 1, 1, 0.08 if empty else 0.14), 10, 1, 10, 8))
+	p.custom_minimum_size = Vector2(0, 48)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 10)
+	p.add_child(hb)
+	var sw := ColorRect.new()
+	sw.custom_minimum_size = Vector2(8, 0)
+	sw.color = Color(1, 1, 1, 0.08) if empty else Color(str(profiles.get(id, {}).get("color", "ff8a3d")))
+	hb.add_child(sw)
+	var nm := Label.new()
+	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nm.clip_text = true
+	nm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	nm.add_theme_font_size_override("font_size", 18)
+	hb.add_child(nm)
+	if empty:
+		nm.text = tr("свободное место")
+		nm.modulate = Color(1, 1, 1, 0.35)
+		return p
+	nm.text = str(names[id])
+	nm.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	if id == 1:
+		var host := Label.new()
+		host.text = tr("★ хост")
+		host.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		host.add_theme_font_size_override("font_size", 14)
+		host.add_theme_color_override("font_color", UiTheme.ACCENT)
+		hb.add_child(host)
+	if profiles.has(id) and profiles[id].has("rt"):
+		var rt := Label.new()
+		rt.text = str(int(profiles[id]["rt"]))
+		rt.tooltip_text = tr("рейтинг")
+		rt.mouse_filter = Control.MOUSE_FILTER_PASS
+		rt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		rt.add_theme_font_size_override("font_size", 15)
+		rt.modulate = Color(1, 1, 1, 0.6)
+		hb.add_child(rt)
+	return p
 
 
 func _update_duel_hud() -> void:
@@ -5764,20 +5820,25 @@ func _build_ui() -> void:
 	gt.text = "Гараж"
 	groot.add_child(gt)
 	var gcols := HBoxContainer.new()
-	gcols.add_theme_constant_override("separation", 24)
+	gcols.add_theme_constant_override("separation", 16)
+	gcols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	groot.add_child(gcols)
+	var gleftp := PanelContainer.new()
+	gleftp.add_theme_stylebox_override("panel", UiTheme.box(Color(UiTheme.BG, 0.94), Color(1, 1, 1, 0.12), 14, 1, 16, 14))
+	gcols.add_child(gleftp)
 	var gleft := VBoxContainer.new()
-	gleft.custom_minimum_size = Vector2(320, 0)
+	gleft.custom_minimum_size = Vector2(300, 0)
 	gleft.add_theme_constant_override("separation", 10)
-	gcols.add_child(gleft)
+	gleftp.add_child(gleft)
 	var prev: Control = PreviewScript.new()
-	prev.custom_minimum_size = Vector2(320, 240)
+	prev.custom_minimum_size = Vector2(300, 220)
 	gleft.add_child(prev)
 	var nick := LineEdit.new()
 	nick.text = Profile.nickname
 	nick.max_length = 20
 	nick.placeholder_text = "Ваш ник"
-	nick.custom_minimum_size = Vector2(320, 40)
+	nick.custom_minimum_size = Vector2(300, 42)
+	nick.add_theme_font_size_override("font_size", 19)
 	nick.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	nick.text_changed.connect(func(t: String) -> void:
 		if t.strip_edges() != "":
@@ -5785,41 +5846,93 @@ func _build_ui() -> void:
 			Profile.save())
 	gleft.add_child(nick)
 	garage_info = _make_label(14)
-	garage_info.custom_minimum_size = Vector2(320, 150)
+	garage_info.custom_minimum_size = Vector2(300, 0)
 	garage_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	garage_info.modulate = Color(1, 1, 1, 0.75)
 	gleft.add_child(garage_info)
-	gleft.add_child(_make_button("Назад", func() -> void:
+	var ggap := Control.new()
+	ggap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	gleft.add_child(ggap)
+	var gback := _bar_button("Назад", 300, Color(0.2, 0.24, 0.3), func() -> void:
 		garage_panel.visible = false
 		menu_panel.visible = true
-		_refresh_profile_label()))
+		_refresh_profile_label())
+	gback.custom_minimum_size.y = 46
+	gleft.add_child(gback)
+	var grightp := PanelContainer.new()
+	grightp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grightp.add_theme_stylebox_override("panel", UiTheme.box(Color(UiTheme.BG, 0.94), Color(1, 1, 1, 0.12), 14, 1, 18, 14))
+	gcols.add_child(grightp)
 	garage_rows = VBoxContainer.new()
-	garage_rows.custom_minimum_size = Vector2(850, 0)
-	garage_rows.add_theme_constant_override("separation", 10)
-	gcols.add_child(garage_rows)
+	garage_rows.custom_minimum_size = Vector2(820, 0)
+	garage_rows.add_theme_constant_override("separation", 12)
+	grightp.add_child(garage_rows)
 	garage_colors = HBoxContainer.new()
 	garage_skins = HBoxContainer.new()
 	garage_settings = HBoxContainer.new()
 	garage_panel.visible = false
 
-	# --- лобби: хост выбирает режим карточкой, ниже — настройки только этого режима ---
-	lobby_panel = _overlay(0.88)
-	var lbox := VBoxContainer.new()
-	lbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	lbox.offset_left = 20
-	lbox.offset_right = -20
-	lbox.offset_top = 8
-	lbox.offset_bottom = -8
-	lbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	lbox.add_theme_constant_override("separation", 8)
-	lobby_panel.add_child(lbox)
-	var lt := _make_label(26)
+	# --- лобби: слева игроки и кнопки лобби, справа выбор режима и его настройки ---
+	lobby_panel = _overlay(0.9)
+	var lroot := HBoxContainer.new()
+	lroot.anchor_left = 0.5
+	lroot.anchor_right = 0.5
+	lroot.anchor_bottom = 1.0
+	lroot.offset_left = -616
+	lroot.offset_right = 616
+	lroot.offset_top = 18
+	lroot.offset_bottom = -18
+	lroot.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	lroot.add_theme_constant_override("separation", 20)
+	lobby_panel.add_child(lroot)
+	# левая колонка
+	var side := PanelContainer.new()
+	side.custom_minimum_size = Vector2(320, 0)
+	side.add_theme_stylebox_override("panel", UiTheme.box(Color(UiTheme.BG, 0.94), Color(1, 1, 1, 0.12), 14, 1, 18, 16))
+	lroot.add_child(side)
+	var sbx := VBoxContainer.new()
+	sbx.add_theme_constant_override("separation", 10)
+	side.add_child(sbx)
+	var lt := Label.new()
 	lt.text = "Лобби"
-	lbox.add_child(lt)
-	lobby_label = _make_label(18)
-	lbox.add_child(lobby_label)
-	lobby_wait_label = _make_label(18)
-	lobby_wait_label.text = "Хост выбирает режим…"
-	lobby_wait_label.modulate = Color(1, 1, 1, 0.7)
+	lt.add_theme_font_size_override("font_size", 32)
+	sbx.add_child(lt)
+	lobby_players_head = UiTheme.section("", 18)
+	sbx.add_child(lobby_players_head)
+	lobby_players = VBoxContainer.new()
+	lobby_players.add_theme_constant_override("separation", 6)
+	sbx.add_child(lobby_players)
+	lobby_label = Label.new()   # мутатор недели
+	lobby_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lobby_label.custom_minimum_size = Vector2(284, 0)
+	lobby_label.add_theme_font_size_override("font_size", 15)
+	lobby_label.modulate = Color(1, 1, 1, 0.7)
+	sbx.add_child(lobby_label)
+	var sgap := Control.new()
+	sgap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sgap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sbx.add_child(sgap)
+	invite_btn = _bar_button("Пригласить друга в Steam", 284, Color("ff8a3d"), Net.invite_friend)
+	invite_btn.custom_minimum_size.y = 46
+	invite_btn.add_theme_font_size_override("font_size", 17)
+	sbx.add_child(invite_btn)
+	lobby_tools = HBoxContainer.new()   # «Фразы» и «Заглушить…» (emotes.gd)
+	lobby_tools.add_theme_constant_override("separation", 8)
+	sbx.add_child(lobby_tools)
+	var lexit := _bar_button("Выйти из лобби", 284, Color(0.38, 0.14, 0.12), func() -> void: _back_to_menu(""))
+	lexit.custom_minimum_size.y = 46
+	lexit.add_theme_font_size_override("font_size", 17)
+	lexit.set_meta("pad_back", "focus")  # B не выкидывает из лобби сразу
+	sbx.add_child(lexit)
+	# правая колонка
+	var lbox := VBoxContainer.new()
+	lbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	lbox.add_theme_constant_override("separation", 12)
+	lroot.add_child(lbox)
+	lobby_wait_label = _make_label(22)
+	lobby_wait_label.text = "Хост настраивает матч — сейчас выбрано:"
+	lobby_wait_label.modulate = Color(1, 1, 1, 0.75)
 	lbox.add_child(lobby_wait_label)
 	rules.build_guest_box(lbox)
 	lobby_modes = ModeMenuScript.new()
@@ -5832,19 +5945,14 @@ func _build_ui() -> void:
 	lobby_modes.tour_pressed.connect(func() -> void: tour.open_setup(false))
 	lobby_modes.roulette_pressed.connect(func() -> void: tour.open_setup(false, true))
 	lobby_opts = _build_mode_opts(lbox, false)
-	var lrow := HBoxContainer.new()
-	lrow.alignment = BoxContainer.ALIGNMENT_CENTER
-	lrow.add_theme_constant_override("separation", 14)
-	lbox.add_child(lrow)
-	lobby_start_btn = _bar_button("", 340, Color("3fae5a"), func() -> void: call(MENU_MODES[lobby_mode][5]))
-	lrow.add_child(lobby_start_btn)
-	invite_btn = _bar_button("Пригласить друга в Steam", 300, Color("ff8a3d"), Net.invite_friend)
-	lrow.add_child(invite_btn)
-	var lexit := _bar_button("Выйти из лобби", 200, Color(0.38, 0.14, 0.12), func() -> void: _back_to_menu(""))
-	lexit.set_meta("pad_back", "focus")  # B не выкидывает из лобби сразу
-	lrow.add_child(lexit)
+	lobby_start_btn = _bar_button("", 420, Color("3fae5a"), func() -> void: call(MENU_MODES[lobby_mode][5]))
+	lobby_start_btn.custom_minimum_size.y = 58
+	lobby_start_btn.add_theme_font_size_override("font_size", 22)
+	lobby_start_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	lobby_start_btn.set_meta("pad_first", true)
+	lbox.add_child(lobby_start_btn)
 	lobby_status = _make_label(16)
-	lobby_status.custom_minimum_size = Vector2(1000, 24)
+	lobby_status.custom_minimum_size = Vector2(860, 22)
 	lobby_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lobby_status.add_theme_color_override("font_color", Color(1, 0.85, 0.55))
 	lbox.add_child(lobby_status)
@@ -6091,11 +6199,7 @@ func _build_ui() -> void:
 	# --- итоги матча ---
 	recap_panel = _overlay(0.93)
 	recap_panel.visible = false
-	recap_box = VBoxContainer.new()
-	recap_box.position = Vector2(60, 24)
-	recap_box.size = Vector2(1160, 670)
-	recap_box.add_theme_constant_override("separation", 10)
-	recap_panel.add_child(recap_box)
+	recap_box = _card_box(recap_panel, 12, 1000)
 	scoreboard = ScoreboardScript.new()
 	scoreboard.game = self
 	ui.add_child(scoreboard)
@@ -6440,7 +6544,9 @@ func _garage_row(title: String) -> HFlowContainer:
 	l.text = title
 	l.custom_minimum_size = Vector2(130, 34)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	l.add_theme_font_size_override("font_size", 16)
+	l.add_theme_color_override("font_color", UiTheme.MUTED)
 	row.add_child(l)
 	var flow := HFlowContainer.new()
 	flow.custom_minimum_size = Vector2(700, 0)
@@ -6756,45 +6862,78 @@ func show_recap() -> void:
 	var title := _make_label(32)
 	title.text = tr("Итоги матча — %s") % tr(d["mode"])
 	recap_box.add_child(title)
+	# награды — плашками в две колонки
+	var awards := GridContainer.new()
+	awards.columns = 2
+	awards.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	awards.add_theme_constant_override("h_separation", 10)
+	awards.add_theme_constant_override("v_separation", 8)
+	recap_box.add_child(awards)
 	for h in d["hl"]:
-		var l := _make_label(18)
-		l.text = "★ " + h
-		l.modulate = Color(1.0, 0.9, 0.55)
-		recap_box.add_child(l)
-	var grid := GridContainer.new()
-	grid.columns = 6
-	grid.add_theme_constant_override("h_separation", 22)
-	grid.add_theme_constant_override("v_separation", 6)
-	recap_box.add_child(grid)
+		var ap := PanelContainer.new()
+		ap.custom_minimum_size = Vector2(470, 0)
+		ap.add_theme_stylebox_override("panel", UiTheme.box(Color(1, 0.78, 0.3, 0.08), Color(1, 0.78, 0.3, 0.35), 8, 1, 12, 6))
+		var l := Label.new()
+		l.text = "★  " + h
+		l.clip_text = true
+		l.add_theme_font_size_override("font_size", 16)
+		l.add_theme_color_override("font_color", Color(1.0, 0.9, 0.6))
+		ap.add_child(l)
+		awards.add_child(ap)
 	var show_wins: bool = d["rows"].any(func(r): return int(r["wins"]) > 0)
-	for head in ["Игрок", "Победы" if show_wins else "", "Уничтожил", "Погиб", "Урон", "Карточки"]:
+	var cols := [["Игрок", 200], ["Победы", 80], ["Уничтожил", 100], ["Погиб", 70], ["Урон", 80], ["Карточки", 400]]
+	if not show_wins:
+		cols.remove_at(1)
+	var table := VBoxContainer.new()
+	table.add_theme_constant_override("separation", 4)
+	recap_box.add_child(table)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	var hpad := Control.new()
+	hpad.custom_minimum_size = Vector2(14, 0)
+	head.add_child(hpad)
+	for c in cols:
 		var hl := Label.new()
-		hl.text = head
-		hl.add_theme_font_size_override("font_size", 15)
-		hl.modulate = Color(1, 1, 1, 0.6)
-		grid.add_child(hl)
+		hl.text = c[0]
+		hl.custom_minimum_size = Vector2(c[1], 0)
+		hl.add_theme_font_size_override("font_size", 14)
+		hl.modulate = Color(1, 1, 1, 0.55)
+		head.add_child(hl)
+	table.add_child(head)
 	var rows: Array = d["rows"].duplicate()
 	rows.sort_custom(func(a, b): return int(a["wins"]) * 100000 + int(a["kills"]) * 1000 + int(a["dmg"]) > int(b["wins"]) * 100000 + int(b["kills"]) * 1000 + int(b["dmg"]))
 	var me := multiplayer.get_unique_id()
-	for r in rows:
-		var vals := [str(r["name"]), str(r["wins"]) if show_wins else "", str(r["kills"]), str(r["deaths"]), str(r["dmg"])]
-		for v in vals:
-			var cl := Label.new()
-			cl.text = v
-			cl.add_theme_font_size_override("font_size", 17)
-			if int(r["id"]) == me:
-				cl.modulate = Color(0.6, 1.0, 0.8)
-			grid.add_child(cl)
+	for i in rows.size():
+		var r: Dictionary = rows[i]
+		var mine := int(r["id"]) == me
+		var rp := PanelContainer.new()
+		rp.add_theme_stylebox_override("panel", UiTheme.box(Color(0.2, 0.42, 0.32, 0.35) if mine else Color(1, 1, 1, 0.05 if i % 2 == 0 else 0.025), Color(0.5, 1, 0.75, 0.4) if mine else Color(0, 0, 0, 0), 8, 1, 14, 6))
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 12)
+		rp.add_child(hb)
 		var cards: Array = r["cards"]
-		var ct := Label.new()
-		ct.text = ", ".join(cards.slice(0, 7)) + (tr(" и ещё %d") % (cards.size() - 7) if cards.size() > 7 else "") if cards.size() > 0 else "—"
-		ct.custom_minimum_size = Vector2(560, 0)
-		ct.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		ct.add_theme_font_size_override("font_size", 14)
-		grid.add_child(ct)
-	var close := _make_button("Дальше", func() -> void: recap_panel.visible = false)
+		var vals := [("%d. " % (i + 1)) + str(r["name"]), str(r["wins"]), str(r["kills"]), str(r["deaths"]), str(r["dmg"]),
+			", ".join(cards.slice(0, 6)) + (tr(" и ещё %d") % (cards.size() - 6) if cards.size() > 6 else "") if cards.size() > 0 else "—"]
+		if not show_wins:
+			vals.remove_at(1)
+		for k in vals.size():
+			var cl := Label.new()
+			cl.text = vals[k]
+			cl.custom_minimum_size = Vector2(cols[k][1], 0)
+			var last: bool = k == vals.size() - 1
+			cl.add_theme_font_size_override("font_size", 14 if last else 18)
+			cl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			cl.size_flags_vertical = Control.SIZE_FILL
+			if last:
+				cl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				cl.modulate = Color(1, 1, 1, 0.75)
+			elif k == 0:
+				cl.clip_text = true
+				cl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+			hb.add_child(cl)
+		table.add_child(rp)
+	var close := _bar_button("Дальше", 260, Color(0.2, 0.24, 0.3), func() -> void: recap_panel.visible = false)
 	close.set_meta("pad_back", true)
-	close.custom_minimum_size = Vector2(240, 44)
 	close.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	recap_box.add_child(close)
 	recap_panel.visible = true

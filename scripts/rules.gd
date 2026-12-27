@@ -315,12 +315,16 @@ func _refresh_guest() -> void:
 # ---------- Плитки в настройках режима ----------
 
 ## Второй ряд плиток под настройками режима. Возвращает кнопки для refresh_tiles.
-func build_tiles(parent: Control, on_change: Callable, current_mode: Callable) -> Dictionary:
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 14)
-	parent.add_child(row)
-	var set := {"row": row, "tiles": {}, "btns": {}, "caps": {}}
+## Если parent — FlowContainer, плитки встают прямо в него (общая сетка с настройками режима).
+func build_tiles(parent: Control, on_change: Callable, current_mode: Callable, tile_w := 210.0) -> Dictionary:
+	var row: Control = parent
+	if not parent is FlowContainer:
+		var hb := HBoxContainer.new()
+		hb.alignment = BoxContainer.ALIGNMENT_CENTER
+		hb.add_theme_constant_override("separation", 14)
+		parent.add_child(hb)
+		row = hb
+	var set := {"row": row if row != parent else null, "tiles": {}, "btns": {}, "caps": {}}
 	var list: Array = LIMITS.keys().map(func(k): return [k, LIMITS[k][0]])
 	for t in list + [["hp", "Здоровье танков"], ["cards", "Карточки"]]:
 		var key: String = t[0]
@@ -333,7 +337,7 @@ func build_tiles(parent: Control, on_change: Callable, current_mode: Callable) -
 		cap.modulate = Color(1, 1, 1, 0.6)
 		box.add_child(cap)
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(210, 42)
+		b.custom_minimum_size = Vector2(tile_w, 42)
 		b.clip_text = true
 		b.focus_mode = Control.FOCUS_NONE
 		b.add_theme_font_size_override("font_size", 17)
@@ -360,7 +364,12 @@ func refresh_tiles(set: Dictionary, mode_idx: int) -> void:
 	var g := group_of(mode_idx)
 	var info: Dictionary = GROUPS.get(g, {})
 	var has_cards: bool = not info.get("cards", []).is_empty()
-	set["row"].visible = not info.is_empty()
+	if set["row"] != null:
+		set["row"].visible = not info.is_empty()
+	elif info.is_empty():
+		for k in set["tiles"]:
+			set["tiles"][k].visible = false
+		return
 	var shown := shown_limits(g, game.arena_format > 0)
 	for key in LIMITS:
 		set["tiles"][key].visible = shown.has(key)

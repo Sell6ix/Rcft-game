@@ -26,11 +26,14 @@ func _ready() -> void:
 	var col := VBoxContainer.new()
 	col.anchor_left = 0.5
 	col.anchor_right = 0.5
-	col.anchor_bottom = 1.0
+	# высота окна не больше 660: на высоких экранах не остаётся пустой простыни
+	col.anchor_top = 0.5
+	col.anchor_bottom = 0.5
 	col.offset_left = -520
 	col.offset_right = 520
-	col.offset_top = 24
-	col.offset_bottom = -20
+	col.offset_top = -330
+	col.offset_bottom = 330
+	col.grow_vertical = Control.GROW_DIRECTION_BOTH
 	col.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	col.add_theme_constant_override("separation", 14)
 	add_child(col)
