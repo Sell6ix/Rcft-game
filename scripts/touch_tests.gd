@@ -302,6 +302,20 @@ func _round_cards(part: String) -> void:
 	ok(part + ": следующий раунд", await until(func(): return game.phase == game.Phase.FIGHT and game.round_num > no, 30.0))
 
 
+## Стрелки на врагов за экраном не прячутся под пальцами.
+func _arrows() -> void:
+	var fa: Control = game.hud.get_node("FoeArrows")
+	var bad: Array = []
+	for i in 72:
+		var p: Vector2 = fa.spot(fa.size / 2.0 + Vector2.from_angle(i * TAU / 72.0) * 2000.0)
+		if T().covers(p, 12.0) or not Rect2(Vector2.ZERO, fa.size).has_point(p):
+			bad.append(i * 5)
+	ok("coop: стрелки не под стиками и кнопками", bad.is_empty(), str(bad))
+	ok("coop: враги пришли", await until(func(): return not fa.hidden_foes().is_empty(), 15.0))
+	await wait(0.2)
+	await shot("coop_arrows")
+
+
 func _online() -> void:
 	if not Net.relay_test:
 		print("[touch] online: посредник не задан (--relay=), пропуск")
@@ -365,6 +379,8 @@ func _mode(part: String, mi: int) -> void:
 		_: await _drive_and_fire(part)
 	if part == "poly":
 		await _poly()
+	if part == "coop":
+		await _arrows()
 	await _pause(part)
 	match part:
 		"gp": await _gp_end()
