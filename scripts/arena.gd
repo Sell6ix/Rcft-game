@@ -6,8 +6,13 @@ extends Node
 const OrbsScript := preload("res://scripts/orbs.gd")
 const PolyScript := preload("res://scripts/poly.gd")
 const SiegeScript := preload("res://scripts/siege.gd")
+const BossScript := preload("res://scripts/bosses.gd")
+const TrekScript := preload("res://scripts/trek.gd")
 var poly: Node
+var boss: Node
+var debug_boss := ""             # отладка: --boss=ИМЯ
 var siege: Node
+var trek: Node
 var poly_teams := false          # «Полигон»: две команды вместо «каждый сам»
 var WORLD := Rect2(0, 0, 2400, 1600)  # меняется по режиму: «Полигону» нужна большая карта
 const WORLD_DEFAULT := Rect2(0, 0, 2400, 1600)
@@ -110,10 +115,20 @@ func _ready() -> void:
 	siege.name = "Siege"
 	siege.arena = self
 	add_child(siege)
+	boss = BossScript.new()
+	boss.name = "Boss"
+	boss.arena = self
+	boss.game = get_parent()
+	add_child(boss)
+	trek = TrekScript.new()
+	trek.name = "Trek"
+	trek.arena = self
+	trek.game = get_parent()
+	add_child(trek)
 
 
 func host_start(humans: Array, p_sub: String, bot_n: int = -1) -> void:
-	game.host_sync_mutator(p_sub in ["ffa", "coop", "siege"])
+	game.host_sync_mutator(p_sub in ["ffa", "coop", "siege", "trek"])
 	game.rules.host_apply(p_sub)
 	round_no = 1
 	round_wins.clear()
@@ -140,8 +155,8 @@ func _host_launch(ids: Array, names: Dictionary, p_sub: String) -> void:
 	_crate_timer = 3.0
 	var seed := randi()
 	rng.seed = seed
-	WORLD = WORLD_POLY if p_sub == "poly" else (WORLD_SIEGE if p_sub == "siege" else (WORLD_FFA if p_sub == "ffa" else WORLD_DEFAULT))
-	wall_rects = _gen_walls(seed, 0 if p_sub == "poly" else 26)
+	WORLD = _world_for(p_sub)
+	wall_rects = _gen_walls(seed, _walls_for(p_sub))
 	if p_sub == "siege":
 		wall_rects = siege.make_walls(siege.map_seed)
 	var spawns: Array = []
@@ -185,7 +200,20 @@ func _host_launch(ids: Array, names: Dictionary, p_sub: String) -> void:
 	if p_sub == "siege":
 		rinfo["siege"] = siege.pack()
 		rinfo["perm"] = perm
+	Net.api.record[&"rpc_trek_fight"] = []   # бой прошлого похода вернувшемуся не нужен
+	if p_sub == "trek":
+		rinfo["acts"] = game.rules.lim("acts", 3)
 	rpc_arena_start.rpc(ids, names, seed, spawns, orb_list, p_sub, rinfo)
+	if p_sub == "trek":
+		trek.host_begin()
+
+
+func _world_for(p_sub: String) -> Rect2:
+	return {"poly": WORLD_POLY, "siege": WORLD_SIEGE, "ffa": WORLD_FFA, "trek": TrekScript.WORLD}.get(p_sub, WORLD_DEFAULT)
+
+
+func _walls_for(p_sub: String) -> int:
+	return {"poly": 0, "trek": 13}.get(p_sub, 26)
 
 
 ## Длина матча на время, с. Без конца — обычная длина: по ней повторяются события.
@@ -223,11 +251,13 @@ func rpc_arena_start(ids: Array, names: Dictionary, seed: int, spawns: Array, or
 	game.play_mode_music()
 	wave = 0
 	bosses.clear()
+	boss.reset()
+	trek.stop()
 	if submode == "coop":
 		for id in ids:
 			game.teams[id] = 0
-	WORLD = WORLD_POLY if p_sub == "poly" else (WORLD_SIEGE if p_sub == "siege" else (WORLD_FFA if p_sub == "ffa" else WORLD_DEFAULT))
-	wall_rects = _gen_walls(seed, 0 if p_sub == "poly" else 26)
+	WORLD = _world_for(p_sub)
+	wall_rects = _gen_walls(seed, _walls_for(p_sub))
 	if p_sub == "siege":
 		siege.game = game
 		siege.setup_bases(int(rinfo["siege"].get("nb", 2)), bool(rinfo["siege"].get("solo", false)))
@@ -267,6 +297,8 @@ func rpc_arena_start(ids: Array, names: Dictionary, seed: int, spawns: Array, or
 		poly.game = game
 		poly.local_start(ids, orb_list, bool(rinfo.get("teams", false)))
 		game.spawn_props(seed + 1, 10, 10, WORLD.grow(-60), wall_rects, spawns)
+	elif p_sub == "trek":
+		pass   # карту строит каждый бой
 	elif p_sub == "siege":
 		game.spawn_props(seed + 1, 18, 10, Rect2(WORLD.size.x * 0.25, WORLD.size.y * 0.2, WORLD.size.x * 0.5, WORLD.size.y * 0.6), wall_rects, spawns)
 	else:
@@ -286,6 +318,8 @@ func rpc_arena_start(ids: Array, names: Dictionary, seed: int, spawns: Array, or
 		siege.local_start(rinfo["siege"])
 		if multiplayer.is_server():
 			siege.host_bot_build()
+	elif p_sub == "trek":
+		trek.local_start(ids, int(rinfo.get("acts", 3)))
 	else:
 		game.start_countdown(2.0)
 	game.refresh_arena_hud()
@@ -294,6 +328,12 @@ func rpc_arena_start(ids: Array, names: Dictionary, seed: int, spawns: Array, or
 func stop() -> void:
 	active = false
 	my_offers.clear()
+	trek.stop()
+
+
+## Режимы, где люди вместе против врагов: игроки — команда 0, враги — команда 1.
+func pve() -> bool:
+	return submode in ["coop", "trek"]
 
 
 func _gen_walls(seed: int, count: int = 26) -> Array:
@@ -518,8 +558,9 @@ func _physics_process(delta: float) -> void:
 		return
 	if submode == "coop":
 		_host_coop()
-		_host_bosses(delta)
 		_host_meteors(delta)
+	if submode == "trek":
+		trek.host_tick(delta)
 	_host_pickups()
 	_host_rams(delta)
 	_host_respawns()
@@ -638,7 +679,7 @@ func rpc_crate_taken(cid: int, id: int) -> void:
 	var t: Node2D = game.tanks[id]
 	Sfx.play("crate", p)
 	if kind == "repair":
-		t.hp = minf(float(t.st["max_hp"]), t.hp + float(t.st["max_hp"]) * 0.5)
+		t.hp = minf(float(t.st["max_hp"]), t.hp + float(t.st["max_hp"]) * (0.25 if submode == "trek" else 0.5))
 		game.spawn_fx(p, 40.0, Color("7ee081"), 0.4, false)
 	else:
 		t.overdrive_left = 8.0
@@ -728,6 +769,9 @@ func host_on_death(victim: int, attacker: int) -> void:
 	if submode == "coop":
 		_coop_on_death(victim, attacker)
 		return
+	if submode == "trek":
+		trek.host_on_death(victim, attacker)
+		return
 	if submode == "siege":
 		siege.host_on_death(victim, attacker)
 		return
@@ -758,8 +802,9 @@ func host_on_death(victim: int, attacker: int) -> void:
 		rpc_add_orbs.rpc(drop)
 		rpc_scores.rpc(score, kills)
 		var vid := victim
+		var gen: int = game.world_gen
 		get_tree().create_timer(1.0).timeout.connect(func() -> void:
-			if active:
+			if active and gen == game.world_gen:   # в новом бою номера врагов те же
 				rpc_remove_enemy.rpc(vid))
 		return
 	var n: int = 5 + int(level.get(victim, 1)) * 2
@@ -930,6 +975,12 @@ func rpc_arena_card(id: int, card_id: String) -> void:
 	if submode == "poly":
 		poly.apply_class(id, card_id)
 		return
+	if TrekScript.INSTANT.has(card_id):
+		trek.take(id, card_id)
+		if id == multiplayer.get_unique_id():
+			Sfx.play("card_pick")
+		game.refresh_arena_hud()
+		return
 	var s: Dictionary = game.stats[id]
 	var old_max: float = s["max_hp"]
 	var old_shield := int(s["shield"])
@@ -939,16 +990,19 @@ func rpc_arena_card(id: int, card_id: String) -> void:
 		t.hp = maxf(1.0, t.hp + float(s["max_hp"]) - old_max)  # «Стеклянная пушка» не должна убивать раненого
 		t.shield_left += int(s["shield"]) - old_shield  # все карточки со щитом действуют сразу
 	game.cards_taken[id].append(card_id)
-	if (rounds_mode and submode == "ffa") or submode == "siege":
+	if (rounds_mode and submode == "ffa") or submode in ["siege", "trek"]:
 		_add_perm(id, card_id)
 	var n: int = game.cards_taken[id].size()
 	var wag: int = 0 if submode == "siege" else mini(n + int(s["wagon_extra"]) + int(bonus_w.get(id, 0)), MAX_WAGONS + int(s["wagon_cap"]))
-	t.set_growth(1.0 + minf(n, 12) * 0.05, wag)
+	if submode != "trek":   # в походе карточек много: танк остаётся своего размера и без вагончиков
+		t.set_growth(1.0 + minf(n, 12) * 0.05, wag)
 	if id == multiplayer.get_unique_id():
 		Sfx.play("card_pick")
 		var head := "Класс: " if card_id.begins_with("cls_") else "+ "
 		game.flash_text(head + Cards.get_card(card_id)["name"])
-	if id == multiplayer.get_unique_id():
+	if submode == "trek":
+		trek.take(id, card_id)
+	if id == multiplayer.get_unique_id() and not card_id.begins_with("tk_"):
 		game.progress.event("card")
 		if card_id.begins_with("syn_"):
 			game.progress.event("synergy")
@@ -975,6 +1029,8 @@ func _apply_perm(id: int) -> void:
 	t.shield_left = int(s["shield"])
 	t.ammo = int(s["ammo"])
 	var n: int = list.size()
+	if submode == "trek":
+		return
 	t.set_growth(1.0 + minf(n, 12) * 0.05, 0 if submode == "siege" else mini(n + int(s["wagon_extra"]) + int(bonus_w.get(id, 0)), MAX_WAGONS + int(s["wagon_cap"])))
 
 
@@ -1124,6 +1180,8 @@ func host_finish() -> void:
 	active = false
 	if submode == "coop":
 		rpc_coop_over.rpc(wave, score, kills, 2)
+	elif submode == "trek":
+		trek.host_finish()
 	elif rounds_mode:
 		host_finish_rounds()
 	else:
@@ -1132,6 +1190,9 @@ func host_finish() -> void:
 
 ## Хост: играем дальше после итогов — счёт, карточки и постройки те же.
 func host_continue() -> void:
+	if submode == "trek":
+		trek.host_continue()
+		return
 	if submode == "siege":
 		if siege.limit_hit():
 			game.rules.host_extend("wins", siege.team_wins.max())
@@ -1478,44 +1539,14 @@ func _spawn_wave(w: int) -> void:
 		list.append([game.BOT_ID + 100 + _enemy_counter, find_spawn(0), s, false, title])
 	if special == "meteors":
 		_meteor_left = 22.0
-	var boss_count := 1 if w < 20 else 2   # с 20-й волны — два босса сразу
-	for bi in (boss_count if boss_wave else 0):
-		_enemy_counter += 1
-		# боссы по очереди: Громила (5), Матка (10), Крепость (15), дальше по кругу
-		var kind: String = BOSS_KINDS[(w / 5 - 1 + bi) % BOSS_KINDS.size()]
-		var b := Cards.base_stats()
-		b["max_hp"] = (450.0 + 120.0 * (w / 5 - 1)) * (0.6 + 0.4 * humans)
-		b["shots"] = 3
-		b["spread"] = 0.22
-		b["bullet_size"] = 9.0
-		b["damage"] = 28.0
-		b["cooldown"] = 0.55
-		b["ammo"] = 6
-		b["bounces"] = 1
-		b["speed"] = 115.0
-		b["turn_speed"] = 2.0
-		var title := "Громила"
-		match kind:
-			"hive":
-				title = "Матка"
-				b["max_hp"] *= 0.8
-				b["shots"] = 1
-				b["damage"] = 22.0
-				b["speed"] = 95.0
-			"fortress":
-				title = "Крепость"
-				b["max_hp"] *= 1.35
-				b["speed"] = 60.0
-				b["turn_speed"] = 1.2
-				b["shots"] = 2
-				b["spread"] = 0.1
-				b["bullet_size"] = 11.0
-				b["damage"] = 32.0
-				b["cooldown"] = 0.9
-		if bi > 0:
-			b["max_hp"] *= 0.7
-		list.append([game.BOT_ID + 100 + _enemy_counter, find_spawn(0), b, true, "БОСС: " + title, kind])
 	rpc_spawn_wave.rpc(w, list, special)
+	if boss_wave:
+		# боссы: см. bosses.gd. С 20-й волны приходят двое, второй — из простых и послабее
+		var kind: String = debug_boss if debug_boss != "" else boss.next_kind()
+		boss.host_spawn(kind, w / 5, humans)
+		if w >= 20:
+			var rest: Array = boss.PAIR.filter(func(k): return k != kind)
+			boss.host_spawn(rest[rng.randi_range(0, rest.size() - 1)], w / 5, humans, Vector2.INF, {"hp": 0.7})
 
 
 ## Карточки, которые могут достаться врагам (без классов, способностей и вампиризма).
@@ -1541,6 +1572,11 @@ func _enemy_type(s: Dictionary, w: int) -> String:
 	if w >= 6: types.append("Штурмовик")
 	if w >= 8: types.append("Подрывник")
 	var t: String = types[rng.randi_range(0, types.size() - 1)]
+	_type_stats(s, t)
+	return t
+
+
+func _type_stats(s: Dictionary, t: String) -> void:
 	match t:
 		"Скаут":
 			s["max_hp"] *= 0.6
@@ -1564,47 +1600,6 @@ func _enemy_type(s: Dictionary, w: int) -> String:
 			s["bounces"] = 0
 			s["bullet_speed"] *= 0.75
 			s["cooldown"] *= 1.5
-	return t
-
-
-const BOSS_KINDS := ["brute", "hive", "fortress"]
-var _boss_timers: Dictionary = {}
-
-
-## Способности боссов Обороны (только хост).
-func _host_bosses(delta: float) -> void:
-	for id in bosses.keys():
-		if not game.tanks.has(id) or game.tanks[id].dead:
-			continue
-		var kind: String = str(bosses[id])
-		_boss_timers[id] = float(_boss_timers.get(id, 5.0)) + delta
-		if kind == "hive" and _boss_timers[id] >= 7.0:
-			_boss_timers[id] = 0.0
-			var alive := 0
-			for oid in game.tanks:
-				if game.teams.get(oid, -1) == 1 and not game.tanks[oid].dead and not bosses.has(oid):
-					alive += 1
-			if alive >= 8:
-				continue
-			var list: Array = []
-			for i in 2:
-				_enemy_counter += 1
-				var m := Cards.base_stats()
-				m["max_hp"] = 45.0
-				m["damage"] = 14.0
-				m["speed"] *= 1.15
-				m["cooldown"] *= 1.6
-				m["bullet_size"] = 4.0
-				var p: Vector2 = game.tanks[id].position + Vector2.RIGHT.rotated(rng.randf() * TAU) * 70.0
-				list.append([game.BOT_ID + 100 + _enemy_counter, _near_free_point(p), m, false, "Трутень"])
-			rpc_add_enemies.rpc(list)
-			if game.autotest:
-				print("[autotest] boss hive spawned drones")
-		elif kind == "fortress" and _boss_timers[id] >= 2.6:
-			_boss_timers[id] = 0.0
-			game.rpc_hedgehog.rpc(id, rng.randi(), 14)
-			if game.autotest:
-				print("[autotest] boss fortress ring")
 
 
 @rpc("authority", "call_local", "reliable")
@@ -1622,35 +1617,32 @@ func _add_enemy(e: Array) -> void:
 	game.cards_taken[id] = []
 	game.teams[id] = 1
 	game.names[id] = e[4]
-	if e[3]:
-		bosses[id] = e[5] if e.size() > 5 else "brute"
 	game.spawn_tank(id, e[1], randf() * TAU)
-	if e[3]:
-		game.tanks[id].set_growth(2.0 if bosses[id] != "fortress" else 2.4, 6)
-	elif e[4] in ["Трутень", "Рой"]:
+	if e[4] in ["Трутень", "Рой"]:
 		game.tanks[id].set_growth(0.75, 0)
 	elif e[4] in ["Штурмовик", "Элита"]:
 		game.tanks[id].set_growth(1.25, 0)
 	elif e[4] == "Скаут":
 		game.tanks[id].set_growth(0.85, 0)
+	elif e[4] in ["Командир", "Гнездо"]:
+		game.tanks[id].set_growth(1.5, 0)
+	if submode == "trek":
+		game.tanks[id].protect_left = 1.0   # гнёзда шлют трутней часто: долгая защита выглядела бы бессмертием
 
 
 @rpc("authority", "call_local", "reliable")
 func rpc_spawn_wave(w: int, list: Array, special: String = "") -> void:
 	wave = w
 	intermission = false
-	var boss_name := ""
 	for e in list:
 		_add_enemy(e)
-		if e[3]:
-			boss_name = str(e[4]).trim_prefix("БОСС: ")
 	var tag := ""
 	match special:
 		"swarm": tag = " — РОЙ!"
 		"meteors": tag = " — метеоритный дождь!"
 		"elite": tag = " — элитный отряд!"
-	if boss_name != "":
-		tag = tr(" — босс %s!") % boss_name
+	if w % 5 == 0:
+		tag = " — БОСС!"
 	game.flash_text(tr("Волна %d%s") % [w, tag], 2.2 if tag != "" else 0.8)
 	Sfx.play("level", null, -6.0)
 	game.refresh_arena_hud()
@@ -1683,14 +1675,18 @@ func _coop_on_death(victim: int, attacker: int) -> void:
 	if game.teams.get(victim, -1) == 1:
 		if kills.has(attacker):
 			kills[attacker] += 1
-			score[attacker] += 30 if bosses.has(victim) else 5
-		if bosses.has(victim) or rng.randf() < 0.15:
+			score[attacker] += 30 if bosses.has(victim) and not boss.is_fake(victim) else 5
+		boss.host_on_death(victim, attacker)
+		if boss.is_fake(victim) or boss.info.has(victim) and boss.info[victim].has("own"):
+			pass   # двойники и столбы: без ящиков
+		elif bosses.has(victim) or rng.randf() < 0.15:
 			crate_counter += 1
 			rpc_crate_add.rpc(crate_counter, game.tanks[victim].position, "repair" if rng.randf() < 0.6 else "overdrive")
 		rpc_scores.rpc(score, kills)
 		var vid := victim
+		var gen: int = game.world_gen
 		get_tree().create_timer(1.0).timeout.connect(func() -> void:
-			if active:
+			if active and gen == game.world_gen:   # в новом бою номера врагов те же
 				rpc_remove_enemy.rpc(vid))
 		return
 	# пал игрок: если живых не осталось — конец
@@ -1708,6 +1704,7 @@ func rpc_remove_enemy(id: int) -> void:
 		game.tanks.erase(id)
 	game.players.erase(id)
 	bosses.erase(id)
+	boss.forget(id)
 	game.refresh_arena_hud()
 
 

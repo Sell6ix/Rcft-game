@@ -118,7 +118,7 @@ func watch(file: String) -> void:
 
 func _mode_index() -> int:
 	if game.mode == "arena":
-		return {"ffa": 1, "coop": 2, "poly": 5, "siege": 6}[game.arena.submode]
+		return {"ffa": 1, "coop": 2, "poly": 5, "siege": 6, "trek": 11}[game.arena.submode]
 	if game.race.on:
 		return 7
 	if game.football.on:

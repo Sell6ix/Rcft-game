@@ -302,7 +302,7 @@ func standing() -> Array:
 					mine = a.siege.team_wins[tm]
 				else:
 					best = maxf(best, a.siege.team_wins[tm])
-		elif a.submode != "coop":
+		elif not a.pve():
 			var s: Dictionary = a.poly.total if a.submode == "poly" else a.score
 			for k in s:
 				if k == id:

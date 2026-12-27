@@ -118,7 +118,7 @@ func find_btn(root: Node, text: String) -> Button:
 func run() -> void:
 	Profile.hints_on = false   # подсказка режима держит отсчёт до 25 с
 	await wait(0.6)
-	var parts := ["words", "menus", "score", "duel", "arena", "coop", "poly", "siege", "race", "football", "hill", "cannon", "tour", "roulette", "tutorial"]
+	var parts := ["words", "menus", "score", "duel", "arena", "coop", "trek", "poly", "siege", "race", "football", "hill", "cannon", "tour", "roulette", "tutorial"]
 	for p in parts:
 		if only == "" or only.split(",").has(p):
 			await call("test_" + p)
@@ -548,6 +548,37 @@ func test_coop() -> void:
 	await btn(JOY_BUTTON_RIGHT_STICK)
 	ok("оборона: метка R3", game.pings.marks.size() > 0)
 	await quit_to_menu("оборона")
+
+
+func test_trek() -> void:
+	var t: Node = game.arena.trek
+	await start(11)
+	await until(func(): return not game.arena.my_offers.is_empty(), 5.0)
+	await wait(0.8)
+	await btn(JOY_BUTTON_A)
+	await wait(0.2)
+	if t.stage == "pick":   # первое нажатие выбирает карточку, второе берёт
+		await btn(JOY_BUTTON_A)
+	ok("поход: танк взят", await until(func(): return t.stage == "map", 5.0))
+	await wait(0.3)
+	await screen("карта похода")
+	var last: Button = t.view._nodes["0/%d" % t.options()[-1]]
+	ok("поход: до остановки дошли", await go(last))
+	ok("поход: подсветка рассказывает про остановку", t.view._sel == t.options()[-1])
+	t.rows[0][t.options()[-1]]["k"] = "shop"
+	t.parts[multiplayer.get_unique_id()] = 30
+	await btn(JOY_BUTTON_A)
+	ok("поход: поехали в магазин", await until(func(): return t.stage == "shop", 3.0))
+	await wait(0.3)
+	await screen("магазин похода")
+	var n: int = t.parts[multiplayer.get_unique_id()]
+	await btn(JOY_BUTTON_A)
+	ok("поход: куплено", t.parts[multiplayer.get_unique_id()] < n)
+	await wait(0.2)
+	ok("поход: «Готово»", await press(t.view._go) and await until(func(): return t.stage == "map", 3.0))
+	t.vote(t.options()[0])
+	await until(func(): return t.stage != "map", 3.0)
+	await quit_to_menu("поход")
 
 
 func test_poly() -> void:

@@ -3,10 +3,10 @@ extends Node
 ## и турнире), через меню и через лобби, — и на экране не должно быть ничего от прошлого.
 ## Эталон — что видно в режиме, пока «грязных» режимов ещё не было. Код выхода 1, если что-то осталось.
 
-const MODES := ["Раунды", "Арена", "Оборона", "Дуэль", "2 на 2", "Полигон", "Штурм", "Гонки", "Футбол", "Царь горы", "Канонада"]
+const MODES := ["Раунды", "Арена", "Оборона", "Дуэль", "2 на 2", "Полигон", "Штурм", "Гонки", "Футбол", "Царь горы", "Канонада", "Поход"]
 const POLY := 5
 const SIEGE := 6
-const ORDER := [10, 7, 8, 9, 3, 4, 0, 1, 2, SIEGE, POLY]   # режимы со своими панелями — последними
+const ORDER := [11, 10, 7, 8, 9, 3, 4, 0, 1, 2, SIEGE, POLY]   # режимы со своими панелями — последними
 const ROUTES := ["сразу", "меню", "лобби"]
 
 var game: Node
@@ -62,6 +62,8 @@ func dirty(mi: int) -> void:
 func seen() -> Array:
 	var out: Array = []
 	_walk(game.hud, "hud", out)
+	if game.arena.trek.showing():
+		out.append("trek.view")
 	for w in ["pick_panel", "round_panel", "over_panel", "recap_panel", "menu_panel", "lobby_panel", "pause_panel"]:
 		var c: Control = game.get(w)
 		if c != null and c.visible:

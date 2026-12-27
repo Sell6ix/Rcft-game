@@ -300,12 +300,53 @@ func _physics_process(delta: float) -> void:
 	if game.mode == "arena" and game.arena.submode == "siege" and game.arena.siege.building:
 		_build(delta)
 		return
+	if _sub() == "trek" and game.arena.trek.view.visible:
+		_trek(delta)
+		return
 	var m: Node2D = watch.me()
 	if m == null or m.dead:
 		hands.release()
 		_eyes.clear()
 		return
 	_play(m, delta)
+
+
+## «Поход»: карта и магазин. Думает, жмёт остановку и «В путь»; в магазине берёт, на что хватает.
+var _trek_t := 0.0
+
+
+func _trek(delta: float) -> void:
+	hands.release()
+	var tk: Node = game.arena.trek
+	var me: int = game.multiplayer.get_unique_id()
+	_trek_t += delta
+	watch.add("t_trek_map", delta)
+	if tk.stage == "pick" or _trek_t < 24.0 / float(p["read"]) or tk.votes.has(me):
+		return
+	if tk.stage == "shop" and (not tk.shop.has(me) or tk.shop[me]["ready"]):
+		return
+	_busy = true
+	_trek_t = 0.0
+	if tk.stage == "map":
+		var o: Array = tk.options()
+		var c: int = o[randi() % o.size()] if who == "novice" else tk._bot_choice(o)
+		await press(tk.view._nodes["%d/%d" % [tk.row + 1, c]], "остановка на карте")
+		await hands.wait(randf_range(0.3, 0.8))
+		if tk.stage == "map" and tk.view._sel >= 0:
+			await press(tk.view._go, "В путь")
+	else:
+		var items: Array = tk.shop[me]["items"]
+		var want: Array = range(items.size()).filter(func(i): return items[i][0] != "reroll" and tk.why_not(me, i) == "" and (items[i][0] != "tk_repair" or float(tk.hp[me]) < 0.7))
+		if want.is_empty():
+			await press(tk.view._go, "Готово")
+		else:
+			var i: int = want[randi() % want.size()]
+			for b in tk.view._shop.get_children():
+				if b is Button and b.get_meta("item", -1) == i:
+					await press(b, "товар")
+					break
+	await hands.wait(0.5)
+	_busy = false
 
 
 func _finish(why: String) -> void:
@@ -425,6 +466,8 @@ func _choose(opts: Array) -> int:
 			v += 1.0
 		if own.has(opts[i]):
 			v += 1.2 if who == "cheese" else -0.2      # «ломающий» складывает одно и то же
+		if opts[i] == "tk_repair" and float(game.arena.trek.hp.get(game.multiplayer.get_unique_id(), 1.0)) < 0.55:
+			v += 2.0
 		if Cards.is_rare(opts[i]) and who != "novice":
 			v += 0.4
 		if v > bv:
@@ -647,6 +690,10 @@ func _where(m: Node2D, foe: int, seen: Dictionary, delta: float) -> Vector2:
 		if who == "cheese" and foe != 0 and game.hill.holder != game.teams[m.peer_id]:
 			return c + (m.position - c).normalized() * 260.0        # не лезет, выбивает издалека
 		return c + Vector2(60, 0).rotated(_life * 0.6 * _side)
+	if sub == "trek":
+		var help: Variant = game.arena.trek.ai_goal(m.position, m.peer_id)
+		if help != null and who != "novice":
+			return help
 	if sub == "siege":
 		return _siege_goal(m, foe, seen)
 	if game.mode == "arena" and game.arena.zone_active:

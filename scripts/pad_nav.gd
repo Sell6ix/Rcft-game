@@ -249,6 +249,15 @@ func _refresh() -> void:
 		_last_rect = rect_of(focus)
 
 
+## Экран остался тем же, но на нём всё новое (карта и магазин «Похода»): начать с «pad_first».
+func restart() -> void:
+	_hover(focus, false)
+	if is_instance_valid(root):
+		_memory.erase(root.get_instance_id())
+	focus = null
+	_last_rect = Rect2()
+
+
 func _walk(c: Control, state: Dictionary, full: Vector2) -> void:
 	for n in c.get_children():
 		if not (n is Control) or not n.visible or n.is_queued_for_deletion():
