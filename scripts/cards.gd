@@ -205,10 +205,10 @@ const CARDS := [
 	{"id": "sticky", "name": "Липкая бомба", "desc": "снаряд прилипает и\nвзрывается через 1 с\nурон ×1.4 по площади\n−рикошеты", "color": Color("e87a5a")},
 	{"id": "lastshot", "name": "Последний патрон", "desc": "последний снаряд\nв магазине бьёт ×2.5\n(магазин от 2)", "color": Color("ffc93a")},
 	{"id": "charge", "name": "Заряд", "desc": "держите выстрел:\nполный заряд — урон ×2.5\nбыстрый клик — обычный", "color": Color("6ad0ff")},
-	{"id": "ab_mirror", "name": "Отражатель", "desc": "СПОСОБНОСТЬ (ПКМ / E)\n1 с отбивает снаряды\nобратно во врага\nперезарядка 9 с", "color": Color("c0f0ff")},
+	{"id": "ab_mirror", "name": "Отражатель", "desc": "СПОСОБНОСТЬ (ПКМ / E)\n1 с отбивает снаряды\nобратно во врага\nперезарядка 11 с", "color": Color("c0f0ff")},
 	{"id": "ab_wall", "name": "Стена", "desc": "СПОСОБНОСТЬ (ПКМ / E)\nукрытие впереди на 6 с,\nснаряды отскакивают\nперезарядка 8 с", "color": Color("b8a888")},
 	{"id": "ab_blink", "name": "Телепорт", "desc": "СПОСОБНОСТЬ (ПКМ / E)\nпрыжок по прицелу,\nдаже сквозь стену\nперезарядка 4 с", "color": Color("d08aff")},
-	{"id": "phoenix", "name": "Феникс", "desc": "вместо гибели оживаете\nна месте с 30% здоровья,\nодин раз за жизнь\n−30 здоровья", "color": Color("ff9a3a")},
+	{"id": "phoenix", "rare": true, "name": "Феникс", "desc": "вместо гибели оживаете\nна месте с 50% здоровья,\nодин раз за жизнь\n−50 здоровья", "color": Color("ff9a3a")},
 	{"id": "firetrail", "name": "Огненный след", "desc": "1 с хода без остановки —\nразгон: +20% скорости,\nза танком горит полоса", "color": Color("ff6a3a")},
 	{"id": "rc_tank", "race": true, "name": "Большой баллон", "desc": "ГОНКИ\nнитро длится\nвдвое дольше", "color": Color("ff9a3d")},
 	{"id": "rc_pockets", "race": true, "name": "Второй отсек", "desc": "ГОНКИ\nможно везти\nдва предмета", "color": Color("c9a0ff")},
@@ -241,7 +241,7 @@ const CARDS := [
 	{"id": "rr_leech", "rare": true, "name": "Кровопийца", "desc": "лечит 45% нанесённого\nурона\n+20 здоровья", "color": Color("ff5a7a")},
 	{"id": "rr_ricochet", "rare": true, "name": "Вечный рикошет", "desc": "+5 рикошетов, +25% урона\n+20% урона за каждый\nсвои снаряды не ранят", "color": Color("b6ff5a")},
 	{"id": "rr_reactor", "rare": true, "name": "Реактор", "desc": "способность (ПКМ)\nв 2 раза чаще\n+20 здоровья", "color": Color("ffe45a")},
-	{"id": "rr_aegis", "rare": true, "name": "Эгида", "desc": "+2 щита\nщиты возвращаются\nчерез 18 с", "color": Color("6fb8ff")},
+	{"id": "rr_aegis", "rare": true, "name": "Эгида", "desc": "+1 щит\nщиты возвращаются\nчерез 14 с", "color": Color("6fb8ff")},
 	{"id": "rr_nuke", "rare": true, "name": "Боеголовка", "desc": "огромный взрыв\n+25% урона\n−20% темпа перезарядки", "color": Color("ff7a4a")},
 	{"id": "homing", "name": "Самонаведение", "desc": "Снаряды доворачивают\nк противнику\n−25% урона", "color": Color("a3ff6b")},
 ]
@@ -389,7 +389,7 @@ const RARE_CHANCE := 0.07   # на одно место: из 5 карточек 
 
 
 func is_rare(id: String) -> bool:
-	return id.begins_with("rr_")
+	return id.begins_with("rr_") or id == "phoenix"   # вторая жизнь сильнее любой обычной карточки
 
 
 ## Синергия, до которой игроку не хватает только этой карточки: [синергия, вторая карточка пары] или [].
@@ -418,7 +418,7 @@ const FOOTBALL_DESC := {
 	"spring": "+45% к удару\nснарядом по мячу",
 	"bouncer": "+45% к удару\nснарядом по мячу\n+5% урона",
 	"frag": "+30% к удару\nснарядом по мячу",
-	"rr_ricochet": "+100% к удару\nснарядом по мячу\n+40% урона",
+	"rr_ricochet": "+95% к удару\nснарядом по мячу\n+25% урона",
 	"syn_boomerang": "+15% к удару по мячу\nсильнее самонаведение",
 	"syn_cluster": "+30% к удару\nснарядом по мячу",
 	"syn_pinball": "+40% к удару\nснарядом по мячу",
@@ -520,7 +520,7 @@ const ABILITIES := {
 	"shield": ["Силовой щит", 8.0],
 	"rocket": ["Ракета", 9.0],
 	"aura": ["Полевой ремонт", 12.0],
-	"mirror": ["Отражатель", 9.0],
+	"mirror": ["Отражатель", 11.0],
 	"wall": ["Стена", 8.0],
 	"blink": ["Телепорт", 4.0],
 }
@@ -598,7 +598,7 @@ func apply(s: Dictionary, card_id: String) -> void:
 			s["charge"] = 1.5
 		"phoenix":
 			s["phoenix"] = 1
-			s["max_hp"] = minf(s["max_hp"], maxf(30.0, float(s["max_hp"]) - 30.0))
+			s["max_hp"] = minf(s["max_hp"], maxf(30.0, float(s["max_hp"]) - 50.0))
 		"firetrail":
 			s["fire_trail"] = 1
 		"syn_toxblast":
@@ -895,8 +895,8 @@ func apply(s: Dictionary, card_id: String) -> void:
 			s["ab_cd_mult"] *= 0.5
 			s["max_hp"] += 20.0
 		"rr_aegis":
-			s["shield"] += 2
-			s["shield_regen"] = _faster_regen(s, 18.0)
+			s["shield"] += 1
+			s["shield_regen"] = _faster_regen(s, 14.0)
 		"rr_nuke":
 			s["explode"] += 110.0
 			s["damage"] *= 1.25

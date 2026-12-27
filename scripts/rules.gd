@@ -58,7 +58,7 @@ const SECTION_CARDS := {
 		"jet", "scope", "phase", "homing"],
 	"effect": ["vampire", "boom", "frost", "fire", "knock", "chain", "stun", "gravity", "poison", "toxic", "parasite", "sticky"],
 	"armor": ["turbo", "armor", "shield", "drone", "tracks", "medkit", "barrier", "nova", "plate", "light", "nano",
-		"anchor", "adrenaline", "glance", "phoenix", "firetrail"],
+		"anchor", "adrenaline", "glance", "firetrail"],
 	"ability": ["tactician", "scavenger"],
 }
 
@@ -93,6 +93,8 @@ static func section_of(id: String) -> String:
 	for pre in [["ab_", "ability"], ["wg_", "wagon"], ["cls_", "class"], ["syn_", "syn"], ["rc_", "race"], ["cn_", "cannon"], ["rr_", "rare"]]:
 		if id.begins_with(pre[0]):
 			return pre[1]
+	if Cards.is_rare(id):
+		return "rare"
 	for s in SECTION_CARDS:
 		if SECTION_CARDS[s].has(id):
 			return s

@@ -2474,6 +2474,9 @@ func rpc_spawn_shot(owner_id: int, pos: Vector2, angle: float, shot_id: int, wag
 	var s: Dictionary = stats[owner_id]
 	if wagon < 0:
 		tanks[owner_id].protect_left = minf(tanks[owner_id].protect_left, 1.0)  # выстрелил — защита после появления кончается через секунду
+		if tanks[owner_id].phoenix_left > 0.0:   # крылья «Феникса» — чтобы уйти, а не чтобы безнаказанно стрелять
+			tanks[owner_id].phoenix_left = minf(tanks[owner_id].phoenix_left, 0.5)
+			tanks[owner_id].protect_left = tanks[owner_id].phoenix_left
 		power = clampf(power, 1.0, float(s.get("last_shot", 1.0)) * (1.0 + float(s.get("charge", 0.0))))
 	else:
 		power = 1.0
@@ -2833,8 +2836,10 @@ func _host_tick_cards(delta: float) -> void:
 var _fire_last: Dictionary = {}   # id -> где оставлен последний огонёк
 
 
-const PHOENIX_HP := 0.3       # с какой долей здоровья оживает
-const PHOENIX_SAFE := 1.0     # с неуязвимости: успеть понять, что ожил, и уйти из-под огня
+const PHOENIX_HP := 0.5       # с какой долей здоровья оживает
+const PHOENIX_SAFE := 1.5     # с неуязвимости: успеть понять, что ожил, и уйти из-под огня
+const PHOENIX_PUSH_R := 190.0 # врагов вокруг отбрасывает: иначе добивают в упор
+const PHOENIX_PUSH := 420.0
 
 
 ## «Феникс»: вместо гибели танк оживает на месте. Гибель не засчитывается, раунд продолжается.
@@ -2849,13 +2854,24 @@ func rpc_phoenix(id: int, hp: float) -> void:
 	t.protect_left = PHOENIX_SAFE
 	t.phoenix_left = PHOENIX_SAFE
 	spawn_fx(t.position, 80.0, Color("ff8a2a"), 0.5, true)
-	spawn_fx(t.position, 130.0, Color("ffe27a"), 0.6, false)
+	spawn_fx(t.position, PHOENIX_PUSH_R, Color("ffe27a"), 0.6, false)
 	float_text(t.position + Vector2(0, -30), "ФЕНИКС!", Color("ffb03a"))
 	Sfx.play("boom", t.position, -2.0)
 	Sfx.play("level", t.position, 0.0)
 	shake(12.0 if id == multiplayer.get_unique_id() else 6.0, t.position)
 	if id == multiplayer.get_unique_id():
 		flash_text("Феникс: вы ожили!", 1.2)
+
+
+func _host_phoenix(id: int) -> void:
+	rpc_phoenix.rpc(id, float(tanks[id].st["max_hp"]) * PHOENIX_HP)
+	var pos: Vector2 = tanks[id].position
+	for o in tanks:
+		if o == id or tanks[o].dead or same_team(o, id) or arena.siege.structs.has(o):
+			continue
+		var away: Vector2 = tanks[o].position - pos
+		if away.length() < PHOENIX_PUSH_R + tanks[o].radius:
+			rpc_status.rpc(o, 0.0, 0.0, 0.0, away.normalized() * PHOENIX_PUSH * (0.35 if arena.bosses.has(o) else 1.0))
 
 
 ## Поджечь (карточка «Зажигалка», огненный след). Огонь подрывает яд, если у стрелка «Токсичный взрыв».
@@ -3475,7 +3491,7 @@ func host_damage(victim: int, dmg: float, attacker: int, dot: bool = false, veno
 	var new_hp: float = t.hp - dmg
 	recap.on_damage(attacker, victim, minf(dmg, maxf(0.0, t.hp)))
 	if new_hp <= 0.0 and int(t.st.get("phoenix", 0)) > 0 and not t.phoenix_used:
-		rpc_phoenix.rpc(victim, float(t.st["max_hp"]) * PHOENIX_HP)
+		_host_phoenix(victim)
 		return true
 	rpc_set_hp.rpc(victim, new_hp, t.shield_left, true, venom)
 	if attacker != victim and tanks.has(attacker) and not tanks[attacker].dead:

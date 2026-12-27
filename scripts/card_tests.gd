@@ -247,13 +247,13 @@ func run() -> void:
 	# --- Феникс
 	await prep([], ["phoenix"])
 	game.tanks[c].position = Vector2(1180, 80)
-	check("феникс: −30 здоровья", game.tanks[b].hp == 70.0)
+	check("феникс: −50 здоровья", game.tanks[b].hp == 50.0)
 	game.host_poison(b, 1, 60.0)
 	game.host_damage(b, 999.0, 1)
-	check("оживает с 30% здоровья, раунд идёт, яд сброшен", not game.tanks[b].dead and absf(game.tanks[b].hp - 21.0) < 0.1 and game.phase == game.Phase.FIGHT and game._poisons.is_empty())
+	check("оживает с 50% здоровья, раунд идёт, яд сброшен", not game.tanks[b].dead and absf(game.tanks[b].hp - 25.0) < 0.1 and game.phase == game.Phase.FIGHT and game._poisons.is_empty())
 	game.host_damage(b, 999.0, 1)
 	check("защита сразу после оживления", not game.tanks[b].dead)
-	await wait(1.2)
+	await wait(1.7)
 	game.host_damage(b, 999.0, 1)
 	check("второй раз гибнет", game.tanks[b].dead)
 	await prep([], ["phoenix"])
@@ -279,7 +279,15 @@ func run() -> void:
 				game.host_damage(b, 37.0, 1)
 				game.phase = game.Phase.FIGHT
 		await wait(0.8)
-		check("феникс: " + how, t.phoenix_used and not t.dead and absf(t.hp - 21.0) < 0.1, t.hp)
+		check("феникс: " + how, t.phoenix_used and not t.dead and absf(t.hp - 25.0) < 0.1, t.hp)
+	await prep([], ["phoenix"])
+	game.tanks[1].position = Vector2(640, 360)
+	game.host_damage(b, 999.0, 1)
+	await wait(0.3)
+	check("врага рядом отбрасывает", game.tanks[1].position.x < 600.0, game.tanks[1].position.x)
+	var pb: Node2D = game.tanks[b]
+	shoot(pb.position, 0.0, b)
+	check("выстрел сокращает защиту", pb.protect_left <= 0.5 and pb.protect_left > 0.3, pb.protect_left)
 
 	# --- Предел мгновенного урона
 	await prep([])
