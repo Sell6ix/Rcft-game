@@ -4,6 +4,7 @@ extends CharacterBody2D
 ## В режиме «Арена» танк растёт с уровнем и тянет за собой вагоны-турели.
 
 const Look := preload("res://scripts/look.gd")
+const BossFlat := preload("res://scripts/boss_flat.gd")
 const PalScript := preload("res://scripts/look_pal.gd")
 const BASE_RADIUS := 18.0
 const WAGON_SPACING := 30.0
@@ -962,6 +963,12 @@ func _draw_race_fx() -> void:
 				draw_line(Vector2(x0, y), Vector2(x0 - 34.0 - k * 6.0, y), Color(0.85, 0.95, 1.0, a * (1.0 - k * 0.25)), 2.0)
 
 
+func _boss_kind() -> String:
+	if game == null or game.mode != "arena":
+		return ""
+	return str(game.arena.boss.info[peer_id]["kind"]) if game.arena.boss.owns(peer_id) else str(game.arena.bosses.get(peer_id, ""))
+
+
 func _draw_body() -> void:
 	var body_col := color if hit_flash <= 0.0 else Color.WHITE
 	if dead:
@@ -990,7 +997,11 @@ func _draw_body() -> void:
 		draw_circle(Vector2(-31, -14), 3.0 + randf() * 2.0, Color(exc, 0.45))
 		draw_circle(Vector2(-31, 14), 3.0 + randf() * 2.0, Color(exc, 0.45))
 	if not Art.enabled():
-		if int(st.get("emplacement", 0)) > 0:
+		var bk: String = _boss_kind()
+		if BossFlat.has(bk) and not dead:
+			var bs: Node = game.arena.boss
+			BossFlat.draw(self, bk, body_col, turret_angle - rotation, int(bs.info[peer_id]["phase"]) if bs.owns(peer_id) else 0, not bs.is_fake(peer_id), Transform2D(0.0, Vector2(size_k, size_k), 0.0, Vector2.ZERO), rotation)
+		elif int(st.get("emplacement", 0)) > 0:
 			_draw_emplacement(body_col)
 			draw_circle(Vector2.ZERO, 11, body_col.darkened(0.15))
 			draw_line(Vector2.ZERO, Vector2.RIGHT.rotated(turret_angle - rotation) * 30.0, body_col.darkened(0.45), 7.0)

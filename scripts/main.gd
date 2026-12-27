@@ -500,6 +500,17 @@ func _handle_cmdline() -> void:
 			Profile.persist = false
 			call_deferred("_start_bot_coop")
 			get_tree().create_timer(9.0, true, false, true).timeout.connect(_gallery)
+		elif a == "--boss-test" or a.begins_with("--boss-lab=") or a.begins_with("--boss-shots="):
+			autotest = a == "--boss-test"
+			Profile.persist = false
+			Profile.hints_on = false
+			var bt: Node = load("res://scripts/boss_tests.gd").new()
+			bt.game = self
+			add_child(bt)
+			if autotest:
+				bt.call_deferred("run")
+			else:
+				bt.call_deferred("lab" if a.begins_with("--boss-lab") else "shots", a.get_slice("=", 1))
 		elif a.begins_with("--boss="):
 			arena.debug_boss = a.substr(7)   # отладка: этот босс вместо случайного
 			if arena.debug_start_wave == 0:
@@ -3300,7 +3311,7 @@ func host_explosion(pos: Vector2, owner_id: int, dmg: float, radius: float, excl
 		if props.has(pid) and props[pid].position.distance_to(pos) < radius + 18.0:
 			host_damage_prop(pid, dmg * 1.5, owner_id)
 	for id in tanks.keys():
-		if id == exclude or tanks[id].dead or same_team(id, owner_id) or (id == owner_id and not hurts_owner):
+		if not tanks.has(id) or id == exclude or tanks[id].dead or same_team(id, owner_id) or (id == owner_id and not hurts_owner):
 			continue
 		if tanks[id].position.distance_to(pos) < radius + tanks[id].radius and not arena.boss.blocks(id, pos):
 			if host_damage(id, dmg, owner_id) and stats.has(owner_id) and int(stats[owner_id].get("aoe_status", 0)) > 0:
@@ -6368,7 +6379,7 @@ func _build_ui() -> void:
 	var bb: Control = preload("res://scripts/boss_bar.gd").new()
 	bb.game = self
 	bb.size = Vector2(430, 100)
-	bb.position = Vector2(425, 26)
+	bb.position = Vector2(425, 29)
 	bb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(bb)
 	boss_bar = bb

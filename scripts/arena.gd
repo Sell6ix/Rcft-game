@@ -811,8 +811,9 @@ func host_on_death(victim: int, attacker: int) -> void:
 		rpc_add_orbs.rpc(drop)
 		rpc_scores.rpc(score, kills)
 		var vid := victim
+		var gen: int = game.world_gen
 		get_tree().create_timer(1.0).timeout.connect(func() -> void:
-			if active:
+			if active and gen == game.world_gen:   # в новом бою номера врагов те же
 				rpc_remove_enemy.rpc(vid))
 		return
 	var n: int = 5 + int(level.get(victim, 1)) * 2
@@ -1692,8 +1693,9 @@ func _coop_on_death(victim: int, attacker: int) -> void:
 			rpc_crate_add.rpc(crate_counter, game.tanks[victim].position, "repair" if rng.randf() < 0.6 else "overdrive")
 		rpc_scores.rpc(score, kills)
 		var vid := victim
+		var gen: int = game.world_gen
 		get_tree().create_timer(1.0).timeout.connect(func() -> void:
-			if active:
+			if active and gen == game.world_gen:   # в новом бою номера врагов те же
 				rpc_remove_enemy.rpc(vid))
 		return
 	# пал игрок: если живых не осталось — конец

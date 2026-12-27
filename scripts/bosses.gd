@@ -25,24 +25,26 @@ const KINDS := {
 const FIRST := ["brute", "dozer", "hive"]           # с кого начинается «Оборона»
 const PAIR := ["brute", "hive", "fortress"]         # кто может прийти вторым: у остальных бой и так на весь экран
 const OWN_DRIVE := ["dozer", "drill", "tesla", "twin_a", "twin_b", "mirage"]
-const TWIN_NAMES := {"twin_a": "Красный близнец", "twin_b": "Синий близнец"}
-const TWIN_COLORS := {"twin_a": Color("e0453f"), "twin_b": Color("3f8cff")}
+const TWIN_NAMES := {"twin_a": "Красный близнец", "twin_b": "Лиловый близнец"}
+const TWIN_COLORS := {"twin_a": Color("e0453f"), "twin_b": Color("8a4dff")}
 
 const ROAR := 1.5                # смена фазы: столько секунд босс неуязвим и ничего не делает
 const EXPOSED := 1.35            # множитель урона, пока босс оглушён
 # Очень сильная сборка не должна сносить босса за пару секунд. Урон до HEAT_CAP здоровья разом и HEAT_RATE в секунду
-# проходит целиком, сверх этого — четверть.
-const HEAT_CAP := 0.10
+# проходит целиком, сверх этого — восьмая часть.
+const HEAT_CAP := 0.09
 const HEAT_RATE := 0.04
-const HEAT_K := 0.25
+const HEAT_K := 0.12
 const SLOW_MAX := 0.25           # лёд и контузия замедляют босса не больше чем на четверть
 const PUSH_MAX := 110.0          # и почти не сдвигают
 const FRONT := 1.1               # «Бульдозер»: полуугол отвала, рад
 const CHARGE_SPEED := 700.0
+const MAX_UPS := 2              # …и сколько раз упавший может подняться
 const DOWN_TIME := 8.0           # «Близнецы»: сколько есть времени добить второго
 const BEAM_LEN := 640.0
 const BEAM_HALF := 8.0
 
+var lab_dodge := false   # только --boss-lab: боты уворачиваются от снарядов
 var arena: Node
 var game: Node
 
@@ -142,7 +144,7 @@ func is_fake(id: int) -> bool:
 
 
 func color_of(id: int) -> Variant:
-	if not info.has(id):
+	if not info.has(id) or Profile.colorblind:   # для дальтоников у врагов свой цвет, близнецов отличают полосы I и II
 		return null
 	if TWIN_COLORS.has(info[id]["kind"]):
 		return TWIN_COLORS[info[id]["kind"]]
@@ -214,7 +216,7 @@ func host_spawn(kind: String, tier: int, humans: int, pos: Vector2 = Vector2.INF
 		s["damage"] *= float(mods.get("dmg", 1.0))
 		var p: Vector2 = pos if i == 0 else arena._near_free_point(pos + Vector2(170, 0))
 		_make_room(p, 70.0)
-		_k[id] = {"dmg": _dmg_k(tier, humans) * float(mods.get("dmg", 1.0)), "tier": tier, "humans": humans}
+		_k[id] = {"dmg": _dmg_k(tier, humans, kind) * float(mods.get("dmg", 1.0)), "tier": tier, "humans": humans}
 		list.append([id, p, s, TWIN_NAMES.get(bodies[i], KINDS[kind]["name"]), {"kind": bodies[i], "act": "intro", "t": 1.6, "T": 1.6, "phase": 0, "group": _group_n}])
 	if kind == "twins":
 		list[0][4]["mate"] = ids[1]
@@ -230,14 +232,22 @@ func _new_id() -> int:
 
 
 ## Урон приёмов: растёт с силой босса; одному игроку помочь некому, ему слабее.
-func _dmg_k(tier: int, humans: int) -> float:
-	return (1.0 + 0.1 * mini(tier - 1, 8)) * (0.8 if humans == 1 else 1.0)
+## Насколько слабее бьёт босс, если игрок один: отвлечь врага некому, поднять тоже.
+const SOLO := {"brute": 0.55, "hive": 0.5, "fortress": 0.55, "twins": 0.6, "mirage": 0.65, "drill": 0.7}
+
+
+func _solo(kind: String, humans: int) -> float:
+	return float(SOLO.get(kind, 0.8)) if humans == 1 else 1.0
+
+
+func _dmg_k(tier: int, humans: int, kind: String) -> float:
+	return (1.0 + 0.1 * mini(tier - 1, 8)) * _solo(kind, humans)
 
 
 func _stats(kind: String, tier: int, humans: int) -> Dictionary:
 	var s := Cards.base_stats()
 	var hp := (450.0 + 120.0 * (tier - 1)) * (0.6 + 0.4 * humans)
-	var dk := 0.8 if humans == 1 else 1.0
+	var dk := _solo("twins" if kind.begins_with("twin_") else kind, humans)
 	s["max_hp"] = hp
 	s["spread"] = 0.22
 	s["bounces"] = 0
@@ -245,11 +255,11 @@ func _stats(kind: String, tier: int, humans: int) -> Dictionary:
 	s["ability"] = "none"
 	match kind:
 		"brute":
-			s.merge({"shots": 3, "bullet_size": 9.0, "damage": 28.0, "cooldown": 0.55, "ammo": 6, "bounces": 1, "speed": 115.0, "turn_speed": 2.0}, true)
+			s.merge({"shots": 3, "bullet_size": 9.0, "damage": 15.0, "cooldown": 1.1, "ammo": 4, "bounces": 1, "speed": 115.0, "turn_speed": 2.0}, true)
 		"hive":
-			s.merge({"max_hp": hp * 0.8, "shots": 1, "bullet_size": 9.0, "damage": 22.0, "cooldown": 0.55, "ammo": 6, "bounces": 1, "speed": 95.0, "turn_speed": 2.0}, true)
+			s.merge({"max_hp": hp * 0.68, "shots": 1, "bullet_size": 9.0, "damage": 14.0, "cooldown": 1.2, "ammo": 4, "bounces": 1, "speed": 95.0, "turn_speed": 2.0}, true)
 		"fortress":
-			s.merge({"max_hp": hp * 1.35, "shots": 2, "spread": 0.1, "bullet_size": 11.0, "damage": 32.0, "cooldown": 0.9, "ammo": 6, "bounces": 1, "speed": 60.0, "turn_speed": 1.2}, true)
+			s.merge({"max_hp": hp * (0.95 if humans == 1 else 1.1), "shots": 2, "spread": 0.1, "bullet_size": 11.0, "damage": 13.0, "cooldown": 1.7, "ammo": 5, "bounces": 1, "speed": 60.0, "turn_speed": 1.2}, true)
 		"dozer":
 			s.merge({"max_hp": hp * 0.9, "shots": 1, "bullet_size": 7.0, "damage": 18.0, "ammo": 0, "speed": 95.0, "turn_speed": 0.75, "bullet_speed": 420.0}, true)
 		"drill":
@@ -257,13 +267,14 @@ func _stats(kind: String, tier: int, humans: int) -> Dictionary:
 		"tesla":
 			s.merge({"max_hp": hp * 0.7, "shots": 1, "bullet_size": 8.0, "damage": 18.0, "ammo": 0, "speed": 45.0, "turn_speed": 1.5, "bullet_speed": 320.0}, true)
 		"twin_a":
-			s.merge({"max_hp": hp * 0.52, "shots": 4, "spread": 0.2, "bullet_size": 6.0, "damage": 13.0, "ammo": 0, "speed": 125.0, "turn_speed": 2.4, "bullet_speed": 420.0, "bullet_life": 0.9}, true)
+			s.merge({"max_hp": hp * 0.42, "shots": 4, "spread": 0.2, "bullet_size": 6.0, "damage": 10.0, "ammo": 0, "speed": 125.0, "turn_speed": 2.4, "bullet_speed": 420.0, "bullet_life": 0.9}, true)
 		"twin_b":
-			s.merge({"max_hp": hp * 0.45, "shots": 1, "bullet_size": 6.0, "damage": 20.0, "ammo": 0, "speed": 105.0, "turn_speed": 2.4, "bullet_speed": 480.0}, true)
+			s.merge({"max_hp": hp * 0.36, "shots": 1, "bullet_size": 6.0, "damage": 16.0, "ammo": 0, "speed": 105.0, "turn_speed": 2.4, "bullet_speed": 480.0}, true)
 		"mirage":
-			s.merge({"max_hp": hp * 0.75, "shots": 2, "spread": 0.16, "bullet_size": 6.0, "damage": 17.0, "ammo": 0, "speed": 135.0, "turn_speed": 2.6, "bullet_speed": 430.0}, true)
+			s.merge({"max_hp": hp * (0.7 if humans == 1 else 0.85), "shots": 2, "spread": 0.16, "bullet_size": 6.0, "damage": 14.0, "ammo": 0, "speed": 135.0, "turn_speed": 2.6, "bullet_speed": 430.0}, true)
 	if kind in ["brute", "hive", "fortress"]:
 		s["no_self"] = 0
+		s["wagon_rate"] = 0.4   # вагончики бьют сами и без предупреждения, поэтому редко
 	s["damage"] *= dk * (1.0 + 0.05 * mini(tier - 1, 8))
 	return s
 
@@ -427,7 +438,30 @@ func _lane(own: int, p: Vector2, q: Vector2, half: float, delay: float, dmg: flo
 
 # ---------- Каждый кадр ----------
 
+## Тема босса играет, пока он жив. Смотрит на состояние, а не на событие: вернувшийся в бой её тоже услышит.
+var _song := false
+
+
+func _music() -> void:
+	var on := false
+	if game.mode == "arena" and arena.active:
+		for id in arena.bosses:
+			on = on or (info.has(id) and game.tanks.has(id) and not game.tanks[id].dead)
+	if on == _song:
+		return
+	_song = on
+	if on and ResourceLoader.exists(Sfx.MUSIC_DIR + "boss_loop.ogg"):
+		Sfx.play_music("boss")
+	elif Sfx.wanted_music == "boss":   # уже играет другая тема (вышли в меню) — не трогаем
+		if game.has_method("play_mode_music"):
+			game.call("play_mode_music")
+		else:
+			Sfx.play_music("battle")
+
+
 func _physics_process(delta: float) -> void:
+	if arena != null:
+		_music()
 	if arena == null or (info.is_empty() and marks.is_empty()):
 		return
 	if game.mode != "arena" or game.tanks.is_empty():
@@ -632,10 +666,14 @@ func save_from_death(id: int, dmg: float) -> bool:
 	var m: int = info[id]["mate"]
 	if not info.has(m) or not game.tanks.has(m) or game.tanks[m].dead or info[m]["act"] == "down":
 		return false
+	var b := _mem(id)
+	if int(b.get("ups", 0)) >= MAX_UPS:
+		return false   # поднимался уже дважды: бой не должен тянуться без конца
+	b["ups"] = int(b.get("ups", 0)) + 1
 	game.rpc_set_hp.rpc(id, 1.0, 0, true)
 	rpc_clear_marks.rpc(id)
 	game.clear_effects(id)
-	_set_act(id, "down", DOWN_TIME)
+	_set_act(id, "down", DOWN_TIME * (1.75 if int(_k[id]["humans"]) == 1 else 1.0))   # одному дольше ехать ко второму
 	return true
 
 
@@ -646,7 +684,7 @@ func host_on_death(id: int, attacker: int) -> void:
 	var d: Dictionary = info[id]
 	rpc_clear_marks.rpc(id)
 	if d.get("fake", false) and info.has(int(d["own"])) and not game.tanks[int(d["own"])].dead and not d.get("quiet", false):
-		_ring(int(d["own"]), game.tanks[id].position, 8, rng().randf() * TAU, 230.0, 14.0)   # лопнул не тот: ответный залп
+		_ring(int(d["own"]), game.tanks[id].position, 8, rng().randf() * TAU, 210.0, 11.0)   # лопнул не тот: ответный залп
 		return
 	if d.has("own"):
 		return
@@ -698,6 +736,10 @@ func _host_tick(delta: float) -> void:
 	for id in info.keys():
 		if not info.has(id) or not game.tanks.has(id) or game.tanks[id].dead:
 			continue
+		var body: Node2D = game.tanks[id]
+		var safe := _inside(body.position, body.radius + 4.0)
+		if safe != body.position:
+			body.position = safe   # соседний танк может выдавить за край карты, там босса не достать
 		if info[id].has("own"):
 			if info[id]["kind"] == "pylon":
 				_pylon(id, delta)
@@ -750,6 +792,25 @@ func _sees(a: Vector2, c: Vector2) -> bool:
 func ray_end(from: Vector2, dir: Vector2, length: float) -> Vector2:
 	var hit: Dictionary = game.get_world_2d().direct_space_state.intersect_ray(PhysicsRayQueryParameters2D.create(from, from + dir * length, 1))
 	return hit["position"] if not hit.is_empty() else from + dir * length
+
+
+## Где разгон упрётся в стену (ящики и бочки он сносит): полоса кончается там же, поэтому видно, куда его заманить.
+func _crash_end(from: Vector2, dir: Vector2, length: float, half: float) -> Vector2:
+	var best := length
+	var space: PhysicsDirectSpaceState2D = game.get_world_2d().direct_space_state
+	for k in [-1.0, 0.0, 1.0]:
+		var a: Vector2 = from + dir.orthogonal() * half * k
+		var q := PhysicsRayQueryParameters2D.create(a, a + dir * length, 1)
+		for i in 8:
+			var hit := space.intersect_ray(q)
+			if hit.is_empty():
+				break
+			if hit["collider"].get("prop_id") != null and hit["collider"].get("kind") != "brick":
+				q.exclude = q.exclude + [hit["rid"]]
+				continue
+			best = minf(best, a.distance_to(hit["position"]))
+			break
+	return from + dir * best
 
 
 func _inside(p: Vector2, m := 70.0) -> Vector2:
@@ -867,7 +928,7 @@ func _wind(id: int, t: Node2D, b: Dictionary, tg: Node2D, length: float, delay: 
 	b["ram"] = ram
 	b["hits"] = []
 	# полоса только предупреждает: бьёт сам корпус
-	rpc_marks.rpc([_lane(id, t.position, _inside(t.position + dir * length, 20.0), t.radius, delay, 0.0, "none")])
+	rpc_marks.rpc([_lane(id, t.position, _crash_end(t.position, dir, length, t.radius * 0.8), t.radius, delay, 0.0, "none")])
 	_set_act(id, "wind", delay, {"dir": dir})
 
 
@@ -908,7 +969,7 @@ func _hive(id: int, t: Node2D, b: Dictionary) -> void:
 		return
 	b["cd"] = [7.0, 6.0, 5.0][ph]
 	b["step"] = int(b["step"]) + 1
-	if _drones() >= 4 + 2 * int(_k[id]["humans"]):
+	if _drones() >= 2 + int(_k[id]["humans"]):
 		return
 	if ph >= 1 and int(b["step"]) % 2 == 0:
 		# яйца летят под игроков: уехал — вылупится трутень, остался — ещё и больно
@@ -919,7 +980,7 @@ func _hive(id: int, t: Node2D, b: Dictionary) -> void:
 			list.append(_circle(id, _inside(t.position + Vector2.RIGHT.rotated(rng().randf() * TAU) * 130.0), 46.0, 1.3, 22.0, "egg"))
 		rpc_marks.rpc(list)
 	else:
-		for i in 2:
+		for i in (1 if int(_k[id]["humans"]) == 1 and ph < 2 else 2):   # одному игроку хватает одного
 			_hatch(id, t.position + Vector2.RIGHT.rotated(rng().randf() * TAU) * 70.0)
 
 
@@ -933,10 +994,10 @@ func _drones() -> int:
 
 func _hatch(own: int, p: Vector2) -> void:
 	var m := Cards.base_stats()
-	m["max_hp"] = 45.0
-	m["damage"] = 14.0 * float(_k[own]["dmg"])
+	m["max_hp"] = 38.0
+	m["damage"] = 8.0 * float(_k[own]["dmg"])
 	m["speed"] *= 1.15
-	m["cooldown"] *= 1.6
+	m["cooldown"] *= 2.0
 	m["bullet_size"] = 4.0
 	if int(info[own]["phase"]) >= 2:
 		m["death_blast"] = 60.0   # последняя фаза: трутни взрываются, вплотную их не бить
@@ -984,7 +1045,7 @@ func _fortress(id: int, t: Node2D, b: Dictionary) -> void:
 		rpc_marks.rpc(list)
 		Sfx.play("shot_mortar", t.position)
 	else:
-		_ring(id, t.position, 14, t.rotation, 330.0, 19.0)
+		_ring(id, t.position, 14, t.rotation, 300.0, 15.0)
 
 
 # ----- Бульдозер: лоб не пробить, разгон, стены -----
@@ -1055,12 +1116,12 @@ func _drill(id: int, t: Node2D, b: Dictionary, delta: float) -> void:
 			if info[id]["t"] <= 0.0 and tg:
 				var v: Vector2 = tg.get_real_velocity() if tg.is_local() else tg._target_vel
 				var p := _inside(tg.position + v * 0.3, 50.0)
-				rpc_marks.rpc([_circle(id, p, 88.0, 1.1, 40.0, "rock")])
+				rpc_marks.rpc([_circle(id, p, 88.0, 1.1, 34.0, "rock")])
 				_set_act(id, "emerge", 1.1, {"at": p})
 		"emerge":
 			if info[id]["t"] <= 0.0:
 				b["step"] = int(b["step"]) - 1
-				_ring(id, t.position, 8 + 2 * ph, rng().randf() * TAU, 260.0, 14.0)
+				_ring(id, t.position, 8 + 2 * ph, rng().randf() * TAU, 240.0, 11.0)
 				if b["step"] > 0:
 					_pick_target(b, t.position)
 					_set_act(id, "under", 0.8)
@@ -1233,7 +1294,7 @@ func _twin(id: int, t: Node2D, b: Dictionary, delta: float) -> void:
 			if info[id]["t"] <= 0.0:
 				b["step"] = int(b["step"]) + 1
 				if ph >= 2 and int(b["step"]) % 2 == 1 and tg:
-					_snipe(id, t, tg, 0.8, 34.0)
+					_snipe(id, t, tg, 0.85, 28.0)
 				else:
 					_set_act(id, "", 0.0)
 					b["cd"] = 2.6 if not alone else 1.6
@@ -1255,7 +1316,7 @@ func _twin(id: int, t: Node2D, b: Dictionary, delta: float) -> void:
 	else:
 		b["goal"] = tg.position + away.rotated(-0.4) * 430.0
 		if b["cd"] <= 0.0 and _sees(t.position, tg.position):
-			_snipe(id, t, tg, 1.05, 34.0)
+			_snipe(id, t, tg, 1.05, 28.0)
 		else:
 			_shoot(t, b, tg, delta, 1.6)
 
@@ -1290,7 +1351,7 @@ func _link_hits(delta: float) -> void:
 	for pid in _living():
 		var t: Node2D = game.tanks[pid]
 		if _zap_ready(0, pid) and Geometry2D.get_closest_point_to_segment(t.position, p, q).distance_to(t.position) < BEAM_HALF + t.radius * 0.6:
-			_zap(link["a"], pid, 14.0)
+			_zap(link["a"], pid, 10.0)
 
 
 # ----- Мираж: найти настоящего -----
@@ -1328,7 +1389,7 @@ func _mirage(id: int, t: Node2D, b: Dictionary, delta: float) -> void:
 			var tg := _target(_mem(x), m.position)
 			if tg and _sees(m.position, tg.position):
 				var dir: Vector2 = (tg.position - m.position).normalized()
-				var ln := _lane(id, m.position, ray_end(m.position, dir, 800.0), 12.0, 1.1, 28.0 if x == id else 11.0, "shot")
+				var ln := _lane(id, m.position, ray_end(m.position, dir, 800.0), 12.0, 1.1, 26.0 if x == id else 10.0, "shot")
 				list.append(ln)
 		if not list.is_empty():
 			rpc_marks.rpc(list)
