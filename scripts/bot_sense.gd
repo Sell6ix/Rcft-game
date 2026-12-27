@@ -40,6 +40,9 @@ func update(dt: float) -> void:
 		var m = g.mines[k]
 		if is_instance_valid(m) and m.owner_id != t.peer_id and not g.same_team(m.owner_id, t.peer_id) and m.position.distance_to(t.position) < m.REVEAL:
 			_notice(k, m.position, t.radius + g.MINE_TRIGGER + 10.0, now, dt)
+	if g.mode == "arena" and g.teams.get(t.peer_id, 1) == 0:
+		for d in g.arena.boss.danger():
+			_notice(d[0], d[1], float(d[2]) + t.radius * 0.6, now, dt)
 	_seen = now
 	if _ignore > 0.0:
 		spots.clear()

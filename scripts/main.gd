@@ -498,6 +498,10 @@ func _handle_cmdline() -> void:
 			Profile.persist = false
 			call_deferred("_start_bot_coop")
 			get_tree().create_timer(9.0, true, false, true).timeout.connect(_gallery)
+		elif a.begins_with("--boss="):
+			arena.debug_boss = a.substr(7)   # отладка: этот босс вместо случайного
+			if arena.debug_start_wave == 0:
+				arena.debug_start_wave = 5
 		elif a.begins_with("--coop-wave="):
 			arena.debug_start_wave = int(a.substr(12))
 		elif a.begins_with("--arena-time="):
@@ -1312,6 +1316,8 @@ func get_enemy_tank(my_id: int, from: Vector2 = Vector2.INF) -> Node2D:
 		var t: Node2D = tanks[id]
 		if id == my_id or t.dead or same_team(id, my_id) or t.protect_left > 0.0:
 			continue  # только что появившихся не трогаем
+		if arena.boss.untouchable(id):
+			continue  # босс под землёй или под щитом: целиться в него без толку
 		var d := 0.0 if from == Vector2.INF else from.distance_squared_to(t.position)
 		if d < bd:
 			bd = d
@@ -1340,6 +1346,9 @@ func ai_point_of_interest(from: Vector2, my_id: int) -> Variant:
 		if arena.submode == "coop":
 			var e := get_enemy_tank(my_id, from)
 			if e:
+				var side: Variant = arena.boss.ai_spot(e, from)
+				if side != null:
+					return side
 				# держим дистанцию: подъезжаем, но не вплотную
 				return e.position + (from - e.position).normalized() * 220.0
 			return null
@@ -1954,6 +1963,7 @@ func toast(t: String, dur: float = 3.5) -> void:
 
 
 var toast_label: Label
+var boss_bar: Control
 var _toast_tw: Tween
 
 
@@ -2359,6 +2369,8 @@ func team_marker(id: int) -> int:
 
 
 func team_color(id: int) -> Color:
+	if arena.boss.color_of(id) != null:
+		return arena.boss.color_of(id)
 	if Profile.colorblind:
 		return _cb_color(id)
 	if mode == "duel" and players.size() > 2 and not is_ffa():
@@ -2653,7 +2665,7 @@ func host_check_bullet(b: Node2D) -> void:
 		if t.dead:
 			continue
 		var own: bool = id == b.owner_id
-		if same_team(id, b.owner_id):
+		if same_team(id, b.owner_id) or arena.boss.hidden(id):
 			continue
 		if own and (b.bounces_done == 0 or b.owner_immune):
 			continue  # по себе можно попасть только рикошетом
@@ -2680,6 +2692,10 @@ func host_check_bullet(b: Node2D) -> void:
 					break
 		if hit_mult > 0.0 and b.hit_ids.has(id):
 			continue
+		if hit_mult > 0.0 and arena.boss.blocks(id, b.position - b.dir * 14.0):
+			rpc_remove_bullet.rpc(String(b.name), b.position)   # отвал «Бульдозера»
+			arena.boss.deny(id, "броня")
+			return
 		if hit_mult > 0.0:
 			var os: Dictionary = stats.get(b.owner_id, {})   # стрелок мог уже выйти из матча
 			# по себе свой рикошет бьёт обычным уроном: бонусы карточек — только против врагов
@@ -3234,7 +3250,7 @@ func _host_mines() -> void:
 			continue
 		for id in tanks:
 			var o: Node2D = tanks[id]
-			if o.dead or id == m.owner_id or same_team(id, m.owner_id):
+			if o.dead or id == m.owner_id or same_team(id, m.owner_id) or arena.boss.hidden(id):
 				continue
 			if o.position.distance_to(m.position) < o.radius + MINE_TRIGGER:
 				rpc_mine_boom.rpc(k, m.position)
@@ -3262,7 +3278,7 @@ func host_explosion(pos: Vector2, owner_id: int, dmg: float, radius: float, excl
 	for id in tanks.keys():
 		if id == exclude or tanks[id].dead or same_team(id, owner_id) or (id == owner_id and not hurts_owner):
 			continue
-		if tanks[id].position.distance_to(pos) < radius + tanks[id].radius:
+		if tanks[id].position.distance_to(pos) < radius + tanks[id].radius and not arena.boss.blocks(id, pos):
 			if host_damage(id, dmg, owner_id) and stats.has(owner_id) and int(stats[owner_id].get("aoe_status", 0)) > 0:
 				host_hit_effects(id, owner_id, (tanks[id].position - pos).normalized())
 
@@ -3327,7 +3343,7 @@ func _poison_ok(victim: int, attacker: int) -> bool:
 	if not can_act() or not stats.has(attacker) or not tanks.has(victim) or victim == attacker or same_team(victim, attacker):
 		return false
 	var t: Node2D = tanks[victim]
-	if t.dead or t.shield_left > 0 or t.protect_left > 0.0 or t.block_left > 0.0:
+	if t.dead or t.shield_left > 0 or t.protect_left > 0.0 or t.block_left > 0.0 or arena.boss.untouchable(victim):
 		return false
 	return not (t.boosting and int(t.st.get("phase_boost", 0)) > 0)
 
@@ -3513,12 +3529,17 @@ func rpc_status(id: int, slow: float, slow_t: float, burn_t: float, push: Vector
 	if not tanks.has(id) or tanks[id].dead or not can_act():
 		return
 	var t: Node2D = tanks[id]
+	var is_boss: bool = arena.boss.owns(id)
+	if is_boss:
+		slow = minf(slow, arena.boss.SLOW_MAX)   # босса нельзя заморозить или запереть у стены
 	if slow_t > 0.0:
 		t.slow_left = slow_t
 		t.slow_amt = slow
 	if burn_t > 0.0:
 		t.burn_left = burn_t
 	t.push += push * (1.0 - float(t.st.get("knock_res", 0.0)))
+	if is_boss:
+		t.push = t.push.limit_length(arena.boss.PUSH_MAX)
 
 
 func _host_tick_effects(delta: float) -> void:
@@ -3567,6 +3588,9 @@ func host_damage(victim: int, dmg: float, attacker: int, dot: bool = false, veno
 		return false  # отладка: игроки бессмертны
 	if t.block_left > 0.0 and attacker != victim:
 		return false  # способность «Блок»
+	if arena.boss.untouchable(victim) and dmg < BURST_FORCED:
+		arena.boss.deny(victim)
+		return false  # босс под землёй, под щитом или меняет фазу
 	if t.boosting and int(t.st.get("phase_boost", 0)) > 0 and attacker != victim:
 		return false  # Призрак: во время ускорения неуязвим
 	_last_hit[victim] = _fx_clock
@@ -3577,11 +3601,13 @@ func host_damage(victim: int, dmg: float, attacker: int, dot: bool = false, veno
 	if t.shield_left > 0 and not dot:
 		rpc_set_hp.rpc(victim, t.hp, t.shield_left - 1, true)
 		return false
-	dmg = _burst_guard(t, dmg, attacker, dot)
+	dmg = arena.boss.filter(victim, _burst_guard(t, dmg, attacker, dot))
 	var new_hp: float = t.hp - dmg
 	recap.on_damage(attacker, victim, minf(dmg, maxf(0.0, t.hp)))
 	if new_hp <= 0.0 and int(t.st.get("phoenix", 0)) > 0 and not t.phoenix_used:
 		_host_phoenix(victim)
+		return true
+	if new_hp <= 0.0 and arena.boss.save_from_death(victim, dmg):
 		return true
 	rpc_set_hp.rpc(victim, new_hp, t.shield_left, true, venom)
 	if attacker != victim and tanks.has(attacker) and not tanks[attacker].dead:
@@ -3632,7 +3658,7 @@ func _burst_guard(t: Node2D, dmg: float, attacker: int, dot: bool) -> float:
 	var id: int = t.peer_id
 	if dot or dmg >= BURST_FORCED or cannon.on:
 		return dmg
-	if mode == "arena" and arena.submode == "coop" and teams.get(id, 0) == 1:
+	if mode == "arena" and arena.pve() and teams.get(id, 0) == 1:
 		return dmg
 	var hits: Array = _burst.get(id, []).filter(func(h): return _fx_clock - float(h[0]) < burst_time)
 	var taken := 0.0
@@ -6270,6 +6296,13 @@ func _build_ui() -> void:
 	minimap.size = Vector2(180, 120)
 	minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(minimap)
+	var bb: Control = preload("res://scripts/boss_bar.gd").new()
+	bb.game = self
+	bb.size = Vector2(430, 100)
+	bb.position = Vector2(425, 26)
+	bb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(bb)
+	boss_bar = bb
 	board_label = Label.new()
 	board_label.position = Vector2(960, 30)
 	board_label.size = Vector2(300, 220)

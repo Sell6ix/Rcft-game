@@ -269,6 +269,9 @@ func _record_tracks() -> void:
 		return
 	if position.distance_to(_last_track) < 8.0:
 		return
+	if game.mode == "arena" and (game.arena.boss.is_fake(peer_id) or game.arena.boss.hidden(peer_id)):
+		_last_track = position   # двойник «Миража» следов не оставляет — по этому его и узнают
+		return
 	if game.live.belt_at(position) != Vector2.ZERO:
 		_last_track = position   # на ленте следов не остаётся
 		return
@@ -315,6 +318,9 @@ func _update_wagons() -> void:
 
 
 func _local_control(delta: float) -> void:
+	if use_ai and game.mode == "arena" and game.arena.boss.drive(self, delta):
+		_send_sync()
+		return
 	var fwd := 0.0
 	var turn := 0.0
 	var want_fire := false
@@ -445,6 +451,10 @@ func _local_control(delta: float) -> void:
 	if game.can_act():
 		_wagons_fire(delta)
 
+	_send_sync()
+
+
+func _send_sync() -> void:
 	_sync_flip = not _sync_flip
 	if _sync_flip:
 		# номер = время процесса отправителя: растёт всегда, даже если танк пересоздан в новом раунде
@@ -913,6 +923,8 @@ func is_blazing() -> bool:
 # ---------- Отрисовка ----------
 
 func _draw() -> void:
+	if not dead and game != null and game.mode == "arena" and game.arena.boss.hidden(peer_id):
+		return   # босс под землёй: холмик и трещины рисует boss_canvas.gd
 	if not (game != null and game.race.on and game.mode == "duel") or dead:
 		_draw_body()
 		return
@@ -1031,8 +1043,11 @@ func _draw_body() -> void:
 		draw_arc(Vector2.ZERO, 36.0 * size_k, 0, TAU, 36, Color(0.85, 1.0, 1.0, 0.95), 4.0)
 	var maxhp := float(st["max_hp"])
 	var w := 46.0
+	var hpk := clampf(hp / maxhp, 0, 1)
+	if game != null and game.mode == "arena":
+		hpk = game.arena.boss.hp_share(peer_id, hpk)
 	draw_rect(Rect2(-w / 2, top, w, 6), Color(0, 0, 0, 0.6))
-	draw_rect(Rect2(-w / 2, top, w * clampf(hp / maxhp, 0, 1), 6), color.lightened(0.1))
+	draw_rect(Rect2(-w / 2, top, w * hpk, 6), color.lightened(0.1))
 	if poisoned and poison_pending > 0.0:
 		# «обречённое» здоровье: столько ещё снимет яд; полоски видны и без различения цветов
 		var hx := w * clampf(hp / maxhp, 0, 1)
@@ -1159,7 +1174,11 @@ func _draw_sprites(body_col: Color) -> void:
 	var boss_kind: String = str(game.arena.bosses.get(peer_id, "")) if game.mode == "arena" else ""
 	var opt := {}   # спрайты босса, класса, турели и малыша важнее своих корпуса и башни: по ним узнают противника
 	if boss_kind != "":
-		opt = {"hull": Art.part_or("hull_boss_" + boss_kind, "hull"), "turret": Art.part_or("turret_boss_" + boss_kind, "turret")}
+		var bs: Node = game.arena.boss
+		var bh: String = bs.part(peer_id, "hull") if bs.owns(peer_id) else "hull_boss_" + boss_kind
+		opt = {"hull": Art.part_or(bh, "hull"), "turret": Art.part_or("turret_boss_" + boss_kind, "turret"), "no_shadow": bs.is_fake(peer_id)}
+	elif game.mode == "arena" and game.arena.boss.owns(peer_id):
+		opt = {"hull": Art.part_or("hull_boss_pylon", "hull_emplacement"), "turret": Art.part_or("turret_boss_pylon", "turret_emplacement"), "plain": true}
 	elif cls != "":
 		opt = class_parts(cls)
 	if int(st.get("emplacement", 0)) > 0:

@@ -23,6 +23,7 @@ const STATE := {
 	"recap": ["kills", "deaths", "dmg", "obj"],  # таблица на Tab
 	"arena": ["xp", "level", "score", "kills", "lives", "perm", "bonus_w", "round_wins", "wave", "bosses", "intermission",
 		"time_left", "cur_len", "endless", "played", "zone_active", "zone_center", "zone_r0", "zone_r1", "zone_dur", "zone_t", "meteors", "neutral_count"],
+	"boss": ["info", "marks", "beams", "link"],
 	"siege": ["team_wins", "round_kills", "coins", "upgrades", "flags", "building", "ready_ids"],
 	"poly": ["total", "stat_lv", "classes"],
 	"race": ["next_cp", "lap", "held", "boxes_on", "drones", "mines"],
@@ -247,7 +248,7 @@ func rpc_wait(p_names: Dictionary, p_profiles: Dictionary, p_mode: String, rules
 # ---------- Снимок матча ----------
 
 func _nodes() -> Dictionary:
-	return {"main": game, "recap": game.recap, "arena": game.arena, "siege": game.arena.siege, "poly": game.arena.poly, "race": game.race, "live": game.live, "zone": game.zone,
+	return {"main": game, "recap": game.recap, "arena": game.arena, "boss": game.arena.boss, "siege": game.arena.siege, "poly": game.arena.poly, "race": game.race, "live": game.live, "zone": game.zone,
 		"football": game.football, "hill": game.hill, "cannon": game.cannon}
 
 
@@ -263,6 +264,7 @@ func snapshot(s: int) -> Dictionary:
 	var used := ["main", "recap"]
 	if is_arena:
 		used.append("arena")
+		used.append("boss")
 		if arena.submode in ["siege", "poly"]:
 			used.append(arena.submode)
 	elif game.race.on:
