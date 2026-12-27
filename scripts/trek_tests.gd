@@ -3,7 +3,7 @@ extends Node
 ## --trek-test=shots — кадры экранов в /tmp/trek (нужен экран).
 
 const TrekMap := preload("res://scripts/trek_map.gd")
-const ALL := ["map", "items", "flow", "death", "rescue", "shop", "win", "finish", "fights"]
+const ALL := ["map", "items", "flow", "death", "rescue", "shop", "win", "finish", "fights", "events", "relics", "danger", "words"]
 
 var game: Node
 var only := ""
@@ -104,6 +104,8 @@ func beat(limit := 60.0) -> bool:
 		game.tanks[id].protect_left = 999.0
 	return await until(func():
 		if t.stage == "fight" and game.phase == game.Phase.FIGHT:
+			if t.fight["v"] == "point":
+				game.tanks[me()].position = t.WORLD.get_center()
 			for id in game.tanks.keys():
 				if game.teams.get(id, 0) == 1 and not game.tanks[id].dead:
 					kill(id)
@@ -358,6 +360,163 @@ func test_fights() -> void:
 	Engine.time_scale = 1.0
 
 
+## Заехать в событие и взять вариант; повторять, пока случай не даст нужный исход.
+func event(e: String, card: String, setup: Callable = func() -> void: pass) -> bool:
+	t.stage = "map"
+	t.row = 0
+	t.col = 0
+	t.debug_event = e
+	t.hp[me()] = 0.8
+	t.parts[me()] = 50
+	t.spares = 1
+	t.omens = {}
+	setup.call()
+	await go("event")
+	if t.stage != "pick" or not game.arena.my_offers[0].has(card):
+		return false
+	await take(game.arena.my_offers[0].find(card))
+	return true
+
+
+func test_events() -> void:
+	await start()
+	await take_all()
+	for i in 3:
+		game.arena.rpc_arena_card(me(), ["rubber", "heavy", "mag"][i])
+	for e in TrekMap.EVENTS:
+		t.debug_event = e
+		t.event = e
+		ok("событие %s: есть из чего выбрать" % e, t.event_options(me()).size() >= 2)
+		for c in TrekMap.EVENTS[e][2]:
+			var had: int = game.cards_taken[me()].size()
+			ok("%s/%s: берётся" % [e, c], await event(e, c), t.stage)
+			ok("%s/%s: дальше карта" % [e, c], await take_all() and t.hp[me()] > 0.0 and t.parts[me()] >= 0)
+			if had > 14:
+				game.arena.perm[me()] = game.arena.perm[me()].slice(0, 4)
+				game.arena._apply_perm(me())
+	await event("smith", "tk_e_reforge")
+	ok("перековка: две карточки подряд", t.stage == "pick" and t._extra[me()] == 1 and game.arena.my_offers[0].size() == 5)
+	await take_all()
+	var own: Array = game.cards_taken[me()].duplicate()
+	var last: String = t.last_card(me())
+	await event("collector", "tk_e_swap")
+	ok("обмен: последняя карточка ушла, предлагают реликвии", game.cards_taken[me()].size() == own.size() - 1 and game.cards_taken[me()].count(last) == own.count(last) - 1 and game.arena.my_offers[0].all(func(c): return c.begins_with("tk_r_")))
+	await take_all()
+	await event("hospital", "tk_e_heal")
+	ok("госпиталь: цел и заплатил", t.hp[me()] == 1.0 and t.parts[me()] == 30)
+	var seen := {}
+	for i in 24:
+		await event("convoy", "tk_e_search")
+		seen[t.parts[me()]] = snappedf(t.hp[me()], 0.01)
+	ok("колонна: бывает и клад, и мина", seen == {105: 0.8, 50: 0.5}, str(seen))
+	ok("на карте видно, чем кончилось", t.view._news.text != "")
+	await event("convoy", "tk_e_search", func() -> void: t.hp[me()] = 0.05)
+	ok("событие не добивает", t.hp[me()] >= 0.05)
+	ok("без денег ставку не предлагают", not await event("robot", "tk_e_bet", func() -> void: t.parts[me()] = 10) and game.arena.my_offers[0].size() == 2)
+	await take_all()
+	await event("monolith", "tk_e_curse")
+	ok("монолит: редкая карточка и проклятие", t.curse > 0 and game.arena.my_offers[0].all(Cards.is_rare))
+	await take_all()
+	await event("signal", "tk_e_help")
+	ok("помощь: запасной танк сразу", t.spares == 2 and t.omens == {"lead": 1} and t.view._news.text != "")
+	t._new_act()
+	ok("проклятие снимает новый акт", t.curse == 0)
+	t.row = 0
+	await go("fight", "swarm")
+	var leads: int = t._queue[-1].filter(func(e): return e[0] == "Командир").size()
+	ok("помощь: в следующем бою командир, потом — нет", leads == 1 and t.omens.is_empty())
+	t.debug_event = ""
+	t.events_seen = []
+	var got: Array = []
+	for i in TrekMap.EVENTS.size():
+		t._new_event()
+		got.append(t.event)
+	ok("события не повторяются, пока не кончатся", got.all(func(e): return got.count(e) == 1))
+
+
+func test_relics() -> void:
+	await start(2)
+	await take_all()
+	var a: Node = game.arena
+	var base: int = TrekMap.parts_for("fight", 1)
+	a.rpc_arena_card(me(), "tk_r_magnet")
+	ok("сборщик лома: больше запчастей", t.pay_for(me(), "fight") == int(round(base * 1.4)) and t.pay_for(t.team()[1], "fight") == base)
+	a.rpc_arena_card(me(), "tk_r_coupon")
+	ok("скидка в магазине", t._shop_items(me(), true).filter(func(i): return i[0] == "tk_spare")[0][1] == 34)
+	for r in ["tk_r_tools", "tk_r_banner", "tk_r_medal", "tk_r_medic"]:
+		a.rpc_arena_card(me(), r)
+	ok("взятые реликвии больше не предлагают", t._relics_for(me()) == ["tk_r_dome"])
+	t.won_fights = 10
+	var hp0 := float(game.stats[me()]["max_hp"])
+	var dmg0 := float(game.stats[me()]["damage"])
+	await go("fight", "patrol")
+	await fighting()
+	ok("медаль и знамя растут с победами", is_equal_approx(game.stats[me()]["max_hp"], hp0 + 20.0) and is_equal_approx(game.stats[me()]["damage"], dmg0 * 1.15))
+	t.spares = 0
+	for id in t.team():
+		game.tanks[id].protect_left = 999.0
+		game.tanks[id].use_ai = false
+	var ally: int = t.team()[1]
+	kill(ally)
+	await wait(0.1)
+	game.tanks[me()].position = game.tanks[ally].position + Vector2(60, 0)
+	await wait(1.9)
+	ok("санитар поднимает быстрее и крепче", not game.tanks[ally].dead and game.tanks[ally].hp > float(game.stats[ally]["max_hp"]) * 0.7)
+	game.tanks[me()].hp = float(game.stats[me()]["max_hp"]) * 0.3
+	await beat()
+	ok("набор механика чинит сверх обычного", absf(t.hp[me()] - 0.8) < 0.03, str(t.hp[me()]))
+
+
+func test_danger() -> void:
+	Profile.stats["best_danger"] = 0
+	Profile.rules["danger"]["trek"] = 4
+	ok("закрытую сложность не включить", game.rules.limit_for("trek", "danger") == 1)
+	Profile.rules["acts"]["trek"] = 3
+	game.progress.trek_done(2, true, true, 1)
+	ok("короткий поход ничего не открывает", game.rules.open_danger() == 1)
+	game.progress.trek_done(3, true, true, 1)
+	ok("победа открывает следующую", game.rules.open_danger() == 2 and game.rules.limit_for("trek", "danger") == 2)
+	var hp_of := {}
+	for d in [1, 2, 3, 4, 5]:
+		Profile.stats["best_danger"] = 5
+		Profile.rules["danger"]["trek"] = d
+		await start()
+		await take_all()
+		ok("сложность %d дошла до похода" % d, t.danger == d)
+		t.fight = {"live": {}, "v": "", "k": "fight"}
+		hp_of[d] = float(t._enemy("Рой")[2]["max_hp"])
+		if d == 5:
+			ok("название сложности на карте", t.view._title.text.contains(tr("безумная")), t.view._title.text)
+			await go("fight", "swarm")
+			ok("на безумной в бою командир", t._queue[-1].any(func(e): return e[0] == "Командир"))
+			await fighting()
+			game.tanks[me()].hp = float(game.stats[me()]["max_hp"]) * 0.4
+			await beat()
+			ok("ремонт вдвое слабее", absf(t.hp[me()] - 0.55) < 0.03, str(t.hp[me()]))
+		game._back_to_menu("")
+		await wait(0.1)
+	ok("со второй сложности враги крепче", is_equal_approx(hp_of[2], hp_of[1] * 1.15) and is_equal_approx(hp_of[5], hp_of[2]), str(hp_of))
+	Profile.stats["best_danger"] = 0
+
+
+## Каждая надпись похода есть в английском.
+func test_words() -> void:
+	var en: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://lang/en.json"))
+	var need: Array = []
+	for f in ["trek", "trek_view", "trek_map"]:
+		var re := RegEx.create_from_string("\"((?:[^\"\\\\]|\\\\.)*[а-яёА-ЯЁ](?:[^\"\\\\]|\\\\.)*)\"")
+		for line in FileAccess.get_file_as_string("res://scripts/%s.gd" % f).split("\n"):
+			if line.strip_edges().begins_with("#") or line.contains("print(") or line.contains("[trek]"):
+				continue
+			for m in re.search_all(line.split("   # ")[0]):
+				need.append(m.get_string(1).c_unescape())
+	for c in Cards.TREK_ITEMS:
+		need.append_array([c["name"], c["desc"]])
+	var own := ["Враг", "Скаут", "Штурмовик", "Подрывник", "Снайпер", "Рой", "Трутень", "Гнездо", "Командир", "Цель", "Двойник", "БОСС"]   # виды врагов — ключи в коде
+	var miss: Array = need.filter(func(s): return not en.has(s) and not own.has(s) and not s.contains("не те ряды") and not s.contains("%d/%d") and not s in ["ряд/номер", "первый ряд не бои"])
+	ok("английский: переведено всё", miss.is_empty(), "\n" + "\n".join(miss))
+
+
 # ---------- Кадры ----------
 
 func shot(name: String) -> void:
@@ -369,7 +528,7 @@ func shot(name: String) -> void:
 func shots() -> void:
 	DirAccess.make_dir_recursive_absolute("/tmp/trek")
 	seed(only.length())
-	var st: String = only.trim_prefix("shots").trim_prefix("-").trim_suffix("-ui")   # shots-neon, shots-pixel-ui
+	var st: String = only.trim_prefix("shots").trim_prefix("-").trim_suffix("-ui").trim_suffix("-new").trim_suffix("new")   # shots-neon, shots-pixel-ui
 	if st != "" and st != "ui":
 		Art.set_style(st)
 	await start(2)
@@ -393,6 +552,9 @@ func shots() -> void:
 	t.ready_shop()
 	await wait(0.1)
 	if only.ends_with("-ui"):
+		return
+	if only.contains("new"):
+		await shots_new()
 		return
 	for f in ["portals", "nests", "factory"]:
 		t.row = 0
@@ -426,3 +588,32 @@ func shots() -> void:
 	await shot("boss")
 	game._back_to_menu("")
 	await shot("menu")
+
+
+## Кадры событий, реликвий, новых боёв: shots-new, shots-pixel-new. Без проверок, смотреть глазами.
+func shots_new() -> void:
+	for e in ["convoy", "smith", "collector", "signal"]:
+		await event(e, "")
+		await shot("event_" + e)
+		if e == "collector":
+			await take(game.arena.my_offers[0].find("tk_e_buy"))
+			await shot("relics")
+		if e == "signal":
+			await take(0)
+			await until(func(): return t.stage == "map", 3.0)
+			t.danger = 3
+			t._send()
+			await shot("map_news")
+		await take_all()
+	for f in ["hunt", "point", "night", "depot", "mirror"]:
+		t.row = 0
+		t.col = 0
+		await go("fight", f)
+		await fighting()
+		for id in t.team():
+			game.tanks[id].use_ai = true
+			game.tanks[id].protect_left = 999.0
+		await wait(5.0)
+		await shot("fight_" + f)
+		await beat()
+		await take_all()

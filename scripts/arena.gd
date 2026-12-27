@@ -203,6 +203,7 @@ func _host_launch(ids: Array, names: Dictionary, p_sub: String) -> void:
 	Net.api.record[&"rpc_trek_fight"] = []   # бой прошлого похода вернувшемуся не нужен
 	if p_sub == "trek":
 		rinfo["acts"] = game.rules.lim("acts", 3)
+		rinfo["danger"] = game.rules.lim("danger", 1)
 	rpc_arena_start.rpc(ids, names, seed, spawns, orb_list, p_sub, rinfo)
 	if p_sub == "trek":
 		trek.host_begin()
@@ -319,7 +320,7 @@ func rpc_arena_start(ids: Array, names: Dictionary, seed: int, spawns: Array, or
 		if multiplayer.is_server():
 			siege.host_bot_build()
 	elif p_sub == "trek":
-		trek.local_start(ids, int(rinfo.get("acts", 3)))
+		trek.local_start(ids, int(rinfo.get("acts", 3)), int(rinfo.get("danger", 1)))
 	else:
 		game.start_countdown(2.0)
 	game.refresh_arena_hud()
@@ -949,7 +950,7 @@ func rpc_arena_pick(card_id: String) -> void:
 		_send_offers(sender)
 		return
 	pending[sender].remove_at(found)
-	rpc_arena_card.rpc(sender, card_id)
+	rpc_arena_card.rpc(sender, trek.resolve(card_id) if submode == "trek" else card_id)
 	_send_offers(sender)
 
 

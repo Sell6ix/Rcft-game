@@ -295,6 +295,8 @@ func icon(card_id: String) -> Texture2D:
 	if card_id.begins_with("syn_"):
 		var c: Dictionary = Cards.get_card(card_id)
 		id = c.get("needs", ["twin"])[0]
+	elif card_id.begins_with("tk_"):   # у событий и реликвий «Похода» картинки общие с похожими карточками
+		id = Cards.get_card(card_id).get("icon", card_id)
 	return tex("icon_" + id)
 
 

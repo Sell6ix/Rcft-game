@@ -27,7 +27,7 @@ const STATE := {
 	"siege": ["team_wins", "round_kills", "coins", "upgrades", "flags", "building", "ready_ids"],
 	"poly": ["total", "stat_lv", "classes"],
 	"trek": ["crew", "stage", "src", "act", "acts", "row", "col", "rows", "path", "parts", "spares", "hp", "votes", "left", "shop", "spent_phoenix", "fight_no",
-		"won_fights", "deaths", "fight", "fight_t", "bosses_seen", "rescue"],
+		"won_fights", "deaths", "fight", "fight_t", "bosses_seen", "rescue", "event", "events_seen", "omens", "curse", "news", "danger", "point_k"],
 	"race": ["next_cp", "lap", "held", "boxes_on", "drones", "mines"],
 	"football": ["clock", "respawn_at", "bpos", "bvel", "last_touch"],
 	"hill": ["clock", "respawn_at", "score", "holder"],
