@@ -3912,6 +3912,132 @@
     48.0
    ],
    "scale": 1.0
+  },
+  "shell_far": {
+   "files": {
+    "base": "shell_far.png"
+   },
+   "size_px": [
+    78,
+    54
+   ],
+   "pivot_px": [
+    39,
+    27
+   ],
+   "scale": 0.33333
+  },
+  "shell_chute": {
+   "files": {
+    "base": "shell_chute.png"
+   },
+   "size_px": [
+    78,
+    54
+   ],
+   "pivot_px": [
+    39,
+    27
+   ],
+   "scale": 0.33333
+  },
+  "shell_drill": {
+   "files": {
+    "base": "shell_drill.png"
+   },
+   "size_px": [
+    78,
+    54
+   ],
+   "pivot_px": [
+    39,
+    27
+   ],
+   "scale": 0.33333
+  },
+  "shell_iron": {
+   "files": {
+    "base": "shell_iron.png"
+   },
+   "size_px": [
+    78,
+    54
+   ],
+   "pivot_px": [
+    39,
+    27
+   ],
+   "scale": 0.33333
+  },
+  "shell_spider": {
+   "files": {
+    "base": "shell_spider.png"
+   },
+   "size_px": [
+    78,
+    54
+   ],
+   "pivot_px": [
+    39,
+    27
+   ],
+   "scale": 0.33333
+  },
+  "shell_dome": {
+   "files": {
+    "base": "shell_dome.png"
+   },
+   "size_px": [
+    78,
+    54
+   ],
+   "pivot_px": [
+    39,
+    27
+   ],
+   "scale": 0.33333
+  },
+  "shell_swap": {
+   "files": {
+    "base": "shell_swap.png"
+   },
+   "size_px": [
+    78,
+    54
+   ],
+   "pivot_px": [
+    39,
+    27
+   ],
+   "scale": 0.33333
+  },
+  "shell_bolt": {
+   "files": {
+    "base": "shell_bolt.png"
+   },
+   "size_px": [
+    78,
+    54
+   ],
+   "pivot_px": [
+    39,
+    27
+   ],
+   "scale": 0.33333
+  },
+  "shell_canopy": {
+   "files": {
+    "base": "shell_canopy.png"
+   },
+   "size_px": [
+    120,
+    144
+   ],
+   "pivot_px": [
+    60,
+    114
+   ],
+   "scale": 0.33333
   }
  },
  "pixel": {
@@ -8026,6 +8152,132 @@
    ],
    "scale": 3.0,
    "note": "показывать x3 nearest"
+  },
+  "shell_far": {
+   "files": {
+    "base": "shell_far.png"
+   },
+   "size_px": [
+    26,
+    18
+   ],
+   "pivot_px": [
+    13,
+    9
+   ],
+   "scale": 1.0
+  },
+  "shell_chute": {
+   "files": {
+    "base": "shell_chute.png"
+   },
+   "size_px": [
+    26,
+    18
+   ],
+   "pivot_px": [
+    13,
+    9
+   ],
+   "scale": 1.0
+  },
+  "shell_drill": {
+   "files": {
+    "base": "shell_drill.png"
+   },
+   "size_px": [
+    26,
+    18
+   ],
+   "pivot_px": [
+    13,
+    9
+   ],
+   "scale": 1.0
+  },
+  "shell_iron": {
+   "files": {
+    "base": "shell_iron.png"
+   },
+   "size_px": [
+    26,
+    18
+   ],
+   "pivot_px": [
+    13,
+    9
+   ],
+   "scale": 1.0
+  },
+  "shell_spider": {
+   "files": {
+    "base": "shell_spider.png"
+   },
+   "size_px": [
+    26,
+    18
+   ],
+   "pivot_px": [
+    13,
+    9
+   ],
+   "scale": 1.0
+  },
+  "shell_dome": {
+   "files": {
+    "base": "shell_dome.png"
+   },
+   "size_px": [
+    26,
+    18
+   ],
+   "pivot_px": [
+    13,
+    9
+   ],
+   "scale": 1.0
+  },
+  "shell_swap": {
+   "files": {
+    "base": "shell_swap.png"
+   },
+   "size_px": [
+    26,
+    18
+   ],
+   "pivot_px": [
+    13,
+    9
+   ],
+   "scale": 1.0
+  },
+  "shell_bolt": {
+   "files": {
+    "base": "shell_bolt.png"
+   },
+   "size_px": [
+    26,
+    18
+   ],
+   "pivot_px": [
+    13,
+    9
+   ],
+   "scale": 1.0
+  },
+  "shell_canopy": {
+   "files": {
+    "base": "shell_canopy.png"
+   },
+   "size_px": [
+    40,
+    48
+   ],
+   "pivot_px": [
+    20,
+    38
+   ],
+   "scale": 1.0
   }
  }
 }

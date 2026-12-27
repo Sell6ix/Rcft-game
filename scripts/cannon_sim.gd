@@ -39,14 +39,22 @@ const KINDS := {
 	"dirt": {"name": "Насыпь", "kit": "help", "desc": "вырастает холм: укрытие для вас или стена перед врагом", "n": 1, "dmg": 0, "r": 72, "col": Color("a8794c")},
 	"needle": {"name": "Гвоздь", "kit": "air", "desc": "летит быстро и почти прямо, ветер не мешает; бьёт только точно в танк", "n": 1, "dmg": 54, "r": 15, "col": Color("9be7ff")},
 	"boomer": {"name": "Бумеранг", "kit": "air", "desc": "в верхней точке разворачивается и бьёт врага в спину, из-за холма", "n": 2, "dmg": 34, "r": 46, "col": Color("ffcf5a")},
+	"far": {"name": "Дальнобой", "kit": "air", "desc": "чем дольше летит, тем больнее бьёт: цельтесь повыше", "n": 1, "dmg": 62, "r": 48, "col": Color("ff9d3a")},
+	"chute": {"name": "Парашют", "kit": "air", "desc": "в верхней точке раскрывает купол и плывёт по ветру; большой взрыв", "n": 1, "dmg": 54, "r": 78, "col": Color("f4f0e0")},
+	"drill": {"name": "Бур", "kit": "land", "desc": "входит в холм и роет ровно вперёд, прокладывая проход насквозь", "n": 2, "dmg": 42, "r": 50, "col": Color("9fb4c8")},
+	"iron": {"name": "Утюг", "kit": "land", "desc": "разглаживает землю вокруг: вершины срезает, ямы засыпает", "n": 1, "dmg": 20, "r": 170, "col": Color("c7a27a")},
+	"spider": {"name": "Паучок", "kit": "land", "desc": "упал — и бежит по земле к ближайшему врагу, даже в гору, но недалеко", "n": 1, "dmg": 30, "r": 36, "col": Color("b06bff")},
 	"quake": {"name": "Дрожь", "kit": "land", "desc": "волна бежит по земле в обе стороны и бьёт всех, кто на ней стоит", "n": 1, "dmg": 30, "r": 290, "col": Color("d99a5b")},
 	"jump": {"name": "Прыжок", "kit": "help", "desc": "не ранит: ваш танк переносится туда, куда упал снаряд", "n": 1, "dmg": 0, "r": 0, "col": Color("8ff0e0")},
+	"dome": {"name": "Зонт", "kit": "help", "desc": "купол там, где упал: ловит два вражеских снаряда. Можно накрыть себя", "n": 1, "dmg": 0, "r": 78, "col": Color("58c8ff")},
+	"swap": {"name": "Рокировка", "kit": "help", "desc": "не ранит: вы меняетесь местами с врагом, возле которого упал снаряд", "n": 1, "dmg": 0, "r": 110, "col": Color("ffd0f0")},
 	"beam": {"name": "Луч", "kit": "trick", "desc": "летит по прямой сквозь холмы и всех врагов; сила — дальность", "n": 1, "dmg": 27, "r": 8, "col": Color("ff5a7a")},
 	"clock": {"name": "Будильник", "kit": "trick", "desc": "ложится на землю и взрывается через ход: враг успеет отъехать, если хватит топлива", "n": 1, "dmg": 64, "r": 92, "col": Color("ff8f3a")},
 	"push": {"name": "Пинок", "kit": "trick", "desc": "почти не ранит, зато отбрасывает танки: сбросьте врага с горы", "n": 2, "dmg": 14, "r": 95, "col": Color("a8e05f")},
 	"magnet": {"name": "Магнит", "kit": "trick", "desc": "стягивает все танки вокруг к месту падения", "n": 1, "dmg": 16, "r": 300, "col": Color("7a8cff")},
 	"leech": {"name": "Пиявка", "kit": "trick", "desc": "отнятое у врага здоровье достаётся вам", "n": 1, "dmg": 28, "r": 46, "col": Color("e0508f")},
 	"glue": {"name": "Кисель", "kit": "trick", "desc": "враг прилипает: в свой ход не едет и стреляет вполсилы", "n": 1, "dmg": 12, "r": 85, "col": Color("5fd6a0")},
+	"bolt": {"name": "Громовержец", "kit": "trick", "desc": "молния бьёт в самую высокую точку рядом: плохо тому, кто стоит на горке", "n": 1, "dmg": 44, "r": 40, "col": Color("fff06a")},
 	"rain": {"name": "Ливень", "card": true, "desc": "отмечает место, и туда падают шесть снарядов", "n": 0, "dmg": 20, "r": 32, "col": Color("6ec6ff")},
 	"napalm": {"name": "Жидкий огонь", "card": true, "desc": "горящая лужа стекает по склону", "n": 0, "dmg": 38, "r": 26, "col": Color("ff7a2a")},
 	"seeker": {"name": "Ищейка", "card": true, "desc": "на спуске доворачивает к ближайшему врагу", "n": 0, "dmg": 36, "r": 44, "col": Color("ff5ad1")},
@@ -54,8 +62,8 @@ const KINDS := {
 	"fan": {"name": "Веер", "card": true, "desc": "семь осколков широким веером", "n": 0, "dmg": 10, "r": 24, "col": Color("ff6b6b")},
 }
 
-## Сколько видов каждого рода выпадает на раунд. Вместе с «Болванкой» — ровно девять клеток, клавиши 1–9.
-const KIT := {"air": 3, "land": 2, "help": 1, "trick": 2}
+## Сколько видов каждого рода выпадает на раунд. Вместе с «Болванкой» — ровно десять клеток, клавиши 1–9 и 0.
+const KIT := {"air": 3, "land": 2, "help": 2, "trick": 2}
 
 
 ## Набор снарядов раунда: у всех игроков одинаковый и каждый раунд новый.
@@ -74,7 +82,7 @@ static func kit(sd: int) -> Array:
 static func hurt_of(e: Array) -> Dictionary:
 	if e[1] == "fall":
 		return {e[2]: e[3]}
-	return e[5] if e[1] in ["boom", "fire", "hit", "quake", "push", "glue"] else {}
+	return e[5] if e[1] in ["boom", "fire", "hit", "quake", "push", "glue", "flat"] else {}
 
 
 # ---------- Земля ----------
@@ -112,6 +120,30 @@ static func pile(h: PackedInt32Array, c: Vector2i, r: int) -> void:
 		var k := 1.0 - absf(float(i * STEP - c.x)) / r
 		if k > 0.0:
 			h[i] = maxi(mini(TOP, h[i]), h[i] - int(r * k * k * (3.0 - 2.0 * k)))
+
+
+## «Утюг»: земля вокруг подтягивается к своему среднему уровню, к краям — всё слабее.
+static func flatten(h: PackedInt32Array, c: Vector2i, r: int) -> void:
+	var a := maxi(0, (c.x - r) / STEP)
+	var b := mini(N - 1, (c.x + r) / STEP)
+	if b <= a:
+		return
+	var sum := 0
+	for i in range(a, b + 1):
+		sum += h[i]
+	var lvl := sum / (b - a + 1)
+	for i in range(a, b + 1):
+		var k := mini(100, (r - absi(i * STEP - c.x)) * 300 / r)     # две трети — ровно, край — плавно
+		h[i] += (lvl - h[i]) * k / 100
+
+
+## Событие сценария, меняющее землю: расчёт, показ и проверки делают это одинаково.
+static func reshape(h: PackedInt32Array, e: Array) -> void:
+	match e[1]:
+		"boom": carve(h, Vector2i(e[2]), e[4])
+		"bore": carve(h, Vector2i(e[2]), e[3])
+		"pile": pile(h, Vector2i(e[2]), e[3])
+		"flat": flatten(h, Vector2i(e[2]), e[4])
 
 
 const SHAPES := ["холмы", "гора", "долина", "ступени", "гребни"]
@@ -167,6 +199,7 @@ var _wind := 0.0
 var _rg := RandomNumberGenerator.new()
 var _mult := 1.0
 var foe: Callable                  # foe(a, b) → враги ли
+var domes: Array = []              # «Зонты»: {x, o, r, left}
 var fuse := 1                      # через сколько ходов взорвётся «Будильник»
 
 
@@ -175,9 +208,10 @@ static func muzzle(x: float, y: float, a: float) -> Vector2:
 
 
 ## shots: [{id, x, y, a, p, k, st}], p_tanks: id → {x, y}. Возвращает {shells, events, len}.
-## bombs — «Будильники», которым пора взорваться: [{x, o, dmg, r}].
-func simulate(p_h: PackedInt32Array, p_tanks: Dictionary, shots: Array, wind: float, seed: int, mult: float, p_foe: Callable, bombs: Array = []) -> Dictionary:
+## bombs — «Будильники», которым пора взорваться: [{x, o, dmg, r}]; p_domes — стоящие «Зонты».
+func simulate(p_h: PackedInt32Array, p_tanks: Dictionary, shots: Array, wind: float, seed: int, mult: float, p_foe: Callable, bombs: Array = [], p_domes: Array = []) -> Dictionary:
 	h = p_h.duplicate()
+	domes = p_domes.duplicate(true)
 	_seat(p_tanks)
 	_wind = wind * WIND
 	_mult = mult
@@ -242,7 +276,7 @@ func _launch(s: Dictionary) -> void:
 			_add({"o": s["id"], "k": k, "p": muzzle(s["x"], s["y"], s["a"]), "v": Vector2.from_angle(a) * spd,
 				"dmg": info["dmg"] * float(st.get("cn_dmg", 1.0)) * (0.6 if rep > 0 else 1.0) * float(s.get("mul", 1.0)), "r": info["r"] * float(st.get("cn_rad", 1.0)),
 				"g": 0.55 if k == "needle" else 1.0, "w": (0.2 if k == "needle" else 1.0) * float(st.get("cn_wind", 1.0)),
-				"age": -delay, "mode": "beam" if k == "beam" else "fly", "left": 3, "x0": cos(a) * spd, "reach": beam_reach(s["p"]), "hits": []})
+				"age": -delay, "mode": "beam" if k == "beam" else "fly", "left": 3, "x0": cos(a) * spd, "reach": beam_reach(s["p"]), "hits": [], "bore": BORE})
 		delay += 16
 
 
@@ -275,6 +309,8 @@ func _step(s: Dictionary) -> void:
 				_boom(s, s["p"])
 				_end(s)
 		"roll": _roll(s)
+		"bore": _bore(s)
+		"crawl": _crawl(s)
 	if s["dead"]:
 		return
 	s["n"] += 1
@@ -282,6 +318,13 @@ func _step(s: Dictionary) -> void:
 		s["rec"]["pts"].append(s["p"])
 	if s["p"].x < -300.0 or s["p"].x > W + 300.0:
 		_end(s)
+		return
+	if s["k"] == "chute" and s["mode"] == "fly" and not s.has("open") and s["age"] > 6 and s["v"].y > 0.0:
+		_end(s)
+		events.append([_tick, "split", s["p"]])
+		var o := s.duplicate()
+		o.merge({"look": "canopy", "open": true, "age": 14}, true)
+		_add(o)
 		return
 	if s["k"] == "cluster" and s["mode"] == "fly" and s["age"] > 6 and s["v"].y > 0.0 and old.y != s["p"].y:
 		_end(s)
@@ -297,6 +340,8 @@ func _fly(s: Dictionary) -> void:
 	v.x += _wind * s["w"] * DT
 	if s["k"] == "boomer":
 		v.x = _turn_back(v, s["x0"])
+	if s.has("open"):
+		v = _float(v, _wind * s["w"])
 	if s["k"] == "seeker" and v.y > 0.0:
 		var t := _near(s["o"], s["p"])
 		if t != 0:
@@ -307,8 +352,11 @@ func _fly(s: Dictionary) -> void:
 	var move := v * DT
 	var n := maxi(1, ceili(move.length() / 5.0))
 	for i in n:
+		var was: Vector2 = s["p"]
 		s["p"] += move / n
 		var p: Vector2 = s["p"]
+		if _caught(s, was, p):
+			return
 		var hit := _touch(s, p)
 		if hit != 0:
 			_land(s, hit)
@@ -316,6 +364,20 @@ func _fly(s: Dictionary) -> void:
 		if p.x >= 0.0 and p.x <= W and p.y >= ground(h, p.x):
 			_land(s, 0)
 			return
+
+
+## «Зонт» ловит вражеский снаряд, который влетает снаружи; кто заехал под купол, стреляет свободно.
+func _caught(s: Dictionary, was: Vector2, p: Vector2) -> bool:
+	for d in domes:
+		if d["left"] <= 0 or not foe.call(d["o"], s["o"]):
+			continue
+		var c := Vector2(d["x"], ground(h, d["x"]))
+		if p.distance_to(c) < d["r"] and was.distance_to(c) >= d["r"]:
+			d["left"] -= 1
+			_end(s)
+			events.append([_tick, "block", p, d["x"]])
+			return true
+	return false
 
 
 const BEAM := 1500.0
@@ -328,6 +390,13 @@ static func beam_reach(p: float) -> float:
 ## «Бумеранг» около верхней точки разворачивается.
 static func _turn_back(v: Vector2, x0: float) -> float:
 	return v.x if v.y < -40.0 else move_toward(v.x, -x0 * 0.9, 620.0 * DT)
+
+
+const SINK := 105.0                # скорость спуска «Парашюта»
+
+
+static func _float(v: Vector2, wind: float) -> Vector2:
+	return Vector2(move_toward(v.x, wind * 1.5, 700.0 * DT), minf(v.y, SINK))
 
 
 ## «Луч»: прямая сквозь землю, каждый танк на ней ранен один раз.
@@ -401,6 +470,42 @@ func _land(s: Dictionary, hit: int) -> void:
 				s["v"] = Vector2(s["v"].x * 0.8, -maxf(150.0, absf(s["v"].y) * 0.62))
 				s["p"] = Vector2(x, minf(s["p"].y, ground(h, x) if hit == 0 else tanks[hit]["y"] - BODY_UP - BODY) - 5.0)
 				return
+		"drill":
+			if hit == 0 and not s.has("out"):
+				s["mode"] = "bore"
+				var side := signf(s["v"].x) if absf(s["v"].x) > 1.0 else 1.0
+				s["out"] = maxf(DRILL, s["v"].length() * 0.85)
+				s["v"] = Vector2(side, clampf(s["v"].y / maxf(1.0, absf(s["v"].x)), -0.12, 0.12)).normalized() * DRILL
+				events.append([_tick, "dig", s["p"]])
+				return
+		"spider":
+			if hit == 0:
+				var t := _near(s["o"], s["p"])
+				s["mode"] = "crawl"
+				s["left"] = CRAWL
+				s["vx"] = signf(tanks[t]["x"] - s["p"].x) if t != 0 else signf(s["v"].x)
+				return
+		"far":
+			s["dmg"] *= far_part(s["age"])
+		"bolt":
+			_end(s)
+			_strike(s)
+			return
+		"dome":
+			_end(s)
+			var x := clampf(s["p"].x, 0.0, W)
+			domes = domes.filter(func(d): return absf(d["x"] - x) > 1.0)
+			domes.append({"x": x, "o": s["o"], "r": s["r"], "left": 2})
+			events.append([_tick, "dome", domes[-1].duplicate()])
+			return
+		"swap":
+			_end(s)
+			_swap(s)
+			return
+		"iron":
+			_end(s)
+			_iron(s)
+			return
 		"dirt":
 			_end(s)
 			var c := Vector2i(s["p"].round())
@@ -470,6 +575,90 @@ func _wave(s: Dictionary) -> void:
 				if d < r:
 					dmg[id] = _hurt(s, id)
 	events.append([_tick, "quake" if k == "quake" else ("glue" if k == "glue" else "push"), at, s["o"], r, dmg, k, moved])
+
+
+const DRILL := 330.0               # скорость «Бура» в земле
+const BORE := 340.0                # сколько он может прорыть
+const BORE_R := 22
+const CRAWL := 300.0               # сколько пробегает «Паучок»
+
+
+## «Дальнобой»: какая часть урона набралась за время полёта.
+static func far_part(age: int) -> float:
+	var t := age * DT
+	return clampf((8.0 + 5.0 * t * t) / 62.0, 0.0, 1.0)
+
+
+## «Бур» роет ровно вперёд; на выходе из холма летит дальше.
+func _bore(s: Dictionary) -> void:
+	var move: Vector2 = s["v"] * DT
+	s["p"] += move
+	s["bore"] -= move.length()
+	var p: Vector2 = s["p"]
+	if s["bore"] <= 0.0 or p.x < 6.0 or p.x > W - 6.0 or _touch(s, p) != 0:
+		_boom(s, p)
+		_end(s)
+	elif p.y < ground(h, p.x):
+		s["mode"] = "fly"
+		s["v"] = s["v"].normalized() * s["out"]
+	elif s["age"] % 2 == 0:
+		var c := Vector2i(p.round())
+		carve(h, c, BORE_R)
+		events.append([_tick, "bore", c, BORE_R])
+
+
+## «Паучок» бежит по земле в выбранную сторону с одной скоростью и вверх, и вниз.
+func _crawl(s: Dictionary) -> void:
+	var x: float = s["p"].x
+	var up := (ground(h, x + 5.0) - ground(h, x - 5.0)) / 10.0
+	var step: float = 210.0 * DT
+	x += s["vx"] * step / sqrt(1.0 + up * up)
+	s["left"] -= step
+	s["p"] = Vector2(x, ground(h, x) - 6.0)
+	if s["left"] <= 0.0 or x < 6.0 or x > W - 6.0 or _touch(s, s["p"]) != 0:
+		_boom(s, s["p"])
+		_end(s)
+
+
+const REACH_UP := 130.0            # как далеко молния ищет высокую точку
+
+
+## «Громовержец»: молния бьёт в самое высокое место рядом — в вершину холма или в башню танка.
+func _strike(s: Dictionary) -> void:
+	var x0: float = s["p"].x
+	var top := Vector2(x0, 1e6)
+	for i in range(maxi(0, int((x0 - REACH_UP) / STEP)), mini(N - 1, int((x0 + REACH_UP) / STEP)) + 1):
+		if h[i] < top.y:
+			top = Vector2(i * STEP, h[i])
+	for id in tanks:
+		var y: float = tanks[id]["y"] - BODY_UP - BODY
+		if absf(tanks[id]["x"] - x0) <= REACH_UP and y < top.y:
+			top = Vector2(tanks[id]["x"], y)
+	events.append([_tick, "bolt", top])
+	_boom(s, top)
+
+
+## «Рокировка»: стрелок и ближайший к месту падения враг меняются местами.
+func _swap(s: Dictionary) -> void:
+	var id := _near(s["o"], s["p"])
+	if id == 0 or not tanks.has(s["o"]) or s["p"].distance_to(Vector2(tanks[id]["x"], tanks[id]["y"] - BODY_UP)) > s["r"]:
+		events.append([_tick, "split", s["p"]])
+		return
+	var xs := {s["o"]: tanks[id]["x"], id: tanks[s["o"]]["x"]}
+	for q in xs:
+		var y := rest_y(h, xs[q])
+		tanks[q].merge({"x": xs[q], "y": y, "from": y, "vx": 0.0, "vy": 0.0}, true)
+		events.append([_tick, "jump", q, xs[q]])
+
+
+func _iron(s: Dictionary) -> void:
+	var c := Vector2i(s["p"].round())
+	var dmg := {}
+	for id in tanks:
+		if absf(tanks[id]["x"] - c.x) < s["r"] * 0.75:
+			dmg[id] = _hurt(s, id)
+	flatten(h, c, int(s["r"]))
+	events.append([_tick, "flat", Vector2(c), s["o"], int(s["r"]), dmg, "iron"])
 
 
 func _roll(s: Dictionary) -> void:
@@ -588,6 +777,8 @@ static func trace(hh: PackedInt32Array, from: Vector2, a: float, p: float, k: St
 	for i in limit:
 		v.y += g
 		v.x += w
+		if k == "chute" and v.y > 0.0:
+			v = _float(v, w / DT)
 		if k == "boomer":
 			v.x = _turn_back(v, x0)
 		pos += v * DT

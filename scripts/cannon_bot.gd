@@ -8,6 +8,10 @@ const ANGLES := [35.0, 45.0, 52.0, 60.0, 67.0, 74.0, 81.0, 22.0]
 const COARSE := 9
 const FINE := 5
 ## по сложности: ошибка угла (рад), силы (доля), какую часть ветра учитывает, сколько видов снарядов примеряет, думает (с)
+## снаряды, чей полёт не похож на «Болванку»: под них — свои углы
+const OWN_ARC := {"boomer": [45.0, 58.0, 70.0], "chute": [48.0, 60.0, 72.0]}
+## их одним сравнением урона не оценить: про каждый решает _helpers() или отдельная ветка
+const SPECIAL := ["ball", "dirt", "needle", "beam", "jump", "swap", "dome"]
 const SKILL := [[0.06, 0.075, 0.35, 2, 1.5], [0.026, 0.032, 0.85, 4, 1.2], [0.008, 0.009, 1.0, 7, 0.9]]
 const LEARN := 0.62                # во столько раз меньше ошибка с каждым следующим выстрелом по цели
 
@@ -23,8 +27,10 @@ var _stage := "solve"
 var _target := 0
 var _jobs: Array = []
 var _found: Array = []             # [промах, угол, сила]
-var _back: Array = []              # то же для «Бумеранга»
+var _back: Dictionary = {}         # то же для снарядов со своей дугой: вид → [промах, угол, сила]
 var _cands: Array = []
+var _half: Dictionary = {}         # выстрел → ценность с промахом в одну сторону, ждёт второй
+var _mood := randf()                # насколько тянет на хитрость вместо выстрела
 var _best: Array = []              # [ценность, угол, сила, снаряд]
 var _from := Vector2.ZERO
 var _final: Array = []
@@ -67,6 +73,7 @@ func _plan() -> void:
 	_found.clear()
 	_back.clear()
 	_cands.clear()
+	_half.clear()
 	_best = []
 	if _target == 0:
 		return
@@ -74,9 +81,10 @@ func _plan() -> void:
 	for a in ANGLES:
 		var r := deg_to_rad(a + randf_range(-2.0, 2.0))
 		_jobs.append([-r if right else -PI + r, "ball"])
-	if m.has_ammo(id, "boomer") and _sk[3] > 2:
-		for a in [45.0, 58.0, 70.0]:         # у «Бумеранга» своя дуга
-			_jobs.append([-deg_to_rad(a) if right else -PI + deg_to_rad(a), "boomer"])
+	for k in OWN_ARC:
+		if m.has_ammo(id, k) and _sk[3] > 2:
+			for a in OWN_ARC[k]:
+				_jobs.append([-deg_to_rad(a) if right else -PI + deg_to_rad(a), k])
 
 
 func step(delta: float) -> void:
@@ -138,7 +146,10 @@ func _solve(a: float, k: String) -> void:
 					bd = d
 					bp = q
 		w *= 0.5
-	(_found if k == "ball" else _back).append([bd, a, bp])
+	if k == "ball":
+		_found.append([bd, a, bp])
+	else:
+		_back.get_or_add(k, []).append([bd, a, bp])
 
 
 func _miss(a: float, p: float, k: String, wk: float, goal: Vector2) -> float:
@@ -147,7 +158,7 @@ func _miss(a: float, p: float, k: String, wk: float, goal: Vector2) -> float:
 
 func _make_cands() -> void:
 	_found.sort_custom(func(x, y): return x[0] < y[0])
-	var kinds: Array = m.ammo[id].keys().filter(func(k): return m.has_ammo(id, k) and not k in ["ball", "dirt", "needle", "beam", "boomer", "jump"])
+	var kinds: Array = m.ammo[id].keys().filter(func(k): return m.has_ammo(id, k) and not SPECIAL.has(k) and not OWN_ARC.has(k))
 	kinds.shuffle()
 	kinds = ["ball"] + kinds.slice(0, int(_sk[3]) - 1)
 	for f in _found.slice(0, 3 if _sk[3] > 2 else 2):
@@ -161,16 +172,45 @@ func _make_cands() -> void:
 	if m.has_ammo(id, "beam"):
 		var b: Vector2 = _goal() - m.pivot(_tank())
 		_cands.append([m.fix_angle(b.angle()), 100.0, "beam"])
-	_back.sort_custom(func(x, y): return x[0] < y[0])
-	for f in _back.slice(0, 2):
-		_cands.append([f[1], f[2], "boomer"])
+	for k in _back:
+		_back[k].sort_custom(func(x, y): return x[0] < y[0])
+		for f in _back[k].slice(0, 2):
+			_cands.append([f[1], f[2], k])
+	_extra(kinds)
+	# каждый выстрел примеряем дважды, с промахом туда и сюда: иначе снаряды, которым точность
+	# не нужна («Паучок», «Дрожь»), всегда кажутся хуже идеальной «Болванки»
+	for c in _cands.duplicate():
+		_cands.append(c)
 	_stage = "test"
+
+
+## Выстрелы, до которых меткость «Болванки» не додумается.
+func _extra(kinds: Array) -> void:
+	if kinds.has("far"):                   # навесом: самая крутая дуга, которая долетает
+		var high: Array = []
+		for f in _found:
+			if f[0] < 45.0 and (high.is_empty() or absf(f[1] + PI / 2.0) < absf(high[1] + PI / 2.0)):
+				high = f
+		if not high.is_empty():
+			_cands.append([high[1], high[2], "far"])
+	for k in ["drill", "spider"]:          # с недолётом: дальше доберётся по земле или сквозь холм
+		if kinds.has(k):
+			for q in [0.8, 0.9]:
+				_cands.append([_found[0][1], _found[0][2] * q, k])
+	if _sk[3] <= 2:
+		return
+	var t := _tank()
+	if m.has_ammo(id, "swap") and _goal().y < t.position.y - 90.0:
+		_cands.append([_found[0][1], _found[0][2], "swap"])        # враг на горе — отбираем гору
+	if m.has_ammo(id, "dome") and t.hp < float(t.st["max_hp"]) * 0.6 and not m.domes.any(func(d): return d["o"] == id and absf(d["x"] - t.position.x) < 45.0):
+		_cands.append([-PI / 2.0, 14.0, "dome"])
 
 
 func _test(c: Array) -> void:
 	var t := _tank()
-	var shot := {"id": id, "x": t.position.x, "y": t.ground_y(), "a": c[0], "p": c[1], "k": c[2], "st": t.st}
-	var r: Dictionary = Sim.new().simulate(m.h, m._bodies(), [shot], _wind, 1, m.damage_mult(), m._foe)
+	var miss := 0.6 if _half.has(c) else -0.6
+	var shot := {"id": id, "x": t.position.x, "y": t.ground_y(), "a": m.fix_angle(c[0] + _sk[0] * miss), "p": clampf(c[1] * (1.0 + _sk[1] * miss), 5.0, 100.0), "k": c[2], "st": t.st}
+	var r: Dictionary = Sim.new().simulate(m.h, m._bodies(), [shot], _wind, 1, m.damage_mult(), m._foe, [], m.domes)
 	var sum := {}
 	for e in r["events"]:
 		var d := Sim.hurt_of(e)
@@ -182,6 +222,12 @@ func _test(c: Array) -> void:
 			v += 22.0
 		elif e[1] == "glue" and e[5].has(_target):
 			v += 14.0
+		elif e[1] == "dome" and absf(e[2]["x"] - t.position.x) < 45.0:
+			v += 28.0 + 24.0 * _mood
+		elif e[1] == "jump" and c[2] == "swap" and e[2] == id:
+			v += 14.0 + 28.0 * _mood
+		elif e[1] == "block":
+			v += 11.0                  # пробивает чужой «Зонт»
 		elif e[1] == "boom" and e[6] == "leech" and e[5].has(_target):
 			v += minf(e[5][_target], float(t.st["max_hp"]) - t.hp) * 0.6
 	for o in sum:
@@ -190,6 +236,12 @@ func _test(c: Array) -> void:
 			v -= sum[o] * 1.6 + (200.0 if sum[o] >= hp else 0.0)
 		elif m._foe(id, o):
 			v += minf(sum[o], hp) + (30.0 if sum[o] >= hp else 0.0)
+	if c[2] in ["far", "chute"]:
+		v *= 0.75                      # крутая дуга и ветер не прощают ошибок
+	if not _half.has(c):
+		_half[c] = v
+		return
+	v = (v + _half[c]) / 2.0
 	v += randf() * 4.0 - (2.0 if c[2] != "ball" else 0.0)     # особые снаряды зря не тратит
 	if _best.is_empty() or v > _best[0]:
 		_best = [v, c[0], c[1], c[2]]
