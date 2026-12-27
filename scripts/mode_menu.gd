@@ -14,6 +14,8 @@ const SECTIONS := [
 	["Необычные режимы", [7, 8, 10, TOUR]],
 ]
 const WIDTH := 1240.0
+const LOBBY_WIDTH := 880.0      # в лобби слева колонка игроков: группы идут строками
+const LOBBY_CARD := Vector2(172, 50)
 const CARD_W := 190.0
 const CHIP := Vector2(150, 44)   # карточка в ряду любимых; если любимых много, остаётся только иконка
 const CHIP_GAP := 8
@@ -31,21 +33,62 @@ var _hint: Label
 var _lobby := false
 var _selected := -1
 var _shown: Array = []            # какие любимые сейчас в ряду
+var _width := WIDTH
 
 
 func setup(p_game: Node, lobby: bool) -> void:
 	game = p_game
 	_lobby = lobby
-	custom_minimum_size.x = WIDTH
+	_width = LOBBY_WIDTH if lobby else WIDTH
+	custom_minimum_size.x = _width
 	size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	add_theme_constant_override("separation", 8)
 	_build_top()
+	if lobby:
+		# лобби: одна панель, группа — строка «подпись + 4 карточки»
+		var panel := PanelContainer.new()
+		panel.add_theme_stylebox_override("panel", UiTheme.box(Color(UiTheme.BG, 0.6), Color(1, 1, 1, 0.1), 12, 1, 12, 10))
+		add_child(panel)
+		var rows := VBoxContainer.new()
+		rows.add_theme_constant_override("separation", 10)
+		panel.add_child(rows)
+		for s in SECTIONS:
+			rows.add_child(_build_row(s[0], s[1]))
+		refresh()
+		return
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	add_child(row)
 	for s in SECTIONS:
 		row.add_child(_build_section(s[0], s[1]))
 	refresh()
+
+
+func _build_row(caption: String, modes: Array) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	var head := Label.new()
+	head.text = caption
+	head.custom_minimum_size = Vector2(112, 0)
+	head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	head.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	head.size_flags_vertical = Control.SIZE_FILL
+	head.add_theme_font_size_override("font_size", 15)
+	head.add_theme_color_override("font_color", UiTheme.MUTED)
+	row.add_child(head)
+	for mi in modes:
+		var c: Button = ModeCardScript.new()
+		if mi == TOUR:
+			c.setup("Турнир", "", "mode_tour", Color("7fa8ff"), "", 1.0, LOBBY_CARD)
+			c.pressed.connect(func() -> void: tour_pressed.emit())
+		else:
+			var m: Array = game.MENU_MODES[mi]
+			c.setup(m[0], m[1], m[2], m[3], "", 1.0, LOBBY_CARD)
+			c.pressed.connect(func() -> void: picked.emit(mi))
+			c.add_star(toggle_fav.bind(mi))
+		cards[mi] = c
+		row.add_child(c)
+	return row
 
 
 func _build_top() -> void:
@@ -70,7 +113,7 @@ func _build_top() -> void:
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(gap)
-	roulette_btn = game._bar_button("Рулетка режимов", ROULETTE_W, Color("d9631e"), func() -> void: roulette_pressed.emit())
+	roulette_btn = game._bar_button("Рулетка режимов", 230 if _lobby else ROULETTE_W, Color("d9631e"), func() -> void: roulette_pressed.emit())
 	roulette_btn.custom_minimum_size.y = CHIP.y
 	roulette_btn.focus_mode = Control.FOCUS_NONE
 	roulette_btn.tooltip_text = "Перед каждым матчем рулетка выбирает режим."
@@ -159,7 +202,7 @@ func _fill_chips(favs: Array) -> void:
 		c.queue_free()
 	var n := favs.size()
 	# место между подписью и кнопкой справа
-	var free := WIDTH - 90.0 - ROULETTE_W - 3 * CHIP_GAP
+	var free := _width - 90.0 - (roulette_btn.custom_minimum_size.x) - 3 * CHIP_GAP
 	var w := minf(CHIP.x, floorf((free - CHIP_GAP * (n - 1)) / maxi(n, 1)))
 	if w < 120.0:
 		w = CHIP.y
@@ -198,7 +241,7 @@ func self_test() -> int:
 		refresh()
 		await get_tree().process_frame
 		await get_tree().process_frame
-		ok.call("любимых %d: ряд помещается (%d)" % [k, size.x], size.x <= WIDTH + 0.5 and chips.get_child_count() == k)
+		ok.call("любимых %d: ряд помещается (%d)" % [k, size.x], size.x <= _width + 0.5 and chips.get_child_count() == k)
 	Profile.fav_modes = was[0]
 	Profile.persist = was[1]
 	refresh()

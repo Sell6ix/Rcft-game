@@ -1421,5 +1421,10 @@
  "+45% к удару\nснарядом по мячу\n+5% урона": "+45% shell kick\non the ball\n+5% damage",
  "+100% к удару\nснарядом по мячу\n+40% урона": "+100% shell kick\non the ball\n+40% damage",
  "+15% к удару по мячу\nсильнее самонаведение": "+15% kick on the ball\nstronger homing",
- "СПОСОБНОСТЬ (ПКМ / E)\nукрытие впереди на 6 с,\nне пускает и мяч\nперезарядка 8 с": "ABILITY (RMB / E)\ncover in front for 6 s,\nstops the ball too\ncooldown 8 s"
+ "СПОСОБНОСТЬ (ПКМ / E)\nукрытие впереди на 6 с,\nне пускает и мяч\nперезарядка 8 с": "ABILITY (RMB / E)\ncover in front for 6 s,\nstops the ball too\ncooldown 8 s",
+ "Хост настраивает матч — сейчас выбрано:": "The host is setting up the match — current choice:",
+ "Игроки %d/%d": "Players %d/%d",
+ "свободное место": "free slot",
+ "★ хост": "★ host",
+ "рейтинг": "rating"
 }
