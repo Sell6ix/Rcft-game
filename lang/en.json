@@ -1806,5 +1806,7 @@
  "Отправить архив…": "Send archive…",
  "Открыта страница GitHub: проверьте текст и нажмите «Submit new issue». Если нет аккаунта — «Отправить архив…» отдаст отчёт в любой чат.": "A GitHub page opened: check the text and press “Submit new issue”. No account? “Send archive…” passes the report to any chat.",
  "Выберите, куда отправить архив: чат, почта или «Файлы».": "Choose where to send the archive: a chat, mail or Files.",
- "Окно «Поделиться» не открылось, поэтому текст отчёта скопирован: вставьте его в любой чат.": "The Share window did not open, so the report text was copied: paste it into any chat."
+ "Окно «Поделиться» не открылось, поэтому текст отчёта скопирован: вставьте его в любой чат.": "The Share window did not open, so the report text was copied: paste it into any chat.",
+ "Название": "Name",
+ "Открыть…": "Open…"
 }

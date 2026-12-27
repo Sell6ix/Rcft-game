@@ -117,6 +117,8 @@ func _ready() -> void:
 			preload("res://scripts/ui_theme.gd").compact(c)
 	_name_edit.add_theme_font_size_override("font_size", 15)
 	if ControlsScript.touch:
+		for c in bar.get_children():
+			c.set_meta("phone_keep", true)   # крупнее строка не влезет в 16:9
 		_phone_bars.call_deferred()
 	_status = Label.new()
 	_status.position = Vector2(12, 694)
@@ -146,8 +148,9 @@ func _phone_bars() -> void:
 				continue
 			c.reparent(col, false)
 			c.custom_minimum_size = Vector2(w, 56)
-			c.set_meta("phone_keep", true)
+			c.add_theme_font_size_override("font_size", 17)
 	_bar.visible = false
+	_name_edit.placeholder_text = "Название"
 
 
 func open_editor() -> void:
@@ -187,7 +190,7 @@ func _cancel_step() -> bool:
 
 func _refresh_list() -> void:
 	_load_btn.clear()
-	_load_btn.add_item("Открыть карту…")
+	_load_btn.add_item("Открыть…" if ControlsScript.touch else "Открыть карту…")
 	for m in list_maps():
 		_load_btn.add_item(m)
 

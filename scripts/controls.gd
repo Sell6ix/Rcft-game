@@ -208,6 +208,7 @@ static var touch := false                # играют пальцами: тел
 ## То же самое для телефона: вместо клавиш — кнопки на экране (touch.gd).
 const TOUCH_WORDS := {
 	"ru": [
+		["быстрый клик", "быстрое касание"],
 		["WASD — езда · мышь — прицел · ЛКМ/пробел — огонь · ПКМ/E — способность · R — перезарядка · Shift — ускорение (арена) · Tab — таблица",
 			"Левый палец — езда · правый — прицел, дотянуть до края — огонь · кнопки справа — способность, перезарядка, ускорение"],
 		["или соберите друзей в лобби (Steam / IP)", "или с друзьями в одной сети Wi-Fi"],
@@ -256,6 +257,7 @@ const TOUCH_WORDS := {
 		["Пробел", ""],
 	],
 	"en": [
+		["quick click", "quick tap"],
 		["WASD — drive · mouse — aim · LMB/space — fire · RMB/E — ability · R — reload · Shift — boost (arena) · Tab — scoreboard",
 			"Left thumb — drive · right thumb — aim, pull to the edge — fire · buttons on the right — ability, reload, boost"],
 		["or gather friends in a lobby (Steam / IP)", "or with friends on the same Wi-Fi"],
