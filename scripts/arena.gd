@@ -220,7 +220,7 @@ func rpc_arena_start(ids: Array, names: Dictionary, seed: int, spawns: Array, or
 			lives[id] = lives_per_round
 	my_perm_offer.clear()
 	game.hide_round_panel()
-	Sfx.play_music("battle" if p_sub == "coop" else "arena")
+	game.play_mode_music()
 	wave = 0
 	bosses.clear()
 	if submode == "coop":

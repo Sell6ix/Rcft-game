@@ -1541,7 +1541,7 @@ func begin_mode(p_mode: String, p_players: Array, p_names: Dictionary) -> void:
 	reset_mode_hud()
 	hud.visible = true
 	var is_arena := mode == "arena"
-	Sfx.play_music("battle")
+	call_deferred("play_mode_music")   # флаги режима (гонки, футбол…) ставятся сразу после begin_mode
 	board_label.visible = is_arena
 	board_label.text = ""
 	_board_text = ""
@@ -2255,6 +2255,28 @@ func _lobby_start_cannon() -> void:
 		lobby_status.text = "Нужно хотя бы двое: позовите друга или включите ботов."
 		return
 	_start_duel(r[0], r[1], false, "cannon_salvo" if cannon_salvo else "cannon")
+
+
+## Тема музыки для текущего режима (см. Sfx.play_music). Новые режимы со своей темой
+## добавляют сюда ветку.
+func music_key() -> String:
+	if mode == "arena":
+		match arena.submode:
+			"coop", "waves": return "coop"
+			"poly": return "poly"
+			"siege": return "siege"
+			_: return "arena"
+	if race.on:
+		return "race"
+	if cannon.on:
+		return "cannon"
+	if football.on or hill.on:
+		return "sport"
+	return "battle"
+
+
+func play_mode_music() -> void:
+	Sfx.play_music(music_key())
 
 
 ## Какой вариант раундов идёт — для рематча.
