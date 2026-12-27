@@ -436,6 +436,7 @@ func _race() -> void:
 		await finger(1, at("drift"), false)
 	await finger(0, home(false), false)
 	var held: Array = game.race.held.get(1, [])
+	await until(func(): return not me().dead and me().spin_left <= 0.0 and game.can_act(), 6.0)   # подбитого кружит — предмет не сработает
 	game.race.held[1] = ["nitro"]
 	await tap(at("item"), 1)
 	ok("race: предмет с кнопки", await until(func(): return game.race.held.get(1, []).is_empty(), 1.0), str(held))
@@ -590,7 +591,13 @@ func _siege_build() -> void:
 	await tap(at("rotate"))
 	ok("siege: повернули стену", sg.tool_vertical != rot)
 	var c0: int = int(sg.coins[1])
-	var spot: Vector2 = get_viewport().get_canvas_transform() * (sg.BASES[sg.team_of(1)] + sg.dir_in(sg.team_of(1)) * 230.0 + Vector2(0, 130))
+	var team: int = sg.team_of(1)
+	var free: Vector2 = sg.BASES[team] + sg.dir_in(team) * 230.0 + Vector2(0, 130)
+	for off in [Vector2(230, -130), Vector2(150, 170), Vector2(150, -170), Vector2(60, 200), Vector2(60, -160)]:
+		if sg.can_place(team, "wall", sg.snap("wall", free, sg.tool_vertical), sg.tool_vertical) == "":
+			break
+		free = sg.BASES[team] + sg.dir_in(team) * off.x + Vector2(0, off.y)   # боты-союзники уже построили там своё
+	var spot: Vector2 = get_viewport().get_canvas_transform() * free
 	await finger(0, spot - Vector2(60, 0), true)
 	await slide(0, spot)
 	await wait(0.1)

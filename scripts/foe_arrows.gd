@@ -49,6 +49,11 @@ func _draw() -> void:
 				tip.y = map.end.y
 			else:
 				tip.x = map.end.x
+		if game.touch != null:   # телефон: из-под стиков и кнопок — ближе к центру экрана
+			for i in 40:
+				if not game.touch.covers(tip):
+					break
+				tip = tip.lerp(c, 0.04)
 		if taken.any(func(q) -> bool: return q.distance_to(tip) < 26.0):
 			continue   # несколько врагов в одной стороне — хватит одной стрелки
 		taken.append(tip)
