@@ -660,7 +660,7 @@ func _use_ability() -> void:
 		if not use_ai:
 			game.float_text(position + Vector2(0, -40), "здоровье полное", Color(0.7, 1, 0.7))
 		return  # не тратим перезарядку впустую
-	ability_cd = float(Cards.ABILITIES[kind][1]) * float(st.get("ab_cd_mult", 1.0))
+	ability_cd = Cards.ability_cooldown(st, kind)
 	if kind == "dash":
 		push += Vector2.RIGHT.rotated(rotation) * 900.0
 	game.local_ability(self, kind)

@@ -460,7 +460,24 @@ func nearest_orb(from: Vector2) -> Variant:
 var clock := 0.0   # игровое время (с учётом time_scale), для возрождений
 
 
+## Замер баланса (`--arena-log`): раз в 20 с — уровень, очки, победы и карточки каждого.
+var log_matches := OS.get_cmdline_user_args().has("--arena-log")
+var _log_t := 0.0
+
+
+func _log_tick(delta: float) -> void:
+	_log_t += delta
+	if not active or _log_t < 20.0:
+		return
+	_log_t = 0.0
+	for id in ranking():
+		if game.tanks.has(id):
+			print("[alog] %s %d %.0f %d %d %d %d %s" % [submode, round_no, clock, id, int(level.get(id, 1)), int(score[id]), int(kills.get(id, 0)), "+".join(game.cards_taken.get(id, []))])
+
+
 func _physics_process(delta: float) -> void:
+	if log_matches:
+		_log_tick(delta)
 	clock += delta
 	if not active:
 		return

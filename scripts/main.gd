@@ -2975,7 +2975,7 @@ func rpc_ability(owner_id: int, kind: String, salt: int, aim: float = 0.0, at: V
 		return  # опоздавший пакет после смерти / конца раунда — не срабатывает в новой жизни
 	var t: Node2D = tanks[owner_id]
 	if t.peer_id != multiplayer.get_unique_id() or ai_driven(owner_id):
-		t.ability_cd = float(Cards.ABILITIES.get(kind, ["", 5.0])[1]) * float(t.st.get("ab_cd_mult", 1.0))
+		t.ability_cd = Cards.ability_cooldown(t.st, kind)
 	var name_txt: String = Cards.ABILITIES.get(kind, [kind])[0]
 	# щит у хоста включается позже на время пинга игрока — продлеваем, чтобы не «пробивало» нажатый щит
 	var lag_bonus := Net.latency_from(sender) if multiplayer.is_server() and sender != 1 else 0.0
@@ -3035,7 +3035,7 @@ func rpc_ability(owner_id: int, kind: String, salt: int, aim: float = 0.0, at: V
 			t.overdrive_left = 4.0
 			Sfx.play("boost", t.position, 0.0)
 		"shield":
-			t.block_left = 2.5 + lag_bonus
+			t.block_left = 2.0 + lag_bonus
 			Sfx.play("card_pick", t.position, -2.0)
 		"rocket":
 			var s: Dictionary = stats[owner_id]
