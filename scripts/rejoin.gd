@@ -447,6 +447,9 @@ func summary() -> Dictionary:
 		out.merge({"lvl": a.level, "score": a.score, "kills": a.kills, "wave": a.wave, "lives": a.lives, "perm": a.perm,
 			"orbs": a.orbs_node.orbs.size() if is_instance_valid(a.orbs_node) else 0, "round_no": a.round_no, "coins": a.siege.coins, "structs": a.siege.structs.size(),
 			"poly": [a.poly.stat_lv, a.poly.classes]})
+		if a.submode == "trek":
+			var tk: Node = a.trek
+			out["trek"] = [tk.stage, tk.act, tk.row, tk.col, tk.crew, tk.parts, tk.spares, tk.hp, tk.votes, tk.rows.hash(), tk.path, tk.fight, tk.shop, tk.view.visible, a.my_offers.is_empty()]
 	elif game.football.on:
 		out.merge({"clock": int(game.football.clock), "ball": game.football.bpos.round(), "wait": game.football.respawn_at.keys()})
 	elif game.hill.on:

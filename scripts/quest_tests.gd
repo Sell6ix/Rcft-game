@@ -77,7 +77,7 @@ func _lists() -> void:
 		var no: Array = icons.filter(func(i): return Art.icon(i) == null)
 		ok("картинки в стиле %s" % st, no.is_empty(), str(no))
 	Art.set_style(was)
-	ok("«Все режимы» достижимо", int(P.MODE_NAMES.size()) == 11 and P.MODE_NAMES.size() == game.MENU_MODES.size())
+	ok("«Все режимы» достижимо", int(P.MODE_NAMES.size()) == 12 and P.MODE_NAMES.size() == game.MENU_MODES.size())
 
 
 func _fair(list: Array) -> bool:

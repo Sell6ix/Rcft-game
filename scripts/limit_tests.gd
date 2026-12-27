@@ -3,7 +3,7 @@ extends Node
 ## «Продолжить» сохраняет карточки и счёт, хост может закончить матч в любой момент,
 ## итог засчитывается один раз. Код выхода 1, если что-то не сошлось.
 
-const ALL := ["ffa", "duel", "teams", "football", "hill", "cannon", "race", "endless", "draw", "arena", "rounds", "poly", "coop", "siege", "locked", "table", "livemap", "many"]
+const ALL := ["ffa", "duel", "teams", "football", "hill", "cannon", "race", "endless", "draw", "arena", "rounds", "poly", "coop", "trek", "siege", "locked", "table", "livemap", "many"]
 
 var game: Node
 var only := ""
@@ -405,6 +405,34 @@ func test_coop() -> void:
 		ok("оборона: проиграно — продолжать нечего", not game.continue_btn.visible and game.over_label.text.begins_with("Оборона пала"))
 	else:
 		ok("оборона: проигрыш", false)
+
+
+## «Поход»: предел в актах. Полный прогон остановок — в --trek-test.
+func test_trek() -> void:
+	var t: Node = game.arena.trek
+	Profile.rules["acts"]["trek"] = 1
+	var m := matches()
+	game._start_bot_trek()
+	await until(func(): return not game.arena.my_offers.is_empty(), 5.0)
+	game.arena.choose(0)
+	ok("поход: предел 1 акт", await until(func(): return t.stage == "map", 5.0) and t.acts == 1)
+	t.row = t.TrekMap.ROWS - 1
+	t.col = 0
+	t.vote(0)
+	ok("поход: бой с боссом", await fight())
+	t._win()
+	await check_over("поход", "Дальше: до акта 2", m + 1)
+	var n0: int = game.cards_taken[me()].size()
+	game.host_continue()
+	ok("поход: редкая карточка и второй акт", await until(func(): return not game.arena.my_offers.is_empty(), 5.0))
+	game.arena.choose(0)
+	await wait(0.3)
+	ok("поход: карточки на месте", t.act == 2 and game.cards_taken[me()].size() == n0 + 1 and t.acts == 2, "акт %d из %d" % [t.act, t.acts])
+	game.host_finish_match()
+	await check_over("поход закончен на карте", "Продолжить матч", m + 1)
+	game.host_continue()
+	await wait(0.3)
+	ok("поход: снова карта", t.stage == "map" and t.view.visible)
 
 
 func test_siege() -> void:

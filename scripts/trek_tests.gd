@@ -363,12 +363,15 @@ func test_fights() -> void:
 func shot(name: String) -> void:
 	await wait(0.5)
 	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png("/tmp/trek/%s.png" % name)
+	get_viewport().get_texture().get_image().save_png("/tmp/trek/%s_%s.png" % [Art.style, name])
 
 
 func shots() -> void:
 	DirAccess.make_dir_recursive_absolute("/tmp/trek")
 	seed(only.length())
+	var st: String = only.trim_prefix("shots").trim_prefix("-").trim_suffix("-ui")   # shots-neon, shots-pixel-ui
+	if st != "" and st != "ui":
+		Art.set_style(st)
 	await start(2)
 	await wait(1.2)
 	await shot("kit")
@@ -389,6 +392,8 @@ func shots() -> void:
 	await shot("shop")
 	t.ready_shop()
 	await wait(0.1)
+	if only.ends_with("-ui"):
+		return
 	for f in ["portals", "nests", "factory"]:
 		t.row = 0
 		t.col = 0

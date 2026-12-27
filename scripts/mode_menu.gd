@@ -105,6 +105,10 @@ func _build_top() -> void:
 	_hint.modulate = Color(1, 1, 1, 0.6)
 	_hint.size_flags_vertical = Control.SIZE_FILL
 	_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if _lobby:
+		_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_hint.size_flags_stretch_ratio = 100.0
 	top.add_child(_hint)
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -116,7 +120,7 @@ func _build_top() -> void:
 	tour.pressed.connect(func() -> void: tour_pressed.emit())
 	cards[TOUR] = tour
 	top.add_child(tour)
-	roulette_btn = game._bar_button("Рулетка режимов", 230 if _lobby else ROULETTE_W, Color("d9631e"), func() -> void: roulette_pressed.emit())
+	roulette_btn = game._bar_button("Рулетка" if _lobby else "Рулетка режимов", 150 if _lobby else ROULETTE_W, Color("d9631e"), func() -> void: roulette_pressed.emit())
 	roulette_btn.custom_minimum_size.y = CHIP.y
 	roulette_btn.focus_mode = Control.FOCUS_NONE
 	roulette_btn.tooltip_text = "Перед каждым матчем рулетка выбирает режим."
@@ -203,14 +207,15 @@ func _fill_chips(favs: Array) -> void:
 	# место между подписью и кнопкой справа
 	var free := _width - 90.0 - (roulette_btn.custom_minimum_size.x) - TOUR_W - 4 * CHIP_GAP
 	var w := minf(CHIP.x, floorf((free - CHIP_GAP * (n - 1)) / maxi(n, 1)))
-	if w < 120.0:
-		w = CHIP.y
+	var tiny := w < 120.0
+	if tiny:
+		w = minf(CHIP.y, w)
 	for mi in favs:
 		var m: Array = game.MENU_MODES[mi]
 		var c: Button = ModeCardScript.new()
 		c.setup(m[0], m[1], m[2], m[3], "", 1.0, Vector2(w, CHIP.y))
 		c.set_meta("pad_alt", toggle_fav.bind(mi))
-		if w == CHIP.y:
+		if tiny:
 			c.tooltip_text = m[0]
 		c.pressed.connect(func() -> void: picked.emit(mi))
 		chips.add_child(c)

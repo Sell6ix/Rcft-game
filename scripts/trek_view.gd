@@ -9,7 +9,8 @@ const ControlsScript := preload("res://scripts/controls.gd")
 const CardButtonScript := preload("res://scripts/card_button.gd")
 
 const MAP := Rect2(0, 96, 1280, 452)
-const NODE := 74.0
+const LAND := Rect2(24, 94, 1232, 462)
+const NODE := 72.0
 const BOSS := 112.0
 const START := Vector2(76, 322)
 const SERVICE := {"tk_repair": "Ремонт +60%", "tk_armor": "Укрепление +15", "tk_spare": "Запасной танк", "reroll": "Другие карточки"}
@@ -20,6 +21,7 @@ var _col: Control            # колонка 1280×720
 var _title: Label
 var _purse: Label
 var _team: Control
+var _land: Control           # местность под картой: своя в каждом акте
 var _map: Control
 var _shop: Control
 var _info: Label
@@ -58,11 +60,15 @@ func _ready() -> void:
 	_team = Control.new()
 	_place(_team, Rect2(40, 60, 1200, 30))
 	_team.draw.connect(_draw_team)
+	_land = Control.new()
+	_place(_land, LAND)
+	_land.clip_contents = true
+	_land.draw.connect(_draw_land)
 	_map = Control.new()
 	_place(_map, MAP)
 	_map.draw.connect(_draw_map)
 	_shop = Control.new()
-	_place(_shop, Rect2(0, 96, 1280, 480))
+	_place(_shop, Rect2(0, 108, 1280, 480))
 	_info = _label(Rect2(40, 566, 900, 40), 25, HORIZONTAL_ALIGNMENT_LEFT)
 	_hint = _label(Rect2(40, 604, 900, 80), 18, HORIZONTAL_ALIGNMENT_LEFT)
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -74,6 +80,8 @@ func _ready() -> void:
 	_place(_go, Rect2(980, 582, 260, 64))
 	_go.mouse_filter = Control.MOUSE_FILTER_STOP
 	_go.pressed.connect(_on_go)
+	_go.set_meta("pad_back", "focus")   # B не должен случайно закрывать магазин
+	game._style_bar(_go, Color("3fae5a"))
 
 
 func _place(c: Control, r: Rect2) -> void:
@@ -113,10 +121,12 @@ func refresh() -> void:
 		return
 	var shopping: bool = trek.stage == "shop"
 	_map.visible = not shopping
+	_land.visible = not shopping
 	_shop.visible = shopping
 	_title.text = tr("Поход: акт %d") % trek.act + (tr(" из %d") % trek.acts if trek.acts > 0 else "")
 	_purse.text = tr("Запчасти: %d     Запасных танков: %d") % [int(trek.parts.get(_me(), 0)), trek.spares]
 	if _stage_was != trek.stage:
+		game.pad_nav.restart()   # новый экран: подсветка снова на первом месте
 		_stage_was = trek.stage
 		_sel = -1
 	if shopping:
@@ -138,13 +148,15 @@ func _process(_delta: float) -> void:
 
 func spot(r: int, i: int) -> Vector2:
 	var x := 214.0 + r * 184.0 if r < TrekMap.ROWS else 1184.0
-	return Vector2(x, 30.0 + float(trek.rows[r][i]["y"]) * (MAP.size.y - 74.0)) if r < TrekMap.ROWS else Vector2(x - 20.0, START.y - MAP.position.y)
+	var n: int = trek.rows[r].size()
+	return Vector2(x, MAP.size.y * 0.5 - 8.0 + (i - (n - 1) / 2.0) * (128.0 if n < 4 else 103.0)) if r < TrekMap.ROWS else Vector2(x - 20.0, START.y - MAP.position.y)
 
 
 func _fill_map() -> void:
 	var sig := "%d/%d" % [trek.act, trek.rows.hash()]
 	if sig != _map_sig:
 		_map_sig = sig
+		_land.queue_redraw()
 		_look = []
 		for k in _nodes:
 			_nodes[k].queue_free()
@@ -157,7 +169,8 @@ func _fill_map() -> void:
 		for i in trek.rows[r].size():
 			var b: Button = _nodes["%d/%d" % [r, i]]
 			b.disabled = not (r == trek.row + 1 and open.has(i))
-			b.set_meta("pad_first", not b.disabled and i == open[0])
+			if not b.disabled and i == open[0]:
+				b.set_meta("pad_first", true)
 	if _sel < 0 and open.size() == 1:
 		_sel = open[0]
 
@@ -256,16 +269,27 @@ func describe(n: Dictionary) -> Array:
 	var pay: int = TrekMap.parts_for(k, trek.act)
 	match k:
 		"fight":
-			return [tr("Бой: %s") % tr(TrekMap.FIGHTS[n["v"]]["name"]), tr(TrekMap.FIGHTS[n["v"]]["hint"]) + "\n" + tr("Награда: карточка и %d запчастей.") % pay]
+			return [tr("Бой: %s") % tr(TrekMap.FIGHTS[n["v"]]["name"]), tr(TrekMap.FIGHTS[n["v"]]["hint"]) + "\n" + tr("Награда: карточка, запчасти: %d.") % pay]
 		"elite":
-			return [tr("Элита: %s") % tr(TrekMap.FIGHTS[n["v"]]["name"]), tr("Сильный отряд с командиром. %s") % tr(TrekMap.FIGHTS[n["v"]]["hint"]) + "\n" + tr("Награда: две карточки и %d запчастей.") % pay]
+			return [tr("Элита: %s") % tr(TrekMap.FIGHTS[n["v"]]["name"]), tr("Сильный отряд с командиром. %s") % tr(TrekMap.FIGHTS[n["v"]]["hint"]) + "\n" + tr("Награда: две карточки, запчасти: %d.") % pay]
 		"boss":
 			var b: Array = trek.boss_text(n["v"])
-			return [tr("Босс акта: %s") % tr(b[0]), tr(b[1]) + "\n" + tr("Награда: редкая карточка, полный ремонт и %d запчастей.") % pay]
+			return [tr("Босс акта: %s") % tr(b[0]), tr(b[1]) + "\n" + tr("Награда: редкая карточка, полный ремонт, запчасти: %d.") % pay]
 	return [tr(TrekMap.KINDS[k][0]), tr(TrekMap.KINDS[k][1])]
 
 
 # ---------- Рисование карты ----------
+
+func _draw_land() -> void:
+	var r := Rect2(Vector2.ZERO, LAND.size)
+	if Art.enabled():
+		Art.draw_ground(_land, r, (trek.act - 1) % 3, 40 + trek.act)
+		_land.draw_rect(r, Color(0.05, 0.06, 0.1, 0.35 if Art.style == "neon" else 0.62))
+	else:
+		_land.draw_rect(r, Color(0.1, 0.12, 0.17))
+	_land.draw_rect(r.grow(-2.0), Color("15111c"), false, 4.0)
+	_land.draw_rect(r.grow(-5.0), Color(1, 1, 1, 0.12), false, 2.0)
+
 
 func _on_path(r: int, i: int) -> bool:
 	return trek.path.any(func(p): return p[0] == r and p[1] == i)
@@ -294,7 +318,7 @@ func _draw_map() -> void:
 
 ## Тропа пунктиром: пройденная — зелёная, открытая — жёлтая, остальные — серые.
 func _trail(a: Vector2, b: Vector2, open: bool, walked: bool) -> void:
-	var col := Color("7ee081") if walked else (Color("ffd84a") if open else Color(1, 1, 1, 0.2))
+	var col := Color("7ee081") if walked else (Color("ffd84a") if open else Color(1, 1, 1, 0.38))
 	var dir := (b - a).normalized()
 	var from := a + dir * 44.0
 	var length := maxf(0.0, a.distance_to(b) - 88.0)
@@ -339,7 +363,7 @@ func _draw_node(r: int, i: int, open: bool) -> void:
 		_map.draw_circle(p, 7.5, game.team_color(who[k]))
 	var font := ThemeDB.fallback_font
 	var name := tr(trek.boss_text(n["v"])[0]) if n["k"] == "boss" else (tr(TrekMap.title_of(n)))
-	var tc := Color(1, 1, 1, 0.95 if open or here or sel else 0.55)
+	var tc := Color(1, 1, 1, 1.0 if open or here or sel else 0.75)
 	_map.draw_string_outline(font, c + Vector2(-90, rad + 21), name, HORIZONTAL_ALIGNMENT_CENTER, 180, 17, 6, Color(0.05, 0.06, 0.09))
 	_map.draw_string(font, c + Vector2(-90, rad + 21), name, HORIZONTAL_ALIGNMENT_CENTER, 180, 17, tc)
 
@@ -399,7 +423,9 @@ func _draw_team() -> void:
 		x += w + 10.0
 		_team.draw_rect(Rect2(x, 7, 170, 16), Color("15111c"))
 		_team.draw_rect(Rect2(x + 2, 9, 166.0 * k, 12), Color("7ee081") if k > 0.5 else (Color("ffd84a") if k > 0.25 else Color("ff5a5a")))
-		_team.draw_string(font, Vector2(x, 20), "%d / %d" % [int(round(full * k)), int(full)], HORIZONTAL_ALIGNMENT_CENTER, 170, 13, Color.WHITE)
+		var num := "%d / %d" % [int(round(full * k)), int(full)]
+		_team.draw_string_outline(font, Vector2(x, 20), num, HORIZONTAL_ALIGNMENT_CENTER, 170, 14, 6, Color("15111c"))
+		_team.draw_string(font, Vector2(x, 20), num, HORIZONTAL_ALIGNMENT_CENTER, 170, 14, Color.WHITE)
 		x += 200.0
 
 
@@ -434,7 +460,8 @@ func _fill_shop() -> void:
 		b.disabled = no != ""
 		b.modulate = Color(1, 1, 1, 1.0 if no == "" else 0.45)
 		b.pressed.connect(_buy.bind(i))
-		b.set_meta("pad_first", n == 0 and no == "")
+		if no == "":
+			b.set_meta("pad_first", true)
 		b.set_meta("item", i)
 		_shop.add_child(b)
 		_price(Rect2(x, 8 + b.size.y + 4, b.size.x, 30), i, items[i], no)
@@ -466,7 +493,7 @@ func _price(r: Rect2, _i: int, it: Array, no: String) -> void:
 	l.size = r.size
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.add_theme_font_size_override("font_size", 18)
-	var price: String = tr("%d запчастей") % int(it[1])
+	var price: String = tr("Цена: %d") % int(it[1])
 	l.text = price if no == "" else (tr(no) if no != "Не хватает запчастей" else price)
 	l.add_theme_color_override("font_color", UiTheme.ACCENT if no == "" else (Color("ff7a7a") if no == "Не хватает запчастей" else UiTheme.MUTED))
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE

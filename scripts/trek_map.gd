@@ -1,7 +1,7 @@
 extends RefCounted
 ## «Поход»: из чего состоит карта с развилками. Здесь только данные и генерация, без сети и экрана.
 ##
-## Акт — ROWS рядов остановок и босс. Остановка: {"k": вид, "v": какой бой или босс, "to": [номера в следующем ряду], "y": 0..1}.
+## Акт — ROWS рядов остановок и босс. Остановка: {"k": вид, "v": какой бой или босс, "to": [номера в следующем ряду]}.
 ## Первый ряд — всегда бои, последний перед боссом — передышка. После передышки в середине акта всегда бой,
 ## поэтому обойти все бои и прийти к боссу без карточек нельзя.
 
@@ -20,7 +20,7 @@ const KINDS := {
 
 ## Бои: act — с какого акта встречаются; live — механизмы на карте.
 const FIGHTS := {
-	"patrol": {"name": "Дозор", "hint": "Обычный отряд, две волны.", "icon": "trek_fight", "act": 1},
+	"patrol": {"name": "Дозор", "hint": "Обычный отряд, три волны.", "icon": "trek_fight", "act": 1},
 	"swarm": {"name": "Рой", "hint": "Много мелких и быстрых врагов.", "icon": "item_drone", "act": 1},
 	"nests": {"name": "Гнёзда", "hint": "Сломайте все гнёзда: из них лезут трутни.", "icon": "cls_hive", "act": 1},
 	"hold": {"name": "Засада", "hint": "Враги идут без конца. Продержитесь, пока не выйдет время.", "icon": "barrier", "act": 1},
@@ -64,9 +64,9 @@ static func make_act(act: int, boss: String, rng: RandomNumberGenerator) -> Arra
 		var n := 3 if r in [0, ROWS - 1] else (4 if rng.randf() < 0.45 else 3)
 		var row: Array = []
 		for i in n:
-			row.append({"k": "fight", "v": "", "to": [], "y": (i + 0.5) / n})
+			row.append({"k": "fight", "v": "", "to": []})
 		rows.append(row)
-	rows.append([{"k": "boss", "v": boss, "to": [], "y": 0.5}])
+	rows.append([{"k": "boss", "v": boss, "to": []}])
 	for r in ROWS:
 		_link(rows[r], rows[r + 1], rng)
 	_fill_kinds(rows, act, rng)

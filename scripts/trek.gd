@@ -29,8 +29,12 @@ const HP_BASE := 0.62
 const HP_STEP := 0.055
 const DMG_BASE := 0.27
 const DMG_STEP := 0.01
+# Со второго акта враги крепнут быстрее: к этому времени у танка набирается сборка.
+const LATE_HP := 0.035
+const LATE_DMG := 0.014
 const BOSS_HP := 1.25
-const BOSS_DMG := 0.5
+const BOSS_HP_ACT := 0.2          # и за каждый следующий акт
+const BOSS_DMG := 0.6
 const HOLD_TIME := 35.0
 const BANNED := ["nova", "cls_hive"]   # «Последний довод» — взрыв при гибели, «Улей» — вагончики: в походе от них нет толку
 const PRICE := {"card": 22, "ability": 20, "repair": 15, "armor": 18, "spare": 45, "reroll": 6}
@@ -152,6 +156,11 @@ func _ensure_view() -> void:
 		view.trek = self
 		view.game = game
 		game.ui.add_child(view)
+
+
+## Карта или магазин закрывают поле.
+func showing() -> bool:
+	return view != null and view.visible
 
 
 func host_begin() -> void:
@@ -755,8 +764,9 @@ func _enemy(type: String, hp_k := 1.0) -> Array:
 	var d := power()
 	var size := team().size()
 	var s := Cards.base_stats()
-	s["max_hp"] *= (HP_BASE + HP_STEP * d) / Cards.hp_k * hp_k
-	s["damage"] *= DMG_BASE + DMG_STEP * d
+	var late := maxf(0.0, d - TrekMap.depth(2, 0))
+	s["max_hp"] *= (HP_BASE + HP_STEP * d + LATE_HP * late) / Cards.hp_k * hp_k
+	s["damage"] *= DMG_BASE + DMG_STEP * d + LATE_DMG * late
 	if size == 1:
 		s["max_hp"] *= 0.85
 		s["damage"] *= 0.8
@@ -864,7 +874,7 @@ func _spawn(list: Array) -> void:
 	var out: Array = []
 	for e in list:
 		if e[0] == "БОСС":
-			arena.boss.host_spawn(fight["v"], act * 2 - 1, team().size(), Vector2(WORLD.size.x - 300, WORLD.size.y / 2.0), {"hp": BOSS_HP, "dmg": BOSS_DMG})
+			arena.boss.host_spawn(fight["v"], act * 2 - 1, team().size(), Vector2(WORLD.size.x - 300, WORLD.size.y / 2.0), {"hp": BOSS_HP + BOSS_HP_ACT * (act - 1), "dmg": BOSS_DMG})
 			continue
 		var x := _enemy(e[0], e[1])
 		if e[0] == "Гнездо":
@@ -1043,7 +1053,7 @@ func rpc_won(st: Dictionary) -> void:
 	game.progress.event("trek_fight")
 	if k == "boss":
 		game.progress.event("trek_boss")
-	game.flash_text((tr("Акт %d пройден!") % act if k == "boss" else tr("Бой выигран!")) + tr("  +%d запчастей") % TrekMap.parts_for(k, act), 1.5)
+	game.flash_text((tr("Акт %d пройден!") % act if k == "boss" else tr("Бой выигран!")) + tr("   Запчасти: +%d") % TrekMap.parts_for(k, act), 1.5)
 	Sfx.play("level", null, -4.0)
 
 
