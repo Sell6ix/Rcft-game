@@ -102,6 +102,18 @@ const BASE_STATS := {
 	"cnk_rain": 0, "cnk_napalm": 0, "cnk_seeker": 0, "cnk_pit": 0, "cnk_fan": 0,   # запас снарядов от карточек
 }
 
+## Находки «Похода»: выглядят как карточки, но в обычный выбор не попадают. Здоровье между боями, запчасти
+## и запасные танки меняет trek.gd, прочность — apply().
+const TREK_ITEMS := [
+	{"id": "tk_repair", "name": "Ремонт", "desc": "+60% здоровья", "color": Color("7ee081")},
+	{"id": "tk_armor", "name": "Укрепление", "desc": "+15 здоровья\nдо конца похода", "color": Color("b0b8c8")},
+	{"id": "tk_parts", "name": "Запчасти", "desc": "+25 запчастей\nдля магазина", "color": Color("ffb347")},
+	{"id": "tk_spare", "name": "Запасной танк", "desc": "один на всех:\nпогибший вернётся в бой", "color": Color("5ad1ff")},
+	{"id": "tk_pact", "name": "Кровавый договор", "desc": "две карточки сразу\n−20 здоровья\nдо конца похода", "color": Color("ff4d6d")},
+	{"id": "tk_loan", "name": "Заём", "desc": "+60 запчастей\n−15 здоровья\nдо конца похода", "color": Color("ffd84a")},
+	{"id": "tk_skip", "name": "Пройти мимо", "desc": "ничего не отдавать\n+15% здоровья\nза передышку", "color": Color("9aa4b8")},
+]
+
 ## Редкие карточки-синергии: появляются, только если у игрока уже есть обе нужные карточки.
 const SYNERGIES := [
 	{"id": "syn_boomerang", "needs": ["rubber", "homing"], "name": "★ Бумеранг", "desc": "+1 рикошет, сильнее\nсамонаведение, свои снаряды\nвас больше не ранят", "color": Color("ffd84a")},
@@ -368,7 +380,7 @@ var _by_id: Dictionary = {}   # id → карточка: поиск перебо
 
 func get_card(card_id: String) -> Dictionary:
 	if _by_id.is_empty():
-		for c in CARDS + CLASSES + SYNERGIES + POLY_CLASSES:
+		for c in CARDS + CLASSES + SYNERGIES + POLY_CLASSES + TREK_ITEMS:
 			if not _by_id.has(c["id"]):
 				_by_id[c["id"]] = c
 	return _by_id.get(card_id, {})
@@ -545,6 +557,12 @@ func apply(s: Dictionary, card_id: String) -> void:
 		_apply_poly_class(s, card_id)
 		return
 	match card_id:
+		"tk_armor":
+			s["max_hp"] += 15.0
+		"tk_pact":
+			s["max_hp"] = maxf(35.0, s["max_hp"] - 20.0)
+		"tk_loan":
+			s["max_hp"] = maxf(35.0, s["max_hp"] - 15.0)
 		"rc_tank":
 			s["nitro_k"] *= 2.0
 		"rc_pockets":

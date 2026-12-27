@@ -193,7 +193,7 @@ const PAD_WORDS := {
 		["quick click", "quick press"], ["Tab", "Y"], ["Shift —", "A —"],
 		["Esc → «", "Start → «"], ["F3 — hide", "Back — hide"],
 		["Resume (Esc)", "Resume (Start)"],
-		["«Cannonade»: hold the left mouse button and drag away from the tank: direction and power. Space — fire.\nArrows — fine aim, A / D — drive a little on your turn, wheel or 1–9 — shell. Wind pushes shells, blasts dig the hills, and falling hurts. The set of weapons is new every round.",
+		["«Cannonade»: hold the left mouse button and drag away from the tank: direction and power. Space — fire.\nArrows — fine aim, A / D — drive a little on your turn, wheel or 1–9 and 0 — shell. Wind pushes shells, blasts dig the hills, and falling hurts. The set of weapons is new every round.",
 			"«Cannonade»: right stick — direction, left stick up and down — power, RT — fire.\nD-pad — fine aim, left stick sideways — drive a little on your turn, LB / RB — shell. Wind pushes shells, blasts dig the hills, and falling hurts. The set of weapons is new every round."],
 		["Space", "RT"],
 		["Click the star on a mode card", "Press Y on a mode card"],

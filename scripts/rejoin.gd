@@ -13,7 +13,7 @@ const PROTECT := 3.0           # защита вернувшегося в «Ар
 ## RULES — правила матча: их нужно знать до постройки танков.
 const RULES: Array[StringName] = [&"rpc_set_mutator", &"rpc_match_rules"]
 const START_DUEL: Array[StringName] = [&"rpc_duel_init", &"rpc_start_round"]
-const START_ARENA: Array[StringName] = [&"rpc_arena_start"]
+const START_ARENA: Array[StringName] = [&"rpc_arena_start", &"rpc_trek_fight"]   # второй бывает только в «Походе»
 const TANK_FIELDS := ["hp", "shield_left", "ammo", "reload_left", "cooldown_left", "turret_angle", "dead", "protect_left",
 	"overdrive_left", "ability_cd", "block_left", "slow_left", "slow_amt", "nitro_left", "spin_left", "adren_left",
 	"burn_left", "poison_left", "poison_pending", "reflect_left", "phoenix_used", "phoenix_left", "stamina", "wagons_lost"]
@@ -23,8 +23,11 @@ const STATE := {
 	"recap": ["kills", "deaths", "dmg", "obj"],  # таблица на Tab
 	"arena": ["xp", "level", "score", "kills", "lives", "perm", "bonus_w", "round_wins", "wave", "bosses", "intermission",
 		"time_left", "cur_len", "endless", "played", "zone_active", "zone_center", "zone_r0", "zone_r1", "zone_dur", "zone_t", "meteors", "neutral_count"],
+	"boss": ["info", "marks", "beams", "link"],
 	"siege": ["team_wins", "round_kills", "coins", "upgrades", "flags", "building", "ready_ids"],
 	"poly": ["total", "stat_lv", "classes"],
+	"trek": ["crew", "stage", "src", "act", "acts", "row", "col", "rows", "path", "parts", "spares", "hp", "votes", "left", "shop", "spent_phoenix", "fight_no",
+		"won_fights", "deaths", "fight", "fight_t", "bosses_seen", "rescue"],
 	"race": ["next_cp", "lap", "held", "boxes_on", "drones", "mines"],
 	"football": ["clock", "respawn_at", "bpos", "bvel", "last_touch"],
 	"hill": ["clock", "respawn_at", "score", "holder"],
@@ -247,7 +250,7 @@ func rpc_wait(p_names: Dictionary, p_profiles: Dictionary, p_mode: String, rules
 # ---------- Снимок матча ----------
 
 func _nodes() -> Dictionary:
-	return {"main": game, "recap": game.recap, "arena": game.arena, "siege": game.arena.siege, "poly": game.arena.poly, "race": game.race, "live": game.live, "zone": game.zone,
+	return {"main": game, "recap": game.recap, "arena": game.arena, "boss": game.arena.boss, "siege": game.arena.siege, "poly": game.arena.poly, "trek": game.arena.trek, "race": game.race, "live": game.live, "zone": game.zone,
 		"football": game.football, "hill": game.hill, "cannon": game.cannon}
 
 
@@ -263,7 +266,8 @@ func snapshot(s: int) -> Dictionary:
 	var used := ["main", "recap"]
 	if is_arena:
 		used.append("arena")
-		if arena.submode in ["siege", "poly"]:
+		used.append("boss")
+		if arena.submode in ["siege", "poly", "trek"]:
 			used.append(arena.submode)
 	elif game.race.on:
 		used.append("race")
@@ -354,7 +358,9 @@ func rpc_resume(d: Dictionary) -> void:
 	if d["arena"]:
 		arena.rpc_set_offers(d["offers"])
 	_refresh()
-	if game.phase == game.Phase.PICK:
+	if d["arena"] and arena.submode == "trek":
+		arena.trek.on_resume()
+	elif game.phase == game.Phase.PICK:
 		game.rpc_show_pick(d["picks"])
 	elif game.phase == game.Phase.FIGHT:
 		game.flash_text("Вы вернулись в матч", 1.6)
@@ -441,6 +447,13 @@ func summary() -> Dictionary:
 		out.merge({"lvl": a.level, "score": a.score, "kills": a.kills, "wave": a.wave, "lives": a.lives, "perm": a.perm,
 			"orbs": a.orbs_node.orbs.size() if is_instance_valid(a.orbs_node) else 0, "round_no": a.round_no, "coins": a.siege.coins, "structs": a.siege.structs.size(),
 			"poly": [a.poly.stat_lv, a.poly.classes]})
+		if a.submode == "trek":
+			var tk: Node = a.trek
+			out["trek"] = [tk.stage, tk.act, tk.row, tk.col, tk.crew, tk.parts, tk.spares, tk.hp, tk.votes, tk.rows.hash(), tk.path, tk.fight, tk.shop, tk.view.visible, a.my_offers.is_empty()]
+		var bi := {}
+		for id in a.boss.info:
+			bi[id] = [a.boss.info[id]["kind"], a.boss.info[id]["act"], a.boss.info[id]["phase"]]
+		out.merge({"boss": bi, "marks": a.boss.marks.size(), "beams": a.boss.beams.size(), "link": not a.boss.link.is_empty(), "song": Sfx.wanted_music})
 	elif game.football.on:
 		out.merge({"clock": int(game.football.clock), "ball": game.football.bpos.round(), "wait": game.football.respawn_at.keys()})
 	elif game.hill.on:

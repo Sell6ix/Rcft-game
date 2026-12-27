@@ -77,7 +77,6 @@ func _ready() -> void:
 	_world = Node2D.new()
 	_world.name = "EmoteBubbles"
 	_world.set_meta("keep", true)
-	_world.visibility_layer = 4        # как у танков: в повторе гибели облачков нет
 	_world.draw.connect(_draw_world)
 	game.world.add_child(_world)
 	game.world.move_child(_world, game.football.ball.get_index())
@@ -410,10 +409,10 @@ func _process(delta: float) -> void:
 
 ## Поверх боя открыт экран: танков не видно, фразы — строками сбоку.
 func _covered() -> bool:
-	for p in [game.pick_panel, game.over_panel, game.round_panel, game.recap_panel, game.killcam]:
+	for p in [game.pick_panel, game.over_panel, game.round_panel, game.recap_panel]:
 		if p.visible:
 			return true
-	return game.tour.showing()
+	return game.tour.showing() or game.arena.trek.showing()
 
 
 ## Танк, над которым можно показать облачко: он на экране и его ничто не прячет.

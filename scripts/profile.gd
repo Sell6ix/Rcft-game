@@ -2,7 +2,7 @@ extends Node
 
 ## Версия игры: у всех игроков в лобби должна совпадать (иначе хост не пустит).
 ## Повышать при каждой новой сборке: X.Y.Z — Y для новых режимов/механик, Z для правок.
-const GAME_VERSION := "0.23.0"
+const GAME_VERSION := "0.24.0"
 const BUILD_DATE := "27.12.2026"
 var sent_version := GAME_VERSION   # отладка: --fake-version=X
 
@@ -96,14 +96,13 @@ var binds: Dictionary = {}       # действие -> physical_keycode осно
 var hints_on := true
 var tutorial_done := false
 var mutator_on := false    # включают сами: иначе огонь или ракеты без карточек кажутся ошибкой
-var rules := {"wins": {}, "time": {}, "waves": {}, "laps": {}, "pts": {}, "turn": {}, "picks": {}, "zone": {}, "hp": {}, "off": []}   # свои правила в лобби, см. rules.gd
+var rules := {"wins": {}, "time": {}, "waves": {}, "acts": {}, "laps": {}, "tracks": {}, "pts": {}, "turn": {}, "picks": {}, "zone": {}, "hp": {}, "off": []}   # свои правила в лобби, см. rules.gd
 var lang := "ru"            # ru | en
 var fps_cap := 0            # 0 — без ограничения
 var vsync := true
 var fx_low := false         # упрощённые эффекты (для слабых ПК)
 var shake_on := true
 var show_fps := false
-var killcam_on := true
 var emotes_on := true       # показывать фразы и смайлики других игроков
 var colorblind := false     # режим для дальтоников: палитра Окабэ–Ито + значки-фигуры над танками
 var ui_scale := 1.0         # размер игрового интерфейса (HUD, ники над танками), 0.8–1.3
@@ -120,6 +119,7 @@ var persist := true
 var tour := {}                 # настройки турнира, см. tournament.gd
 var roulette := {}             # настройки рулетки режимов, там же
 var fav_modes: Array = []       # любимые режимы (номера main.MENU_MODES), в порядке добавления
+var race_best: Dictionary = {}   # «Гонки» на время: трасса → {t, s, sig, g, v}; g — сжатый призрак (~1–3 КБ)
 var uid := ""                  # тайная метка: по ней хост узнаёт вернувшегося в матч (другим игрокам не показываем)
 var last_result: Dictionary = {}  # последний засчитанный матч: {id, xp} — продолжение не считается вторым матчем
 var last_match: Dictionary = {}   # куда вернуться после обрыва (см. rejoin.gd)
@@ -155,7 +155,6 @@ func _ready() -> void:
 		fx_low = bool(cfg.get_value("s", "fx_low", false))
 		shake_on = bool(cfg.get_value("s", "shake_on", true))
 		show_fps = bool(cfg.get_value("s", "show_fps", false))
-		killcam_on = bool(cfg.get_value("s", "killcam_on", true))
 		emotes_on = bool(cfg.get_value("s", "emotes_on", true))
 		colorblind = bool(cfg.get_value("s", "colorblind", false))
 		ui_scale = clampf(float(cfg.get_value("s", "ui_scale", default_ui_scale())), 0.8, 1.3)
@@ -170,6 +169,7 @@ func _ready() -> void:
 		tour = load("res://scripts/tournament.gd").clean_cfg(cfg.get_value("s", "tour", {}))
 		roulette = load("res://scripts/tournament.gd").clean_cfg(cfg.get_value("s", "roulette", {}), true)
 		fav_modes = cfg.get_value("s", "fav_modes", [])   # чистит main: там известно, сколько режимов
+		race_best = clean_race_best(cfg.get_value("s", "race_best", {}))
 		uid = str(cfg.get_value("n", "uid", ""))
 		last_result = cfg.get_value("n", "last_result", {})
 		last_match = cfg.get_value("n", "last_match", {})
@@ -231,7 +231,8 @@ func save() -> void:
 	cfg.set_value("s", "tour", tour)
 	cfg.set_value("s", "roulette", roulette)
 	cfg.set_value("s", "fav_modes", fav_modes)
-	for k in ["lang", "fps_cap", "vsync", "fx_low", "shake_on", "show_fps", "killcam_on", "emotes_on", "colorblind", "ui_scale"]:
+	cfg.set_value("s", "race_best", race_best)
+	for k in ["lang", "fps_cap", "vsync", "fx_low", "shake_on", "show_fps", "emotes_on", "colorblind", "ui_scale"]:
 		cfg.set_value("s", k, get(k))
 	cfg.set_value("s", "rating", rating)
 	cfg.set_value("s", "friends", friends)
@@ -391,3 +392,18 @@ func set_look(l: Dictionary) -> void:
 	skin = str(l.get("skin", skin))
 	cos = Look.clean(l.get("cos", {}))
 	_strip_unowned()
+
+
+## Рекорды заезда на время из файла: только понятные записи, призрак не больше 64 КБ.
+static func clean_race_best(raw: Variant) -> Dictionary:
+	var out := {}
+	if typeof(raw) != TYPE_DICTIONARY:
+		return out
+	for k in raw:
+		var r: Variant = raw[k]
+		if typeof(r) != TYPE_DICTIONARY or not (typeof(r.get("t")) in [TYPE_FLOAT, TYPE_INT]) or float(r["t"]) <= 0.0:
+			continue
+		var g: String = str(r.get("g", ""))
+		out[str(k)] = {"t": float(r["t"]), "s": (r.get("s", []) if typeof(r.get("s")) == TYPE_ARRAY else []), "sig": int(r.get("sig", 0)),
+			"g": g if g.length() < 65536 else "", "v": int(r.get("v", 0))}
+	return out

@@ -2,7 +2,7 @@ extends Node
 ## Проверка заданий и достижений (--quest-test): тройка дня собирается честно, события новых режимов
 ## засчитываются тому, кому нужно, и ровно один раз. Код выхода 1, если что-то не сошлось.
 
-const MODES := ["", "coop", "siege", "poly", "football", "hill", "cannon", "race", "tour"]
+const MODES := ["", "coop", "trek", "siege", "poly", "football", "hill", "cannon", "race", "tour"]
 
 var game: Node
 var fails := 0
@@ -77,7 +77,7 @@ func _lists() -> void:
 		var no: Array = icons.filter(func(i): return Art.icon(i) == null)
 		ok("картинки в стиле %s" % st, no.is_empty(), str(no))
 	Art.set_style(was)
-	ok("«Все режимы» достижимо", int(P.MODE_NAMES.size()) == 11 and P.MODE_NAMES.size() == game.MENU_MODES.size())
+	ok("«Все режимы» достижимо", int(P.MODE_NAMES.size()) == 12 and P.MODE_NAMES.size() == game.MENU_MODES.size())
 
 
 func _fair(list: Array) -> bool:
@@ -229,6 +229,7 @@ func _hill() -> void:
 # ---------- Гонки ----------
 
 func _race() -> void:
+	game.race_kind = 1   # заезды до побед: победа сразу на финише
 	game._start_bot_race()
 	await fight()
 	freeze_others()
@@ -255,6 +256,16 @@ func _race() -> void:
 	r.next_cp[me] = 0
 	await frames(3)
 	ok("гонки: победа из хвоста", stat("race_win") == 1 and stat("race_tail") == 1)
+	# Гран-при: заезд засчитывается, когда доехали все или вышло время
+	game._show_menu("")
+	await frames(5)
+	game.race_kind = 0
+	game._start_bot_race()
+	await fight()
+	r._finished = [me]
+	r._tail = {me: true}
+	r._host_gp_end()
+	ok("Гран-при: победа из хвоста", stat("race_win") == 2 and stat("race_tail") == 2, "%d %d" % [stat("race_win"), stat("race_tail")])
 	game._show_menu("")
 	await frames(5)
 

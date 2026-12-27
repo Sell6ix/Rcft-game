@@ -50,6 +50,7 @@ const MENU_MODES := [
 	["Футбол", "толкайте мяч корпусом\nи выстрелами в ворота,\nкарточки после гола", "mode_football", Color("5fd06a"), "_start_bot_football", "_lobby_start_football"],
 	["Царь горы", "держите центр карты\nв одиночку — очко\nза каждую секунду", "mode_hill", Color("ffd84a"), "_start_bot_hill", "_lobby_start_hill"],
 	["Канонада", "вид сбоку, холмы, ходы:\nугол, сила и ветер,\nвзрывы роют землю", "mode_cannon", Color("ff9a6b"), "_start_bot_cannon", "_lobby_start_cannon"],
+	["Поход", "вместе по карте\nс развилками: бои,\nсундуки, магазин, босс", "mode_trek", Color("e8a04a"), "_start_bot_trek", "_lobby_start_trek"],
 ]
 const FootballScript := preload("res://scripts/football.gd")
 const HillScript := preload("res://scripts/hill.gd")
@@ -63,7 +64,6 @@ const UiFit := preload("res://scripts/ui_fit.gd")
 const UiTheme := preload("res://scripts/ui_theme.gd")
 const UpdaterScript = preload("res://scripts/updater.gd")
 const BugScript = preload("res://scripts/bugreport.gd")
-const KillcamScript = preload("res://scripts/killcam.gd")
 const MarketScript = preload("res://scripts/market.gd")
 const TutorialScript = preload("res://scripts/tutorial.gd")
 const RecapScript := preload("res://scripts/recap.gd")
@@ -73,7 +73,6 @@ const ScoreboardScript := preload("res://scripts/scoreboard.gd")
 var scoreboard: Control         # таблица матча (держать Tab)
 var tutorial: Node
 var market: Control
-var killcam: Control
 var updater: Control
 var bugreport: Control
 var mutator_btn: Button
@@ -87,6 +86,9 @@ var football: Node2D
 var hill: Node2D
 var cannon: Node2D          # «Канонада»: вид сбоку, ходы (cannon.gd)
 var cannon_salvo := false   # настройка: все целятся и стреляют вместе
+var race_kind := 0          # «Гонки»: 0 — Гран-при, 1 — заезды до побед, 2 — заезд на время (один)
+var tt_track := 0           # заезд на время: какая трасса
+const RACE_KINDS := ["Гран-при", "Заезды до побед", "На время"]
 const MapEditorScript := preload("res://scripts/editor.gd")
 const ControlsScript := preload("res://scripts/controls.gd")
 const SettingsScript := preload("res://scripts/settings.gd")
@@ -395,10 +397,10 @@ func _handle_cmdline() -> void:
 			Engine.time_scale = 4.0
 			var cyc := int(a.substr(7)) if a.length() > 7 else 2
 			for i in cyc:
-				soak_list.append_array(["duel", "arena", "coop", "poly", "siege", "race", "football", "hill", "cannon", "salvo", "teams", "ffa", "rounds"])
+				soak_list.append_array(["duel", "arena", "coop", "poly", "siege", "race", "football", "hill", "cannon", "salvo", "teams", "ffa", "rounds", "trek"])
 			call_deferred("_soak_next")
 			continue
-		if a in ["--autotest", "--autotest-arena", "--autotest-coop", "--autotest-teams", "--autotest-rounds", "--autotest-ffa", "--autotest-poly", "--autotest-siege", "--autotest-race", "--autotest-football", "--autotest-hill", "--autotest-cannon", "--autotest-tutorial", "--autotest-tour", "--autotest-roulette"]:
+		if a in ["--autotest", "--autotest-arena", "--autotest-coop", "--autotest-trek", "--autotest-teams", "--autotest-rounds", "--autotest-ffa", "--autotest-poly", "--autotest-siege", "--autotest-race", "--autotest-football", "--autotest-hill", "--autotest-cannon", "--autotest-tutorial", "--autotest-tour", "--autotest-roulette"]:
 			autotest = true
 			autopilot = true
 			Profile.persist = false
@@ -415,6 +417,7 @@ func _handle_cmdline() -> void:
 							arena.lives_per_round = int(la.substr(8))
 					call_deferred("_start_bot_arena")
 				"--autotest-coop": call_deferred("_start_bot_coop")
+				"--autotest-trek": call_deferred("_start_bot_trek")
 				"--autotest-siege":
 					arena.match_time = 60.0
 					call_deferred("_start_bot_siege")
@@ -498,6 +501,25 @@ func _handle_cmdline() -> void:
 			Profile.persist = false
 			call_deferred("_start_bot_coop")
 			get_tree().create_timer(9.0, true, false, true).timeout.connect(_gallery)
+		elif a == "--boss-test" or a.begins_with("--boss-lab=") or a.begins_with("--boss-shots="):
+			autotest = a == "--boss-test"
+			Profile.persist = false
+			Profile.hints_on = false
+			var bt: Node = load("res://scripts/boss_tests.gd").new()
+			bt.game = self
+			add_child(bt)
+			if autotest:
+				bt.call_deferred("run")
+			else:
+				bt.call_deferred("lab" if a.begins_with("--boss-lab") else "shots", a.get_slice("=", 1))
+		elif a.begins_with("--boss="):
+			arena.debug_boss = a.substr(7)   # отладка: этот босс вместо случайного
+			if arena.debug_start_wave == 0:
+				arena.debug_start_wave = 5
+		elif a.begins_with("--trek-act="):
+			arena.trek.debug_act = int(a.substr(11))
+		elif a.begins_with("--trek-fight="):
+			arena.trek.debug_fight = a.substr(13)
 		elif a.begins_with("--coop-wave="):
 			arena.debug_start_wave = int(a.substr(12))
 		elif a.begins_with("--arena-time="):
@@ -679,6 +701,10 @@ func _handle_cmdline() -> void:
 		elif a.begins_with("--ui-scale="):
 			Profile.ui_scale = clampf(float(a.substr(11)), 0.8, 1.3)
 			call_deferred("apply_graphics")
+		elif a.begins_with("--race-kind="):
+			race_kind = maxi(0, ["gp", "wins", "tt"].find(a.substr(12)))
+		elif a.begins_with("--tt-track="):
+			tt_track = int(a.substr(11))
 		elif a.begins_with("--relobby="):
 			relobby_mode = a.substr(10)
 		elif a.begins_with("--menu-mock="):
@@ -739,6 +765,13 @@ func _handle_cmdline() -> void:
 			ht.game = self
 			add_child(ht)
 			ht.call_deferred("run")
+		elif a == "--trek-test" or a.begins_with("--trek-test="):
+			Profile.persist = false
+			var tt: Node = load("res://scripts/trek_tests.gd").new()
+			tt.game = self
+			tt.only = a.substr(12)
+			add_child(tt)
+			tt.call_deferred("run")
 		elif a == "--limit-test" or a.begins_with("--limit-test="):
 			# предел матча, «Продолжить» и «Закончить матч» во всех режимах
 			Profile.persist = false
@@ -822,7 +855,7 @@ func _handle_cmdline() -> void:
 			Profile.persist = false
 			Profile.friends = {"Lexa": {"rt": 1064, "m": 41, "w": 22, "k": 310, "lv": 9, "together": 12, "beat": 5, "lost": 7}, "Dimon": {"rt": 968, "m": 18, "w": 6, "k": 95, "lv": 4, "together": 6, "beat": 4, "lost": 2}}
 			get_tree().create_timer(0.8).timeout.connect(func() -> void: progress.open_friends())
-		elif a == "--killcam-demo":
+		elif a == "--death-demo":
 			Profile.persist = false
 			call_deferred("_start_bot_match")
 			get_tree().create_timer(6.5).timeout.connect(func() -> void:
@@ -1085,10 +1118,8 @@ func _clear_world() -> void:
 	world_gen += 1
 	live.clear()
 	zone.stop()
-	if killcam:
-		killcam.reset()
 	for c in world.get_children():
-		if c not in [wall_layer, tank_layer, bullet_layer, fx_layer, cloud_layer, tracks, prop_layer, race, live, live.mover_layer] and c.name != "KillcamGhosts" and not c.has_meta("keep"):
+		if c not in [wall_layer, tank_layer, bullet_layer, fx_layer, cloud_layer, tracks, prop_layer, race, live, live.mover_layer] and not c.has_meta("keep"):
 			world.remove_child(c)
 			c.queue_free()
 	props.clear()
@@ -1312,6 +1343,8 @@ func get_enemy_tank(my_id: int, from: Vector2 = Vector2.INF) -> Node2D:
 		var t: Node2D = tanks[id]
 		if id == my_id or t.dead or same_team(id, my_id) or t.protect_left > 0.0:
 			continue  # только что появившихся не трогаем
+		if arena.boss.untouchable(id):
+			continue  # босс под землёй или под щитом: целиться в него без толку
 		var d := 0.0 if from == Vector2.INF else from.distance_squared_to(t.position)
 		if d < bd:
 			bd = d
@@ -1337,9 +1370,15 @@ func ai_point_of_interest(from: Vector2, my_id: int) -> Variant:
 			if sh:
 				return sh.position + (from - sh.position).normalized() * (0.0 if float(stats[my_id].get("ram_dmg", 0.0)) >= 30.0 else 200.0)
 			return null
-		if arena.submode == "coop":
+		if arena.pve():
+			var help: Variant = arena.trek.ai_goal(from, my_id)
+			if help != null:
+				return help
 			var e := get_enemy_tank(my_id, from)
 			if e:
+				var side: Variant = arena.boss.ai_spot(e, from)
+				if side != null:
+					return side
 				# держим дистанцию: подъезжаем, но не вплотную
 				return e.position + (from - e.position).normalized() * 220.0
 			return null
@@ -1465,8 +1504,8 @@ func clear_effects(id: int) -> void:
 
 
 func spawn_tank(id: int, pos: Vector2, rot: float) -> void:
-	if killcam and id == multiplayer.get_unique_id():
-		killcam.stop()
+	if id == multiplayer.get_unique_id():
+		killer_id = 0
 	_burns.erase(id)
 	_poisons.erase(id)
 	_regen_acc.erase(id)
@@ -1541,7 +1580,7 @@ func begin_mode(p_mode: String, p_players: Array, p_names: Dictionary) -> void:
 	reset_mode_hud()
 	hud.visible = true
 	var is_arena := mode == "arena"
-	Sfx.play_music("battle")
+	call_deferred("play_mode_music")   # флаги режима (гонки, футбол…) ставятся сразу после begin_mode
 	board_label.visible = is_arena
 	board_label.text = ""
 	_board_text = ""
@@ -1582,8 +1621,6 @@ func _fade_hud(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_fade_hud(delta)
-	if killcam and phase == Phase.FIGHT and not cannon.on:
-		killcam.record(delta)
 	if fps_label and fps_label.visible:
 		fps_label.text = "FPS %d" % Engine.get_frames_per_second()
 	shake_amount = maxf(0.0, shake_amount - delta * 30.0)
@@ -1591,7 +1628,7 @@ func _process(delta: float) -> void:
 	hurt_overlay.color.a = maxf(0.0, hurt_overlay.color.a - delta * 1.5)
 	Sfx.listener_pos = camera.get_screen_center_position()
 	var vsz := get_viewport().get_visible_rect().size / camera.zoom
-	view = Rect2(Sfx.listener_pos - vsz / 2.0, vsz).grow(160.0) if not (killcam and killcam.active) else Rect2(-1e6, -1e6, 2e6, 2e6)   # у повтора своя камера
+	view = Rect2(Sfx.listener_pos - vsz / 2.0, vsz).grow(160.0)
 	if pause_open and phase in [Phase.MATCH_OVER, Phase.MENU, Phase.WAITING]:
 		_set_pause(false)
 	_place_messages()
@@ -1606,6 +1643,8 @@ func _process(delta: float) -> void:
 			Sfx.play("round_start", null, -4.0)
 		else:
 			var head := "Арена" if mode == "arena" else tr("Раунд %d") % round_num
+			if mode == "arena" and arena.submode == "trek":
+				head = arena.trek.fight_title() + "\n" + arena.trek.fight_hint()
 			if mode == "arena" and arena.submode == "siege":
 				head = tr("Раунд %d") % arena.siege.round_no
 			center_label.text = "%s\n%d" % [head, int(ceil(countdown))]
@@ -1624,6 +1663,9 @@ func _process(delta: float) -> void:
 		if phase == Phase.FIGHT or phase == Phase.COUNTDOWN:
 			score_label.text = race.hud_text()
 		death_label.text = "Танк уничтожен — вернётесь на чекпоинт…" if rme and rme.dead and phase == Phase.FIGHT else ""
+	elif mode == "duel" and not cannon.on:
+		var mine: Node2D = tanks.get(multiplayer.get_unique_id())
+		death_label.text = _death_reason() if mine and mine.dead and phase in [Phase.FIGHT, Phase.ROUND_END] else ""
 	var sm: Node2D = score_mode()
 	if sm:
 		if phase == Phase.FIGHT:
@@ -1656,6 +1698,8 @@ func _process(delta: float) -> void:
 				if teams.get(id, -1) == 1 and not tanks[id].dead:
 					left += 1
 			score_label.text = tr("Волна %d   врагов: %d") % [arena.wave, left]
+		elif arena.submode == "trek":
+			score_label.text = arena.trek.hud_text()
 		else:
 			if arena.lives_per_round > 0:
 				var in_game: int = arena.lives.values().filter(func(v): return int(v) > 0).size()
@@ -1665,9 +1709,13 @@ func _process(delta: float) -> void:
 				var tl: float = arena.played if arena.endless else maxf(0.0, arena.time_left)
 				score_label.text = (tr("Раунд %d   ") % arena.round_no if arena.rounds_mode else "") + (tr("без конца   ") if arena.endless else "") + "%d:%02d" % [int(tl) / 60, int(tl) % 60]
 		var out_of_lives: bool = arena.lives_per_round > 0 and int(arena.lives.get(multiplayer.get_unique_id(), 1)) <= 0
-		death_label.text = (tr("Танк уничтожен — %s") % (tr("вернётесь, когда союзники отобьют волну") if arena.submode == "coop" else (tr("жизни кончились, ждите конца раунда") if out_of_lives else (tr("зона: возрождений нет, ждите конца") if arena.zone_active and arena.submode == "ffa" else tr("возрождение…"))))) if me and me.dead and phase == Phase.FIGHT else ""
+		death_label.text = (tr("%s — %s") % [_death_reason(), (tr("вернётесь, когда союзники отобьют волну") if arena.submode == "coop" else (tr("жизни кончились, ждите конца раунда") if out_of_lives else (tr("зона: возрождений нет, ждите конца") if arena.zone_active and arena.submode == "ffa" else tr("возрождение…"))))]) if me and me.dead and phase == Phase.FIGHT else ""
+		if arena.submode == "trek":
+			death_label.text = arena.trek.death_text()
 		if death_label.text != "" and spec_id != 0 and tanks.has(spec_id):
 			death_label.text += ControlsScript.kt("\nНаблюдение: %s · ЛКМ / Пробел — следующий") % _spec_name(spec_id)
+	elif mode == "arena":
+		death_label.text = ""   # раунд окончен: посередине уже итог
 	_update_arena_card_screen()
 
 
@@ -1907,7 +1955,6 @@ func _update_arena_card_screen() -> void:
 	var dead: bool = tanks.has(me) and tanks[me].dead
 	if not arena.my_perm_offer.is_empty():
 		if _cs_src != "perm" or _cs_opts.is_empty():
-			killcam.stop()   # повтор лежит поверх карточек и съедал бы клики
 			open_card_screen(arena.my_perm_offer, "Раунд окончен — возьмите карточку", "perm", func(i: int) -> void: arena.choose_perm(i))
 		return
 	var calm: bool = dead or arena_tab_open or phase != Phase.FIGHT or (arena.submode == "coop" and arena.intermission) or (arena.submode == "siege" and arena.siege.shop_open)
@@ -1916,8 +1963,9 @@ func _update_arena_card_screen() -> void:
 			var left: int = arena.my_offers.size() - 1
 			var opts: Array = arena.my_offers[0]
 			var title := "Класс танка" if str(opts[0]).begins_with("cls_") else ("Новый класс танка — ветка развития" if str(opts[0]).begins_with("pc_") else "Новая карточка")
-			killcam.stop()   # повтор лежит поверх карточек и съедал бы клики
-			open_card_screen(opts, title + (tr(" (ещё %d)") % left if left > 0 else ""), "arena", func(i: int) -> void: arena.choose(i))
+			if arena.submode == "trek":
+				title = arena.trek.pick_title()
+			open_card_screen(opts, tr(title) + (tr(" (ещё %d)") % left if left > 0 else ""), "arena", func(i: int) -> void: arena.choose(i))
 		return
 	if _cs_src in ["arena", "perm"]:
 		close_card_screen()
@@ -1954,6 +2002,7 @@ func toast(t: String, dur: float = 3.5) -> void:
 
 
 var toast_label: Label
+var boss_bar: Control
 var _toast_tw: Tween
 
 
@@ -2174,16 +2223,23 @@ func _start_bot_race() -> void:
 	Net.leave()
 	names = {1: my_name()}
 	profiles = {1: Profile.public_info()}
+	if race_kind == 2:
+		_start_duel([1], {1: 0}, true, "tt")
+		return
 	var r := _make_race([1])
-	_start_duel(r[0], r[1], true)
+	_start_duel(r[0], r[1], true, "gp" if race_kind == 0 else "")
 
 
 func _lobby_start_race() -> void:
-	var r := _make_race(_lobby_humans())
+	var humans := _lobby_humans()
+	if race_kind == 2 and humans.size() == 1:
+		_start_duel([1], {1: 0}, true, "tt")
+		return
+	var r := _make_race(humans)
 	if r[0].size() < 2:
 		lobby_status.text = "Нужно хотя бы двое: позовите друга или включите ботов."
 		return
-	_start_duel(r[0], r[1], true)
+	_start_duel(r[0], r[1], true, "gp" if race_kind != 1 else "")
 
 
 ## «Футбол» или «Царь горы», если сейчас идёт этот режим, иначе null.
@@ -2257,8 +2313,33 @@ func _lobby_start_cannon() -> void:
 	_start_duel(r[0], r[1], false, "cannon_salvo" if cannon_salvo else "cannon")
 
 
+## Тема музыки для текущего режима (см. Sfx.play_music). Новые режимы со своей темой
+## добавляют сюда ветку.
+func music_key() -> String:
+	if mode == "arena":
+		match arena.submode:
+			"coop", "waves": return "coop"
+			"poly": return "poly"
+			"siege": return "siege"
+			"trek": return "expedition"
+			_: return "arena"
+	if race.on:
+		return "grandprix" if race.kind == "gp" else "race"
+	if cannon.on:
+		return "cannon"
+	if football.on or hill.on:
+		return "sport"
+	return "battle"
+
+
+func play_mode_music() -> void:
+	Sfx.play_music(music_key())
+
+
 ## Какой вариант раундов идёт — для рематча.
 func sub_mode() -> String:
+	if race.on:
+		return race.kind
 	if cannon.on:
 		return "cannon_salvo" if cannon.salvo else "cannon"
 	return "football" if football.on else ("hill" if hill.on else "")
@@ -2268,6 +2349,8 @@ func sub_mode() -> String:
 func wins_to_win() -> int:
 	if tutorial.on:
 		return tutorial.wins_needed()
+	if race.on and race.kind != "":
+		return 0   # Гран-при кончается по числу трасс, заезд на время — когда надоест
 	return rules.lim("wins", score_mode().wins_needed() if score_mode() else (race.WINS if race.on else WINS_TO_WIN))
 
 
@@ -2285,6 +2368,7 @@ func _goal_long() -> String:
 func rpc_duel_init(p_players: Array, p_names: Dictionary, p_teams: Dictionary, p_race: bool = false, p_sub: String = "") -> void:
 	begin_mode("duel", p_players, p_names)
 	race.on = p_race
+	race.kind = p_sub if p_race and p_sub in ["gp", "tt"] else ""
 	football.on = p_sub == "football"
 	hill.on = p_sub == "hill"
 	cannon.on = p_sub.begins_with("cannon")
@@ -2331,7 +2415,7 @@ func two_teams() -> bool:
 
 
 func _cb_color(id: int) -> Color:
-	if mode == "arena" and arena.submode == "coop":
+	if mode == "arena" and arena.pve():
 		if teams.get(id, 0) == 1:
 			return Color("8e3b74") if arena.bosses.has(id) else Color("cc79a7")
 		var hum: Array = players.filter(func(x): return teams.get(x, 0) != 1)
@@ -2351,7 +2435,7 @@ func _cb_color(id: int) -> Color:
 ## Значок-фигура над танком (режим для дальтоников): в командах — по команде, иначе — по игроку.
 ## 0 круг, 1 треугольник, 2 квадрат, 3 ромб, 4 звезда, 5 шестиугольник, 6 крест (враги в «Волнах»).
 func team_marker(id: int) -> int:
-	if mode == "arena" and arena.submode == "coop":
+	if mode == "arena" and arena.pve():
 		return 6 if teams.get(id, 0) == 1 else 0
 	if teams.has(id) and (two_teams() or (mode == "arena" and arena.submode == "siege")):
 		return int(teams[id]) % 6
@@ -2359,6 +2443,8 @@ func team_marker(id: int) -> int:
 
 
 func team_color(id: int) -> Color:
+	if arena.boss.color_of(id) != null:
+		return arena.boss.color_of(id)
 	if Profile.colorblind:
 		return _cb_color(id)
 	if mode == "duel" and players.size() > 2 and not is_ffa():
@@ -2378,7 +2464,7 @@ func team_color(id: int) -> Color:
 			return spal[int(teams[id])][0].darkened(0.15)
 		var smates: Array = players.filter(func(x): return teams.get(x, -1) == teams[id] and not arena.siege.is_struct(x))
 		return spal[int(teams[id])][maxi(0, smates.find(id)) % 4]
-	if mode == "arena" and arena.submode == "coop":
+	if mode == "arena" and arena.pve():
 		if teams.get(id, 0) == 1:
 			return Color("d04a4a") if not arena.bosses.has(id) else Color("a01c5c")
 	var own: String = profiles.get(id, {}).get("color", "")
@@ -2398,7 +2484,7 @@ func team_color(id: int) -> Color:
 func _host_next_round() -> void:
 	if quick and mode == "duel" and not quick_queue.is_empty():
 		_quick_swap_in()
-	var layout := rng.randi_range(0, race.TRACKS.size() - 1) if race.on else _pick_layout()
+	var layout: int = race.host_pick_track(round_num + 1) if race.on else _pick_layout()
 	round_over_sent = false
 	_due_winner = -1
 	rpc_start_round.rpc(layout, round_num + 1, stats, wins, randi(), custom_map)
@@ -2653,7 +2739,7 @@ func host_check_bullet(b: Node2D) -> void:
 		if t.dead:
 			continue
 		var own: bool = id == b.owner_id
-		if same_team(id, b.owner_id):
+		if same_team(id, b.owner_id) or arena.boss.hidden(id):
 			continue
 		if own and (b.bounces_done == 0 or b.owner_immune):
 			continue  # по себе можно попасть только рикошетом
@@ -2680,6 +2766,10 @@ func host_check_bullet(b: Node2D) -> void:
 					break
 		if hit_mult > 0.0 and b.hit_ids.has(id):
 			continue
+		if hit_mult > 0.0 and arena.boss.blocks(id, b.position - b.dir * 14.0):
+			rpc_remove_bullet.rpc(String(b.name), b.position)   # отвал «Бульдозера»
+			arena.boss.deny(id, "броня")
+			return
 		if hit_mult > 0.0:
 			var os: Dictionary = stats.get(b.owner_id, {})   # стрелок мог уже выйти из матча
 			# по себе свой рикошет бьёт обычным уроном: бонусы карточек — только против врагов
@@ -3234,7 +3324,7 @@ func _host_mines() -> void:
 			continue
 		for id in tanks:
 			var o: Node2D = tanks[id]
-			if o.dead or id == m.owner_id or same_team(id, m.owner_id):
+			if o.dead or id == m.owner_id or same_team(id, m.owner_id) or arena.boss.hidden(id):
 				continue
 			if o.position.distance_to(m.position) < o.radius + MINE_TRIGGER:
 				rpc_mine_boom.rpc(k, m.position)
@@ -3260,9 +3350,9 @@ func host_explosion(pos: Vector2, owner_id: int, dmg: float, radius: float, excl
 		if props.has(pid) and props[pid].position.distance_to(pos) < radius + 18.0:
 			host_damage_prop(pid, dmg * 1.5, owner_id)
 	for id in tanks.keys():
-		if id == exclude or tanks[id].dead or same_team(id, owner_id) or (id == owner_id and not hurts_owner):
+		if not tanks.has(id) or id == exclude or tanks[id].dead or same_team(id, owner_id) or (id == owner_id and not hurts_owner):
 			continue
-		if tanks[id].position.distance_to(pos) < radius + tanks[id].radius:
+		if tanks[id].position.distance_to(pos) < radius + tanks[id].radius and not arena.boss.blocks(id, pos):
 			if host_damage(id, dmg, owner_id) and stats.has(owner_id) and int(stats[owner_id].get("aoe_status", 0)) > 0:
 				host_hit_effects(id, owner_id, (tanks[id].position - pos).normalized())
 
@@ -3327,7 +3417,7 @@ func _poison_ok(victim: int, attacker: int) -> bool:
 	if not can_act() or not stats.has(attacker) or not tanks.has(victim) or victim == attacker or same_team(victim, attacker):
 		return false
 	var t: Node2D = tanks[victim]
-	if t.dead or t.shield_left > 0 or t.protect_left > 0.0 or t.block_left > 0.0:
+	if t.dead or t.shield_left > 0 or t.protect_left > 0.0 or t.block_left > 0.0 or arena.boss.untouchable(victim):
 		return false
 	return not (t.boosting and int(t.st.get("phase_boost", 0)) > 0)
 
@@ -3513,12 +3603,17 @@ func rpc_status(id: int, slow: float, slow_t: float, burn_t: float, push: Vector
 	if not tanks.has(id) or tanks[id].dead or not can_act():
 		return
 	var t: Node2D = tanks[id]
+	var is_boss: bool = arena.boss.owns(id)
+	if is_boss:
+		slow = minf(slow, arena.boss.SLOW_MAX)   # босса нельзя заморозить или запереть у стены
 	if slow_t > 0.0:
 		t.slow_left = slow_t
 		t.slow_amt = slow
 	if burn_t > 0.0:
 		t.burn_left = burn_t
 	t.push += push * (1.0 - float(t.st.get("knock_res", 0.0)))
+	if is_boss:
+		t.push = t.push.limit_length(arena.boss.PUSH_MAX)
 
 
 func _host_tick_effects(delta: float) -> void:
@@ -3563,10 +3658,15 @@ func host_damage(victim: int, dmg: float, attacker: int, dot: bool = false, veno
 		return false
 	if tutorial.on and not tutorial.can_hurt(victim):
 		return false
+	if mode == "arena" and arena.submode == "trek" and arena.trek.safe():
+		return false  # бой уже решён, догорает последний снаряд
 	if debug_god and victim > 0:
 		return false  # отладка: игроки бессмертны
 	if t.block_left > 0.0 and attacker != victim:
 		return false  # способность «Блок»
+	if arena.boss.untouchable(victim) and dmg < BURST_FORCED:
+		arena.boss.deny(victim)
+		return false  # босс под землёй, под щитом или меняет фазу
 	if t.boosting and int(t.st.get("phase_boost", 0)) > 0 and attacker != victim:
 		return false  # Призрак: во время ускорения неуязвим
 	_last_hit[victim] = _fx_clock
@@ -3577,11 +3677,13 @@ func host_damage(victim: int, dmg: float, attacker: int, dot: bool = false, veno
 	if t.shield_left > 0 and not dot:
 		rpc_set_hp.rpc(victim, t.hp, t.shield_left - 1, true)
 		return false
-	dmg = _burst_guard(t, dmg, attacker, dot)
+	dmg = arena.boss.filter(victim, _burst_guard(t, dmg, attacker, dot))
 	var new_hp: float = t.hp - dmg
 	recap.on_damage(attacker, victim, minf(dmg, maxf(0.0, t.hp)))
 	if new_hp <= 0.0 and int(t.st.get("phoenix", 0)) > 0 and not t.phoenix_used:
 		_host_phoenix(victim)
+		return true
+	if new_hp <= 0.0 and arena.boss.save_from_death(victim, dmg):
 		return true
 	rpc_set_hp.rpc(victim, new_hp, t.shield_left, true, venom)
 	if attacker != victim and tanks.has(attacker) and not tanks[attacker].dead:
@@ -3632,7 +3734,7 @@ func _burst_guard(t: Node2D, dmg: float, attacker: int, dot: bool) -> float:
 	var id: int = t.peer_id
 	if dot or dmg >= BURST_FORCED or cannon.on:
 		return dmg
-	if mode == "arena" and arena.submode == "coop" and teams.get(id, 0) == 1:
+	if mode == "arena" and arena.pve() and teams.get(id, 0) == 1:
 		return dmg
 	var hits: Array = _burst.get(id, []).filter(func(h): return _fx_clock - float(h[0]) < burst_time)
 	var taken := 0.0
@@ -3772,11 +3874,7 @@ func rpc_tank_died(id: int, attacker: int = 0) -> void:
 	if id == me:
 		progress.event("death")
 		spec_id = attacker if attacker != me else 0
-		if killcam and attacker != 0 and attacker != me and tanks.has(attacker) and not tutorial.on and not score_mode():
-			get_tree().create_timer(0.4).timeout.connect(func() -> void:
-				# экран карточек уже открыт — повтор закрыл бы его, и клики по карточкам пропадали бы
-				if phase != Phase.MENU and tanks.has(me) and tanks[me].dead and not card_screen_open():
-					killcam.start(me, attacker))
+		killer_id = attacker if attacker != me else 0
 	elif attacker == me and not same_team(id, me):
 		progress.event("kill")
 		if hill.on and mode == "duel" and hill.on_hill(tanks[id].position):
@@ -3820,8 +3918,17 @@ func _host_finish_round(winner: int) -> void:
 	rpc_round_result.rpc(winner, wins)
 	var gen := world_gen
 	var tok := _round_tok
-	await get_tree().create_timer(1.5).timeout
+	var pause := 1.5
+	if race.on and race.kind == "gp":
+		pause = 4.0   # успеть прочитать таблицу очков
+	elif race.on and race.kind == "tt":
+		pause = 3.0
+	await get_tree().create_timer(pause).timeout
 	if mode != "duel" or phase == Phase.MENU or gen != world_gen or tok != _round_tok:
+		return
+	if race.on and race.kind == "gp" and round_num >= race.gp_tracks():
+		var champ: Array = race.gp_rank()
+		rpc_match_over.rpc(int(teams.get(champ[0], winner)) if not champ.is_empty() else winner)
 		return
 	if winner != -1 and wins_to_win() > 0 and wins[winner] >= wins_to_win():
 		rpc_match_over.rpc(winner)
@@ -3909,6 +4016,8 @@ func rpc_round_result(winner: int, w: Dictionary) -> void:
 			center_label.text = tr("%s %s раунд") % [n, tr("выигрывают") if team_members(winner).size() > 1 and n != tr("Ваша команда") else tr("выигрывает")]
 		if score_mode():
 			center_label.text = score_mode().result_text(winner)
+	if race.on and race.kind != "":
+		center_label.text = race.round_text(winner)
 	_update_duel_hud()
 
 
@@ -3918,6 +4027,7 @@ func rpc_show_pick(picks: Dictionary) -> void:
 		return
 	phase = Phase.PICK
 	pending_picks = picks
+	race.hide_gp_table()
 	pick_view = {}
 	for id in picks:
 		pick_view[id] = [picks[id], ""]
@@ -3926,15 +4036,7 @@ func rpc_show_pick(picks: Dictionary) -> void:
 		pick_row.remove_child(c)
 		c.queue_free()
 	var me := multiplayer.get_unique_id()
-	var mine := picks.has(me)
-	if killcam.active:
-		killcam.hurry()
-		var gen := world_gen
-		await killcam.finished
-		if phase != Phase.PICK or gen != world_gen:
-			return
-		mine = pending_picks.has(me)   # пока шёл повтор, за нас могли уже выбрать
-	if mine:
+	if picks.has(me):
 		var options: Array = picks[me]
 		open_card_screen(options, "Обучение — выберите карточку" if tutorial.on else (score_mode().pick_title() if score_mode() else "Раунд проигран — выберите карточку"), "duel", func(i: int) -> void: rpc_request_pick.rpc_id(1, i))
 		if autopilot:
@@ -4032,6 +4134,18 @@ func rpc_match_over(winner: int) -> void:
 	center_label.text = ""
 	pick_panel.visible = false
 	_cs_opts = []
+	if race.on and race.kind == "gp" and not tour.on:
+		race.hide_gp_table()
+		var rank: Array = race.gp_rank()
+		var me_cup: bool = not rank.is_empty() and rank[0] == multiplayer.get_unique_id()
+		Sfx.play("victory" if me_cup else "defeat")
+		over_label.text = race.cup_text() + _match_result(me_cup, 15 + int(race.gp_points.get(multiplayer.get_unique_id(), 0)) + (30 if me_cup else 0), true)
+		_set_winners(rank.slice(0, 3))
+		_show_over("wins", 0, false)
+		if autotest:
+			print("[gp] КУБОК %s очки %s" % [rank, race.gp_points])
+			_autotest_end()
+		return
 	var score := "%d : %d" % [wins.get(0, 0), wins.get(1, 0)]
 	if is_ffa():
 		var parts: Array = []
@@ -4235,6 +4349,29 @@ func show_coop_over(w: int, order: Array, how: int) -> void:
 		_autotest_end()
 
 
+## how: 0 — погибли все, 1 — поход пройден, 2 — матч закончил хост.
+func show_trek_over(how: int) -> void:
+	phase = Phase.MATCH_OVER
+	recap.host_send()
+	center_label.text = ""
+	var tk: Node = arena.trek
+	var done: int = tk.acts_done(how)
+	var lines: Array = [[tr("Поход окончен: акт %d, %s") % [tk.act, tk.fight_title()], tr("Поход пройден! Актов: %d") % done, tr("Поход закончен на акте %d") % tk.act][how],
+		tr("боёв выиграно: %d") % tk.won_fights, ""]
+	progress.record("best_trek", done)
+	for id in arena.ranking():
+		lines.append(tr("%s — уничтожено врагов: %d") % [_player_name(id), arena.kills[id]])
+	over_label.text = "\n".join(lines)
+	Sfx.play("victory" if how == 1 else "defeat")
+	if how == 1:
+		progress.trek_done(done, tk.team().size() == 1, tk.deaths == 0)
+	over_label.text += _match_result(how == 1, 10 + tk.won_fights * 7 + done * 25)
+	_show_over("acts", done, how != 0)
+	if autotest:
+		print("[autotest] TREK OVER ", lines)
+		_autotest_end()
+
+
 ## Итог матча в профиль. Продолженный матч — тот же самый (rules.match_id): победа, рейтинг и «сыгран матч»
 ## засчитываются на первом финише, а потом добавляется только опыт сверх уже полученного.
 func _match_result(won: bool, amount: int, rated: bool = true) -> String:
@@ -4278,6 +4415,8 @@ func _continue_text(key: String, reached: int) -> String:
 	if now == 0 or reached < now:
 		return tr("Продолжить матч")
 	var next: int = rules.next_limit(key, reached)
+	if key == "acts":
+		return tr("Дальше: до акта %d") % next
 	if key == "waves":
 		return tr("Продолжить до волны %d") % next
 	return (tr("Продолжить до %d голов") if football.on and mode == "duel" else tr("Продолжить до %d побед")) % next
@@ -4512,6 +4651,7 @@ func _autostart(m: String) -> void:
 	match m:
 		"arena": _lobby_start_arena()
 		"coop": _lobby_start_coop()
+		"trek": _lobby_start_trek()
 		"teams": _lobby_start_teams()
 		"ffa": _lobby_start_ffa()
 		"poly": _lobby_start_poly()
@@ -4607,13 +4747,15 @@ const MODE_OPTS := [
 	["bots", "skill", "map"],          # 2 на 2
 	["poly_teams", "bots", "skill"],   # Полигон
 	["siege_solo", "bots", "skill"],   # Штурм
-	["bots", "skill"],                 # Гонки
+	["race_kind", "race_track", "bots", "skill"],   # Гонки
 	["bots", "skill"],                 # Футбол
 	["bots", "skill"],                 # Царь горы
 	["cannon_turns", "bots", "skill"], # Канонада
+	["allies", "skill"],               # Поход
 ]
 const OPT_CAPTIONS := {"bots": "Боты", "allies": "Боты-союзники", "skill": "Сложность ботов", "map": "Карта",
-	"format": "Формат", "poly_teams": "Команды", "siege_solo": "Базы", "cannon_turns": "Ходы"}
+	"format": "Формат", "poly_teams": "Команды", "siege_solo": "Базы", "cannon_turns": "Ходы",
+	"race_kind": "Формат гонки", "race_track": "Трасса"}
 const MODE_NOTES := [
 	"2–3 игрока, боты добирают до 3. Последний выживший берёт раунд, остальные — карточку.",
 	"До 6 танков на большой карте. Энергия → уровни → карточки, на 5-м уровне класс.",
@@ -4626,6 +4768,7 @@ const MODE_NOTES := [
 	"Две команды, боты добирают до 2 на 2. Уничтоженный танк вернётся через 3 секунды — решают только голы.",
 	"До 4 танков, каждый сам за себя. Очко за секунду на горе. Пока на горе соперник, очков нет никому.",
 	"До 4 танков, «авто» — вдвоём с ботом. Ходы по очереди или залпом: все целятся вместе, снаряды летят разом, ждать никого не нужно.",
+	"От одного до троих, все вместе. Карточки и запчасти копятся до конца; погибли все — поход начинается заново.",
 ]
 
 
@@ -4657,7 +4800,7 @@ func _build_mode_opts(parent: Control, solo: bool) -> Dictionary:
 	box.add_child(note)
 	var tiles := {}
 	var btns := {}
-	for key in ["poly_teams", "siege_solo", "cannon_turns", "format", "bots", "allies", "skill", "map"]:
+	for key in ["poly_teams", "siege_solo", "cannon_turns", "race_kind", "race_track", "format", "bots", "allies", "skill", "map"]:
 		var t := VBoxContainer.new()
 		t.add_theme_constant_override("separation", 4)
 		var cap := _make_label(14)
@@ -4702,6 +4845,10 @@ func _cycle_opt(key: String, solo: bool) -> void:
 			arena.siege_solo = not arena.siege_solo
 		"cannon_turns":
 			cannon_salvo = not cannon_salvo
+		"race_kind":
+			race_kind = (race_kind + 1) % 3   # на время — только одному; в лобби с друзьями будет Гран-при
+		"race_track":
+			tt_track = (tt_track + 1) % race.TRACKS.size()
 		"map":
 			_cycle_map()
 	_refresh_settings()
@@ -4711,6 +4858,11 @@ func _opts_for(mi: int, solo: bool) -> Array:
 	var keys: Array = MODE_OPTS[mi].duplicate()
 	if not solo and mi == 3:
 		keys.erase("skill")  # дуэль в лобби — только люди
+	if mi == 7:
+		if race_kind == 2:
+			keys = ["race_kind", "race_track"]   # на время: ни ботов, ни соперников
+		else:
+			keys.erase("race_track")
 	return keys
 
 
@@ -4728,7 +4880,7 @@ func _refresh_settings() -> void:
 		rules.refresh_tiles(set["rules"], mi)
 		var bt: Dictionary = set["btns"]
 		var bots := bot_setting
-		if solo and bots == 0 and mi != 2:
+		if solo and bots == 0 and not mi in [2, 11]:
 			bots = -1
 		bt["bots"].text = tr("авто") if bots < 0 else (tr("нет") if bots == 0 else str(bots))
 		bt["allies"].text = tr("нет") if bot_setting <= 0 else str(mini(bot_setting, 3))
@@ -4737,6 +4889,16 @@ func _refresh_settings() -> void:
 		bt["poly_teams"].text = tr("2 команды") if arena.poly_teams else tr("каждый сам")
 		bt["siege_solo"].text = tr("своя база у каждого") if arena.siege_solo else tr("2 команды")
 		bt["cannon_turns"].text = tr("залпом, все вместе") if cannon_salvo else tr("по очереди")
+		bt["race_kind"].text = tr(RACE_KINDS[race_kind])
+		var tt_name: String = race.TRACKS[tt_track % race.TRACKS.size()]["name"]
+		var tt_best: float = float(Profile.race_best.get(tt_name, {}).get("t", 0.0))
+		bt["race_track"].text = tr(tt_name) + ("" if tt_best <= 0.0 else " · " + race.fmt_time(tt_best))
+		if solo and setup_play_btn:
+			setup_play_btn.text = tr("Ехать на время") if mi == 7 and race_kind == 2 else tr("Играть с ботами")
+		if mi == 7:
+			set["note"].text = [tr("Гран-при: трассы подряд, очки за места (10, 7, 5, 3, 2, 1), в конце — кубок. Карточки за проигранные заезды остаются до конца Гран-при."),
+				tr(MODE_NOTES[7]), tr("Один на трассе, без капсул, 3 круга. Полупрозрачный танк — ваш лучший заезд; на чекпоинтах видно, быстрее вы или медленнее.")
+				+ ("" if solo else "\n" + tr("Только для одного: если в лобби есть друзья, начнётся Гран-при."))][race_kind]
 	if lobby_modes:
 		lobby_modes.refresh(lobby_mode)
 	if lobby_start_btn:
@@ -4775,7 +4937,7 @@ func _play_mode_setup() -> void:
 	if mi == 3:
 		_start_bot_match()
 		return
-	if bot_setting == 0 and mi != 2:
+	if bot_setting == 0 and not mi in [2, 11]:
 		bot_setting = -1
 	Net.leave()
 	names = {1: my_name()}
@@ -4815,6 +4977,18 @@ func _lobby_start_arena() -> void:
 	arena.rounds_mode = arena_format > 0
 	arena.lives_per_round = ARENA_LIVES[arena_format]
 	arena.host_start(humans, "ffa", bots)
+
+
+func _start_bot_trek() -> void:
+	Net.leave()
+	names = {1: my_name()}
+	profiles = {1: Profile.public_info()}
+	arena.host_start([1], "trek", clampi(bot_setting, 0, 2))
+
+
+func _lobby_start_trek() -> void:
+	var humans := _lobby_humans()
+	arena.host_start(humans, "trek", clampi(bot_setting, 0, maxi(0, arena.trek.TEAM_MAX - humans.size())))
 
 
 func _lobby_start_coop() -> void:
@@ -4971,6 +5145,7 @@ func siege_ui_step() -> void:
 # ---------- Наблюдение после гибели ----------
 
 var spec_id := 0
+var killer_id := 0          # кто уничтожил мой танк (0 — зона, мина без хозяина, сам себя)
 
 
 func _spec_candidates() -> Array:
@@ -4991,8 +5166,8 @@ func _spec_candidates() -> Array:
 		return int(a) < int(b)
 	allies.sort_custom(by_human)
 	others.sort_custom(by_human)
-	if mode == "arena" and arena.submode == "coop":
-		return allies  # в «Обороне» смотрим только на своих
+	if mode == "arena" and arena.pve():
+		return allies  # в «Обороне» и «Походе» смотрим только на своих
 	return allies + others
 
 
@@ -5010,6 +5185,11 @@ func _spectate_next() -> void:
 		return
 	var i := c.find(spec_id)
 	spec_id = int(c[(i + 1) % c.size()])
+
+
+## Строка для погибшего: кто его уничтожил.
+func _death_reason() -> String:
+	return tr("Вас уничтожил: %s") % _spec_name(killer_id) if killer_id != 0 and tanks.has(killer_id) else tr("Танк уничтожен")
 
 
 func _spec_name(id: int) -> String:
@@ -5173,6 +5353,7 @@ func _soak_next() -> void:
 	match m:
 		"arena", "rounds": _start_bot_arena()
 		"coop": _start_bot_coop()
+		"trek": _start_bot_trek()
 		"poly": _start_bot_poly()
 		"siege": _start_bot_siege()
 		"race": _start_bot_race()
@@ -5478,7 +5659,7 @@ func _show_board(delta: float) -> void:
 func refresh_arena_hud() -> void:
 	if mode != "arena":
 		return
-	var coop: bool = arena.submode == "coop"
+	var coop: bool = arena.pve()
 	var lines: Array = [tr("Уничтожено") if coop else tr("Очки")]
 	var order: Array = arena.ranking()
 	for id in tanks:
@@ -5505,7 +5686,9 @@ func refresh_arena_hud() -> void:
 	_board_text = "\n".join(lines)
 	_show_board(0.0)
 	var me := multiplayer.get_unique_id()
-	if coop and tanks.has(me):
+	if arena.submode == "trek":
+		level_label.text = arena.trek.level_text()
+	elif coop and tanks.has(me):
 		var cls2: String = stats.get(me, {}).get("class", "")
 		level_label.text = tr("Карточек %d   вагонов %d/%d   %s") % [cards_taken.get(me, []).size(), tanks[me].wagons - tanks[me].wagons_lost, tanks[me].wagons,
 			Cards.get_card(cls2)["name"] if cls2 != "" else tr("класс после %d-й волны") % Cards.CLASS_LEVEL]
@@ -6270,6 +6453,13 @@ func _build_ui() -> void:
 	minimap.size = Vector2(180, 120)
 	minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(minimap)
+	var bb: Control = preload("res://scripts/boss_bar.gd").new()
+	bb.game = self
+	bb.size = Vector2(430, 100)
+	bb.position = Vector2(425, 29)
+	bb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(bb)
+	boss_bar = bb
 	board_label = Label.new()
 	board_label.position = Vector2(960, 30)
 	board_label.size = Vector2(300, 220)
@@ -6356,11 +6546,6 @@ func _build_ui() -> void:
 	editor.offset_top = -360
 	editor.offset_right = 640
 	editor.offset_bottom = 360
-	killcam = KillcamScript.new()
-	killcam.game = self
-	ui.add_child(killcam)
-	killcam.setup()
-	UiFit.frame(killcam, true)
 	bugreport = BugScript.new()
 	bugreport.game = self
 	ui.add_child(bugreport)
@@ -6454,6 +6639,7 @@ const HINTS := {
 	"ffa": "«Раунды»: каждый сам за себя. Последний выживший выигрывает раунд, остальные берут карточку.\nКарточки копятся — ищите сочетания (★ синергии). ПКМ или E — способность.",
 	"teams": "2 на 2: союзники не ранят друг друга. Проигравшая команда берёт карточки.\nДержитесь вместе и прикрывайте напарника. Колёсико мыши (G) — метка: нажать — «Сюда/Враг», держать — меню.",
 	"ffa_arena": "«Арена»: собирайте жёлтую энергию — растёт уровень, за уровни копятся карточки (выбор — Tab или после гибели).\nНа 5-м уровне — класс. Shift — ускорение за энергию. У лидера корона: за него больше очков.",
+	"trek": "«Поход»: вместе идёте по карте и сами выбираете путь. Здоровье, карточки и запчасти переходят из боя в бой.\nПодбитого поднимает союзник: постойте рядом 3 секунды. Запасной танк вернёт погибшего сам. Погибли все — поход начинается заново.",
 	"coop": "«Оборона»: вместе против волн врагов. После каждой волны все берут карточку, павшие возвращаются.\nКаждая 5-я волна — босс, за него трофей-способность. Колёсико мыши (G) — метка для союзников.",
 	"poly": "«Полигон»: стреляйте по фигурам за опыт. Очков прокачки (клавиши 1–8) хватит на три характеристики из восьми — решайте, какой у вас танк.\nНа 15, 30 и 45 уровне — новый класс (Tab). После гибели остаётся 60% опыта, а танк можно собрать заново.",
 	"race": "«Гонки»: проезжайте чекпоинты по порядку (жёлтое кольцо и стрелка у танка) — первый на финише выигрывает заезд.\nСтрельбы нет: подбирайте капсулы с предметами и применяйте их ЛКМ или E (нитро, дрон, ЭМИ-мина, щит…). Отстающим выпадают предметы сильнее. Грязь тормозит, на льду заносит, жёлтые стрелки ускоряют.\nShift в повороте — занос: держите, пока искры не станут синими → оранжевыми → фиолетовыми, и отпустите — будет рывок. Держитесь прямо за соперником — поток ускоряет. Трамплины перебрасывают через ограждения, а катящиеся валуны сбивают.",
@@ -7063,11 +7249,6 @@ func _clean_st(st: Variant) -> Dictionary:
 		return {}
 	return {"m": clampi(int(st.get("m", 0)), 0, 1000000), "w": clampi(int(st.get("w", 0)), 0, 1000000),
 		"k": clampi(int(st.get("k", 0)), 0, 10000000), "lv": clampi(int(st.get("lv", 1)), 1, 999)}
-
-
-## В автотестах killcam выключен (кроме --killcam-test).
-func autotest_killcam_off() -> bool:
-	return autotest and not OS.get_cmdline_user_args().has("--killcam-test")
 
 
 # ---------- Ники ботов ----------

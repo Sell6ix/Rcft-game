@@ -24,12 +24,16 @@ func _draw() -> void:
 	var me: int = multiplayer.get_unique_id()
 	for id in game.tanks:
 		var t: Node2D = game.tanks[id]
-		if t.dead:
+		if t.dead or game.arena.boss.hidden(id):
 			continue
 		var p: Vector2 = t.position * k
 		if t.is_leader:
 			draw_circle(p, 5.0, Color("ffd84a"))
 		var c: Color = Color.WHITE if id == me else (t.color if not game.is_bot(id) else t.color.darkened(0.3))
+		if game.arena.bosses.has(id):
+			draw_circle(p, 7.0, Color(0, 0, 0, 0.8))
+			draw_circle(p, 5.5, t.color.lightened(0.3))
+			continue
 		draw_circle(p, 3.5 if id == me or not game.is_bot(id) else 2.5, c)
 	# рамка видимой области
 	var cam: Camera2D = game.camera

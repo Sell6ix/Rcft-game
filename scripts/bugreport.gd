@@ -148,7 +148,7 @@ func _info_text(desc: String) -> String:
 
 func _settings_text() -> String:
 	var out: Array = []
-	for k in ["lang", "fps_cap", "vsync", "fx_low", "shake_on", "show_fps", "killcam_on", "mutator_on", "rating"]:
+	for k in ["lang", "fps_cap", "vsync", "fx_low", "shake_on", "show_fps", "mutator_on", "rating"]:
 		out.append("%s = %s" % [k, str(Profile.get(k))])
 	return "\n".join(out)
 

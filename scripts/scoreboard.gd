@@ -121,6 +121,7 @@ func columns() -> Array:
 		"poly":
 			out.append(["level", "Уровень", 80.0])
 			out.append(["score", "Опыт", 70.0])
+		"trek": out.append(["parts", "Запчасти", 90.0])
 		"siege":
 			if not grouped():
 				out.append(["wins", "Победы", 76.0])
@@ -149,6 +150,7 @@ func value(id: int, key: String) -> String:
 		"lives": return str(maxi(0, int(a.lives.get(id, 0))))
 		"level": return str(int(a.level.get(id, 1)))
 		"score": return str(int(a.score.get(id, 0)))
+		"parts": return str(int(a.trek.parts.get(id, 0)))
 		"coins": return str(int(a.siege.coins.get(id, 0)))
 		"tour": return str(int(game.tour.points[id])) if game.tour.points.has(id) else "—"   # помощник без очков
 		"ping":
@@ -175,7 +177,7 @@ func order() -> Array:
 		var k := float(game.recap.kills.get(id, 0)) * 1e5 + float(game.recap.dmg.get(id, 0.0))
 		match _sub():
 			"ffa", "poly": return (_wins(id) if _sub() == "ffa" else 0) * 1e12 + float(game.arena.score.get(id, 0)) * 1e7 + k * 0.001
-			"coop": return k
+			"coop", "trek": return k
 			"siege": return (0 if grouped() else _wins(id)) * 1e12 + float(game.recap.obj.get(id, 0)) * 1e9 + k
 		var own := float(game.recap.obj.get(id, 0)) if grouped() else float(_wins(id)) * 1000.0
 		if game.hill.on and not grouped():
@@ -235,6 +237,7 @@ func _goal() -> String:
 		"coop":
 			var waves: int = game.rules.lim("waves", 0)
 			return tr("Волна %d") % maxi(1, a.wave) + (tr(" из %d") % waves if waves > 0 else "")
+		"trek": return tr("Акт %d") % a.trek.act + (tr(" из %d") % a.trek.acts if a.trek.acts > 0 else "")
 		"siege": return tr("Раунд %d") % a.siege.round_no + _wins_goal(a.siege.wins_needed())
 		"ffa":
 			if a.rounds_mode:

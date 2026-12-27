@@ -12,6 +12,8 @@ const QUESTS := [
 	["q_cards", "Возьмите %d карточек", "card", 8, 50, ""],
 	["q_ability", "Используйте способность %d раз", "ability", 15, 40, ""],
 	["q_waves", "Отбейте %d волн в «Обороне»", "wave", 5, 60, "coop"],
+	["q_trek", "Выиграйте %d боёв в «Походе»", "trek_fight", 6, 60, "trek"],
+	["q_trek_boss", "Победите босса в «Походе»", "trek_boss", 1, 80, "trek"],
 	["q_flag", "Доставьте флаг в «Штурме»", "flag", 1, 80, "siege"],
 	["q_build", "Поставьте %d построек в «Штурме»", "build", 10, 50, "siege"],
 	["q_coins", "Соберите %d монет в «Штурме»", "coin", 40, 50, "siege"],
@@ -28,7 +30,7 @@ const QUESTS := [
 	["q_tour", "Доиграйте до конца турнир из трёх или более матчей", "tour", 1, 90, "tour"],
 ]
 ## Картинка режима в списке заданий.
-const QUEST_ICONS := {"": "deadeye", "coop": "barrier", "siege": "cls_mortar", "poly": "cls_buckshot", "football": "mode_football", "hill": "mode_hill",
+const QUEST_ICONS := {"": "deadeye", "coop": "barrier", "trek": "mode_trek", "siege": "cls_mortar", "poly": "cls_buckshot", "football": "mode_football", "hill": "mode_hill",
 	"cannon": "mode_cannon", "race": "turbo", "tour": "ach_tour"}
 ## [id, название, описание, статистика, цель, картинка]
 const ACHIEVEMENTS := [
@@ -40,7 +42,7 @@ const ACHIEVEMENTS := [
 	["a_cards50", "Коллекционер", "Возьмите 50 карточек", "card", 50, "ach_cards50"],
 	["a_syn", "Синергия", "Возьмите карточку со ★", "synergy", 1, "ach_syn"],
 	["a_modes", "Всё перепробовал", "Сыграйте в 7 разных режимов", "modes", 7, "ach_modes"],
-	["a_modes_all", "Мастер на все руки", "Сыграйте во все 11 режимов", "modes", 11, "ach_modes_all"],
+	["a_modes_all", "Мастер на все руки", "Сыграйте во все 12 режимов", "modes", 12, "ach_modes_all"],
 	["a_goal10", "Бомбардир", "Забейте 10 голов в «Футболе»", "goal", 10, "ach_goal"],
 	["a_goal_far", "Пушечный удар", "Забейте 3 гола выстрелом со своей половины поля", "goal_far", 3, "ach_goal_far"],
 	["a_hat", "Хет-трик", "Забейте три гола подряд, пока никто другой не забил", "best_goal_row", 3, "ach_hat"],
@@ -57,6 +59,9 @@ const ACHIEVEMENTS := [
 	["a_tour_clean", "Без осечек", "Будьте первым в каждом матче турнира", "tour_clean", 1, "ach_tour_clean"],
 	["a_wave10", "Стена", "Доживите до 10-й волны в «Обороне»", "best_wave", 10, "armor"],
 	["a_wave20", "Несокрушимые", "Доживите до 20-й волны", "best_wave", 20, "barrier"],
+	["a_trek", "Дошли до конца", "Пройдите поход из трёх актов", "trek_win", 1, "ach_trek"],
+	["a_trek_solo", "Один в поле воин", "Пройдите три акта «Похода» в одиночку", "trek_solo", 1, "ach_trek_solo"],
+	["a_trek_clean", "Все вернулись", "Пройдите три акта «Похода», не потеряв ни одного танка", "trek_clean", 1, "ach_trek_clean"],
 	["a_poly30", "Эволюция", "30 уровень в «Полигоне»", "best_poly", 30, "pc_star"],
 	["a_poly45", "Вершина", "45 уровень в «Полигоне»", "best_poly", 45, "pc_titan"],
 	["a_flag1", "Похититель", "Доставьте флаг в «Штурме»", "flag", 1, "ach_flag1"],
@@ -64,7 +69,7 @@ const ACHIEVEMENTS := [
 	["a_build50", "Строитель", "Поставьте 50 построек", "build", 50, "ab_wall"],
 ]
 const ACH_XP := 40
-const MODE_NAMES := {"duel": "Дуэль", "teams": "2 на 2", "ffa": "Раунды", "arena": "Арена", "coop": "Оборона", "poly": "Полигон", "siege": "Штурм", "race": "Гонки", "football": "Футбол", "hill": "Царь горы", "cannon": "Канонада"}
+const MODE_NAMES := {"duel": "Дуэль", "teams": "2 на 2", "ffa": "Раунды", "arena": "Арена", "coop": "Оборона", "poly": "Полигон", "siege": "Штурм", "race": "Гонки", "football": "Футбол", "hill": "Царь горы", "cannon": "Канонада", "trek": "Поход"}
 
 const SAVE_EVERY := 3.0
 
@@ -225,6 +230,17 @@ func match_end(won: bool, rated: bool = true) -> void:
 	Profile.save()
 
 
+## Поход пройден. Короткий (меньше трёх актов) достижений не даёт.
+func trek_done(acts: int, solo: bool, clean: bool) -> void:
+	if acts < 3:
+		return
+	event("trek_win")
+	if solo:
+		event("trek_solo")
+	if clean:
+		event("trek_clean")
+
+
 # ---------- Рейтинг и друзья ----------
 ## Рейтинг по системе Эло (старт 1000) меняется только в матчах против живых игроков.
 ## Каждый считает свой рейтинг сам по рейтингам соперников из лобби.
@@ -241,7 +257,7 @@ func _rate_match(won: bool) -> void:
 		if pid <= 0 or pid == me or not game.profiles.has(pid):
 			continue
 		var same: bool = my_team != -999 and int(game.teams.get(pid, -998)) == my_team
-		if game.mode == "arena" and game.arena.submode == "coop":
+		if game.mode == "arena" and game.arena.pve():
 			same = true
 		(mates if same else opp).append(pid)
 	for pid in opp + mates:

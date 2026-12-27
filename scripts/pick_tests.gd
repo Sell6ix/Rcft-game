@@ -1,7 +1,7 @@
 extends Node
-## Отладка: `--pick-test` — что происходит между раундами: короткий повтор гибели, чужой выбор карточек,
+## Отладка: `--pick-test` — что происходит между раундами: кто уничтожил, чужой выбор карточек,
 ## ленточки на карточках и защита после оглушения в «Гонках». `--pick-test=shots` — ещё и снимки в /tmp/pick.
-## `godot --headless --fixed-fps 60 -- --pick-test --killcam-test`
+## `godot --headless --fixed-fps 60 -- --pick-test`
 
 var game: Node
 var fails := 0
@@ -46,7 +46,7 @@ func start(bots: int) -> void:
 	await until(func(): return game.phase == game.Phase.FIGHT, 6.0)
 	for id in game.tanks:
 		game.tanks[id].use_ai = false
-	await wait(3.2)   # чтобы набралась история для повтора
+	await wait(0.3)
 
 
 func run() -> void:
@@ -63,17 +63,20 @@ func run() -> void:
 	ok("нет пары — нет ленточки", Cards.synergy_step("boom", ["mag"]).is_empty())
 	ok("синергия уже взята", Cards.synergy_step("boom", ["frost", "boom", "syn_blizzard"]).is_empty())
 
-	# --- последняя гибель раунда: повтор короткий, потом выбор ---
+	# --- последняя гибель раунда: видно, кто уничтожил, и без задержки выбор ---
 	await start(1)
 	await shot("start")
 	game.host_damage(me, 9999.0, a)
-	ok("повтор начался", await until(func(): return game.killcam.active, 1.0))
+	await wait(0.3)
+	ok("видно, кто уничтожил", game.death_label.text.contains(game._spec_name(a)), game.death_label.text)
+	await shot("killer")
 	var t := 0.0
-	while game.killcam.active and t < 10.0:
+	while not game.card_screen_open() and t < 10.0:
 		t += get_process_delta_time()
 		await get_tree().process_frame
-	ok("повтор последней гибели до 3,3 с", t < 3.3, "%.2f с" % t)
-	ok("после повтора открылся выбор", await until(func(): return game.card_screen_open(), 1.0))
+	ok("выбор не позже 1,6 с после гибели", t + 0.3 < 1.6, "%.2f с" % (t + 0.3))
+	await wait(0.1)
+	ok("на экране карточек надписи о гибели нет", game.death_label.text == "")
 	await wait(1.2)
 	var opts: Array = game._cs_opts.duplicate()
 	game._card_screen_choose(0)
@@ -82,18 +85,17 @@ func run() -> void:
 	await wait(0.6)
 	await shot("arrow")
 
-	# --- гибель в середине раунда: повтор длинный, но выбор карточек его поторопит ---
+	# --- гибель в середине раунда: бой идёт дальше, надпись на месте, в новом раунде её нет ---
 	await start(2)
 	game.host_damage(me, 9999.0, a)
-	await until(func(): return game.killcam.active, 1.0)
-	ok("пока бой идёт, повтор полный", is_equal_approx(game.killcam._t1 - game.killcam._t0, game.killcam.PLAY_LEN) or game.killcam._hold == game.killcam.HOLD)
+	await wait(1.0)
+	ok("бой идёт, видно, кто уничтожил", game.phase == game.Phase.FIGHT and game.death_label.text.contains(game._spec_name(a)), game.death_label.text)
 	game.host_damage(b, 9999.0, a)
-	await until(func(): return game.phase == game.Phase.PICK, 3.0)
-	t = 0.0
-	while game.killcam.active and t < 10.0:
-		t += get_process_delta_time()
-		await get_tree().process_frame
-	ok("выбор ждёт повтора не дольше 2 с", t < 2.1, "%.2f с" % t)
+	await until(func(): return game.card_screen_open(), 3.0)
+	game._card_screen_choose(0)
+	await until(func(): return game.phase == game.Phase.COUNTDOWN, 4.0)
+	await wait(0.1)
+	ok("в новом раунде надписи нет", game.death_label.text == "" and game.killer_id == 0)
 
 	# --- победитель видит чужой выбор ---
 	await start(2)
