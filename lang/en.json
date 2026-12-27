@@ -1591,5 +1591,13 @@
  "Не хватает жетонов: %d. Их дают матчи, задания дня и достижения.": "Tokens missing: %d. Matches, daily quests and achievements give them.",
  "Купить за %d": "Buy for %d",
  "После покупки останется жетонов: %d": "Tokens left after buying: %d",
- "Неоновая": "Neon"
+ "Неоновая": "Neon",
+ "Кнопка с облачком вверху — фразы и смайлики для соперников.": "The bubble button at the top — phrases and emotes for your rivals.",
+ "Нажмите «Назад» ещё раз, чтобы выйти из игры": "Press Back again to quit",
+ "Занос": "Drift",
+ "Предмет": "Item",
+ "Повернуть": "Rotate",
+ "Проехать": "Drive",
+ "Угол": "Angle",
+ "Сила": "Power"
 }

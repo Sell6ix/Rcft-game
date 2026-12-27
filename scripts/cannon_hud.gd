@@ -50,7 +50,7 @@ func kinds() -> Array:
 
 func _layout() -> void:
 	var list := kinds()
-	_cell = clampf((size.x - 24.0 - SIDE - FIRE_W - 34.0) / maxf(1.0, list.size()) - GAP, 34.0, CELL)
+	_cell = clampf((size.x - 24.0 - SIDE - FIRE_W - 34.0) / maxf(1.0, list.size()) - GAP, 34.0, 66.0 if mode.game.ControlsScript.touch else CELL)
 	var w := 14.0 + SIDE + list.size() * (_cell + GAP) + 8.0 + FIRE_W + 12.0
 	_panel = Rect2((size.x - w) / 2.0, size.y - H - 8.0, w, H)
 	_cells.clear()
@@ -62,6 +62,21 @@ func _layout() -> void:
 	_hit.position = _panel.position
 	_hit.size = _panel.size
 	_hit.visible = mode.can_prepare()
+
+
+## Касание (координаты экрана). true — попали в панель.
+func touch_tap(screen: Vector2) -> bool:
+	var p := get_global_transform_with_canvas().affine_inverse() * screen
+	if not _hit.visible or not _panel.grow(6.0).has_point(p):
+		return false
+	if mode.blocked():
+		return true
+	if _fire.grow(8.0).has_point(p):
+		mode.fire()
+	for k in _cells:
+		if _cells[k].grow(GAP / 2.0 + 1.0).has_point(p):
+			mode.pick(k)
+	return true
 
 
 func _on_input(ev: InputEvent) -> void:
@@ -158,7 +173,7 @@ func _draw_cell(k: String, r: Rect2, sel: bool, no: int) -> void:
 		Art.draw_part(self, part, r.position + Vector2(_cell / 2.0, 25.0), -0.5, 1.75, Color.WHITE, 0.0, false, mod)
 	else:
 		draw_circle(r.position + Vector2(_cell / 2.0, 25.0), 12.0, col * mod)
-	if no <= 10 and not mode.game.ControlsScript.pad:
+	if no <= 10 and not mode.game.ControlsScript.pad and not mode.game.ControlsScript.touch:
 		_text(r.position + Vector2(5, 14), str(no % 10), 11, Color(1, 1, 1, 0.45))
 	_text(r.position + Vector2(0, 52), "∞" if n < 0 else str(n), 15, Color(1, 1, 1, 0.35 if off else 0.95), _cell - 5.0, HORIZONTAL_ALIGNMENT_RIGHT, 4)
 

@@ -23,6 +23,7 @@ static var _primary: Dictionary = {}   # действие -> клавиша, ч�
 
 
 static func setup() -> void:
+	touch = OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--touch")
 	for action in ACTIONS:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action)
@@ -202,11 +203,92 @@ const PAD_WORDS := {
 }
 
 
+static var touch := false                # играют пальцами: телефон или флаг --touch
+
+## То же самое для телефона: вместо клавиш — кнопки на экране (touch.gd).
+const TOUCH_WORDS := {
+	"ru": [
+		["WASD — езда · мышь — прицел · ЛКМ/пробел — огонь · ПКМ/E — способность · R — перезарядка · Shift — ускорение (арена) · Tab — таблица",
+			"Левый палец — езда · правый — прицел, дотянуть до края — огонь · кнопки справа — способность, перезарядка, ускорение"],
+		["или соберите друзей в лобби (Steam / IP)", "или с друзьями в одной сети Wi-Fi"],
+		["Нет предмета · Shift в повороте — занос", "Нет предмета"],
+		["Shift в повороте — занос: держите", "Кнопка «Занос» в повороте: держите"],
+		["WASD — езда, мышь — прицел, ЛКМ — огонь", "Левый палец — езда, правый — прицел и огонь"],
+		["W / S — вперёд и назад, A / D — поворот.", "Ведите левым пальцем: танк едет туда, куда показывает стик."],
+		["Целься мышью и стреляй ЛКМ (или пробелом)", "Целься правым стиком и дотяни его до края — танк стреляет"],
+		["Выбери одну мышью", "Коснись одной и нажми «Взять»"],
+		["Нажми R —", "Нажми кнопку со стрелкой по кругу —"],
+		["ставьте ЛКМ на своей базе (ПКМ или R — повернуть стену)", "ведите пальцем по своей базе и отпустите, где строить"],
+		["ЛКМ — поставить на своей базе (в кругу), ПКМ или R — повернуть стену, ещё раз на кнопку — отмена", "ведите пальцем по своей базе и отпустите, где строить; ещё раз на кнопку — отмена"],
+		[" Колёсико мыши (G) — метка: нажать — «Сюда/Враг», держать — меню.", ""],
+		[" Колёсико мыши (G) — метка для союзников.", ""],
+		[" Колёсико (G) — метка союзникам.", ""],
+		["Клавиши 1–8 или панель слева — прокачка", "Панель слева — прокачка"],
+		[" (клавиши 1–8)", ""],
+		["(выбор — Tab или после гибели)", "(выбор — кнопка со списком вверху или после гибели)"],
+		["новый класс (Tab)", "новый класс (кнопка со списком вверху)"],
+		["Shift — ускорение за энергию", "Кнопка со стрелками — ускорение за энергию"],
+		["применяйте их ЛКМ или E (", "применяйте их большой кнопкой справа ("],
+		["Держите Tab — таблица: счёт и карточки всех игроков.", "Держите кнопку со списком вверху — таблица: счёт и карточки всех игроков."],
+		["ПКМ или E — способность (щит)", "кнопка со значком — способность (щит)"],
+		["ПКМ / E — ", ""],
+		["ПКМ или E — способность танка", "Кнопка со значком справа — способность танка"],
+		["способность с карточки: ПКМ или E", "способность с карточки: та же кнопка со значком"],
+		["[ПКМ] ", ""],
+		["ЛКМ / E — ", ""],
+		["ЛКМ / Пробел — следующий", "коснитесь экрана — следующий"],
+		["нажмите Tab коротко", "коснитесь кнопки со списком"],
+		["нажмите Tab", "кнопка со списком вверху"],
+		["(или Tab)", "(или кнопка со списком вверху)"],
+		["Улучшение ждёт выбора — Tab", "Улучшение ждёт выбора — кнопка со списком вверху"],
+		["Продолжить (Esc)", "Продолжить"],
+		["F3 — скрыть", ""],
+		["«Канонада»: зажмите левую кнопку мыши и тяните от танка — направление и сила выстрела. Пробел — огонь.\nСтрелки — точная наводка, A / D — проехать немного в свой ход, колёсико или 1–9 и 0 — снаряд.", "«Канонада»: коснитесь поля и ведите пальцем от танка — направление и сила выстрела. Огонь — красная кнопка внизу.\nКнопки «Угол» и «Сила» — точная наводка, стрелки слева — проехать немного в свой ход, снаряд выбирают внизу."],
+		["Тяните мышью от танка: направление и сила.", "Ведите пальцем от танка: направление и сила."],
+		["Нажмите на звёздочку на карточке режима", "Коснитесь звёздочки на карточке режима"],
+		["(ПКМ)", ""],
+		["Пробел", ""],
+	],
+	"en": [
+		["WASD — drive · mouse — aim · LMB/space — fire · RMB/E — ability · R — reload · Shift — boost (arena) · Tab — scoreboard",
+			"Left thumb — drive · right thumb — aim, pull to the edge — fire · buttons on the right — ability, reload, boost"],
+		["or gather friends in a lobby (Steam / IP)", "or with friends on the same Wi-Fi"],
+		["No item · Shift in a turn", "No item"],
+		["WASD — drive, mouse — aim, LMB — fire", "Left thumb — drive, right thumb — aim and fire"],
+		["W / S — forward and back, A / D — turn.", "Slide your left thumb: the tank drives where the stick points."],
+		["Aim with the mouse and fire with LMB (or space)", "Aim with the right stick and pull it to the edge to fire"],
+		["Pick one with the mouse", "Tap one and press Take"],
+		["Press R to", "Tap the round arrow button to"],
+		["place it with LMB on your base (RMB or R — rotate wall)", "drag on your base and release where to build"],
+		["LMB — place on your base (in the circle), RMB or R — rotate wall, click the button again — cancel", "drag on your base and release where to build; tap the button again — cancel"],
+		[" Mouse wheel (G) — ping: tap — «Here/Enemy», hold — menu.", ""],
+		["Keys 1–8 or the left panel — upgrade", "Left panel — upgrade"],
+		[" (keys 1–8)", ""],
+		["RMB / E — ", ""],
+		["[RMB] ", ""],
+		["LMB / E — ", ""],
+		["LMB / Space", "tap the screen"],
+		["RMB or E", "the icon button"],
+		["LMB or E", "the big button on the right"],
+		["Resume (Esc)", "Resume"],
+		["F3 — hide", ""],
+		["Tab", "the list button"],
+		["Shift", "the arrows button"],
+		["Drag the mouse from your tank to set direction and power.", "Drag from your tank to set direction and power."],
+		["Click the star on a mode card", "Tap the star on a mode card"],
+		["hold the left mouse button and drag away from the tank: direction and power. Space — fire.\nArrows — fine aim, A / D — drive a little on your turn, wheel or 1–9 and 0 — shell.", "touch the field and drag away from the tank: direction and power. Fire is the red button below.\nAngle and Power buttons — fine aim, arrows on the left — drive a little on your turn, pick a shell below."],
+		["(RMB)", ""],
+		["Space", ""],
+	],
+}
+
+
 ## Перевод подсказки с названиями кнопок под то, чем сейчас играют.
 static func kt(text: String) -> String:
 	var t := str(TranslationServer.translate(text))
-	if not pad:
+	if not pad and not touch:
 		return t
-	for w in PAD_WORDS["en" if TranslationServer.get_locale().begins_with("en") else "ru"]:
+	var words: Dictionary = PAD_WORDS if pad else TOUCH_WORDS
+	for w in words["en" if TranslationServer.get_locale().begins_with("en") else "ru"]:
 		t = t.replace(w[0], w[1])
 	return t

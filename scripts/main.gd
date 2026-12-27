@@ -91,6 +91,7 @@ const MapEditorScript := preload("res://scripts/editor.gd")
 const ControlsScript := preload("res://scripts/controls.gd")
 const SettingsScript := preload("res://scripts/settings.gd")
 const ProgressScript := preload("res://scripts/progress.gd")
+const TouchScript := preload("res://scripts/touch.gd")
 const PadNavScript := preload("res://scripts/pad_nav.gd")
 const NetDiagScript := preload("res://scripts/net_diag.gd")
 const PingsScript := preload("res://scripts/pings.gd")
@@ -215,6 +216,7 @@ const OVER_FONT := 30
 var pause_panel: Control
 var settings_panel: Control
 var pad_nav: Node
+var touch: Control            # управление пальцами (touch.gd), на компьютере выключено
 var help_label: Label         # строка управления внизу меню
 var pad_aiming := false   # прицел правым стиком; движение мыши возвращает прицел мышью
 var hint_panel: Control
@@ -375,6 +377,8 @@ func _ready() -> void:
 		lobby_status.text = t)
 	Net.hosting_started.connect(_on_hosting_started)
 	Net.invited.connect(_on_invited)
+	if ControlsScript.touch:
+		refresh_key_hints()
 	_handle_cmdline()
 	_show_menu("")
 
@@ -704,6 +708,13 @@ func _handle_cmdline() -> void:
 			ct.game = self
 			add_child(ct)
 			ct.call_deferred("run" if a == "--cards-test" else "demo")
+		elif a == "--touch-test" or a.begins_with("--touch-test="):
+			var tt: Node = load("res://scripts/touch_tests.gd").new()
+			tt.game = self
+			tt.only = a.substr(13)
+			tt.shots = OS.get_cmdline_user_args().has("--touch-shots")
+			add_child(tt)
+			tt.call_deferred("run")
 		elif a == "--pad-test" or a.begins_with("--pad-test="):
 			# проверка геймпада: все экраны и режимы проходятся только событиями геймпада
 			Profile.persist = false
@@ -5247,9 +5258,10 @@ func _fit_ui_root() -> void:
 	if hud != null:
 		var k := s / sm
 		hud.set_anchors_preset(Control.PRESET_TOP_LEFT)
-		hud.position = Vector2.ZERO
+		var side: Vector2 = TouchScript.side_margins(vs) / sm   # вырез камеры и скруглённые углы телефона
+		hud.position = Vector2(side.x, 0.0)
 		hud.scale = Vector2(k, k)
-		hud.size = ui.size / k
+		hud.size = Vector2(ui.size.x - side.x - side.y, ui.size.y) / k
 
 
 var fps_label: Label
@@ -5629,6 +5641,8 @@ func _refresh_poly_panel() -> void:
 		b.text = "%d  %-18s %s" % [i + 1, tr(arena.poly.STATS[i][1]), bar]
 		b.disabled = pts <= 0 or n >= arena.poly.STAT_MAX
 	poly_rows[9].visible = arena.poly.can_rebuild(me)
+	if ControlsScript.touch:
+		poly_panel.visible = pts > 0 or poly_rows[9].visible   # на телефоне место дороже: видна, когда есть что нажать
 
 
 func _cards_text(id: int) -> String:
@@ -5744,6 +5758,33 @@ func _card_box(parent: Control, sep: int, min_w := 420) -> VBoxContainer:
 	return box
 
 
+## Телефон: внизу лежат пальцы, поэтому списки и панели переезжают наверх, а кнопки прокачки крупнее.
+func _phone_layout() -> void:
+	touch = TouchScript.new()
+	touch.name = "Touch"
+	touch.game = self
+	hud.add_child(touch)
+	hud.move_child(touch, 0)
+	for l in [cards_left, cards_right]:
+		l.anchor_top = 0.0
+		l.anchor_bottom = 0.0
+		l.offset_top = 84.0
+		l.offset_bottom = 320.0
+		l.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	siege_panel.anchor_top = 0.0
+	siege_panel.anchor_bottom = 0.0
+	siege_panel.offset_top = 78.0
+	siege_panel.offset_bottom = 188.0
+	poly_panel.anchor_top = 0.0
+	poly_panel.anchor_bottom = 0.0
+	poly_panel.grow_vertical = Control.GROW_DIRECTION_END
+	poly_panel.offset_top = 146.0
+	poly_panel.offset_bottom = 146.0
+	for i in range(1, poly_rows.size()):
+		poly_rows[i].custom_minimum_size = Vector2(300, 36)
+		poly_rows[i].add_theme_font_size_override("font_size", 16)
+
+
 func _build_ui() -> void:
 	ui_layer = CanvasLayer.new()
 	add_child(ui_layer)
@@ -5769,7 +5810,7 @@ func _build_ui() -> void:
 	title.size = Vector2(600, 74)
 	menu_panel.add_child(title)
 	var sub := _make_label(18)
-	sub.text = "выберите режим — сыграть одному с ботами, или соберите друзей в лобби (Steam / IP)"
+	sub.text = ControlsScript.kt("выберите режим — сыграть одному с ботами, или соберите друзей в лобби (Steam / IP)")
 	sub.modulate = Color(1, 1, 1, 0.65)
 	sub.position = Vector2(0, 76)
 	sub.size = Vector2(1280, 26)
@@ -5837,10 +5878,12 @@ func _build_ui() -> void:
 	var online := _bar_button("Играть онлайн", 170, Color("3fae5a"), _quick_play)
 	online.tooltip_text = "Быстрый матч «Раунды» с другими игроками через Steam.\nЕсли никого нет — сразу играете с ботами, а люди заменяют ботов по ходу игры."
 	bar.add_child(online)
+	online.visible = not Profile.on_phone()   # Steam на телефоне нет
 	steam_host_btn = _bar_button("Steam: лобби с друзьями", 230, Color("ff8a3d"), func() -> void:
 		Net.leave()
 		Net.host_steam())
 	bar.add_child(steam_host_btn)
+	steam_host_btn.visible = not Profile.on_phone()
 	bar.add_child(_bar_button("Игра по IP", 130, Color(0.2, 0.24, 0.3), func() -> void: ip_panel.visible = true))
 	bar.add_child(_bar_button("Гараж", 110, Color(0.2, 0.24, 0.3), _show_garage))
 	bar.add_child(_bar_button("Редактор", 120, Color(0.2, 0.24, 0.3), _open_editor))
@@ -6351,6 +6394,8 @@ func _build_ui() -> void:
 		UiFit.frame(pnl)
 	UiFit.pin_children(hud)
 	UiFit.pin_children(siege_panel)
+	if ControlsScript.touch:
+		_phone_layout()
 	editor.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	editor.offset_left = -640
 	editor.offset_top = -360

@@ -3,17 +3,25 @@ extends Node
 ## Версия игры: у всех игроков в лобби должна совпадать (иначе хост не пустит).
 ## Повышать при каждой новой сборке: X.Y.Z — Y для новых режимов/механик, Z для правок.
 const GAME_VERSION := "0.23.0"
+const ANDROID_BUILD := 1            # номер пробной сборки для телефона; вместе с version/code в export_presets.cfg
 const BUILD_DATE := "27.12.2026"
 var sent_version := GAME_VERSION   # отладка: --fake-version=X
 
 
 ## На Steam Deck экран 7 дюймов: интерфейс боя по умолчанию крупнее (Steam ставит эту переменную сам).
 static func default_ui_scale() -> float:
+	if on_phone():
+		return 1.1
 	return 1.2 if OS.get_environment("SteamDeck") == "1" else 1.0
 
 
+## Телефон: первый запуск — с упрощёнными эффектами и 60 кадрами, чтобы не грелся (меняется в настройках).
+static func on_phone() -> bool:
+	return OS.has_feature("mobile")
+
+
 func version_text() -> String:
-	return "v%s (%s)" % [GAME_VERSION, BUILD_DATE]
+	return "v%s (%s)" % [GAME_VERSION, BUILD_DATE] + (" · Android, проба %d" % ANDROID_BUILD if on_phone() else "")
 
 ## Локальный профиль: ник, цвет, раскраска, опыт и открытые карточки/классы/раскраски.
 ## Хранится в user://profile.cfg.
@@ -126,6 +134,10 @@ var last_match: Dictionary = {}   # куда вернуться после об�
 
 
 func _ready() -> void:
+	if on_phone():
+		fps_cap = 60
+		fx_low = true
+		ui_scale = default_ui_scale()
 	var cfg := ConfigFile.new()
 	if cfg.load(PATH) == OK:
 		nickname = cfg.get_value("p", "nickname", "")
@@ -150,9 +162,9 @@ func _ready() -> void:
 		mutator_on = cfg.get_value("s", "mutator_opt", false)   # старый ключ mutator_on был включён у всех сам по себе
 		rules = load("res://scripts/rules.gd").clean(cfg.get_value("s", "rules", {}))
 		lang = str(cfg.get_value("s", "lang", "ru"))
-		fps_cap = int(cfg.get_value("s", "fps_cap", 0))
+		fps_cap = int(cfg.get_value("s", "fps_cap", fps_cap))
 		vsync = bool(cfg.get_value("s", "vsync", true))
-		fx_low = bool(cfg.get_value("s", "fx_low", false))
+		fx_low = bool(cfg.get_value("s", "fx_low", fx_low))
 		shake_on = bool(cfg.get_value("s", "shake_on", true))
 		show_fps = bool(cfg.get_value("s", "show_fps", false))
 		killcam_on = bool(cfg.get_value("s", "killcam_on", true))
