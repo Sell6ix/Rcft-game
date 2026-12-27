@@ -719,7 +719,7 @@ func _show_gp_table() -> void:
 	_gp_label.text = "\n".join(lines)
 	_gp_panel.reset_size()
 	var vp: Vector2 = game.get_viewport().get_visible_rect().size
-	_gp_panel.position = Vector2((vp.x - _gp_panel.size.x) / 2.0, vp.y * 0.18)
+	_gp_panel.position = Vector2((vp.x - _gp_panel.size.x) / 2.0, (vp.y - 210.0) / 2.0 + 40.0)   # под надписью, кто выиграл заезд (center_label)
 	_gp_panel.visible = true
 
 

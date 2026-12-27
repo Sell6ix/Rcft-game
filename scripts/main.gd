@@ -1714,6 +1714,8 @@ func _process(delta: float) -> void:
 			death_label.text = arena.trek.death_text()
 		if death_label.text != "" and spec_id != 0 and tanks.has(spec_id):
 			death_label.text += ControlsScript.kt("\nНаблюдение: %s · ЛКМ / Пробел — следующий") % _spec_name(spec_id)
+	elif mode == "arena":
+		death_label.text = ""   # раунд окончен: посередине уже итог
 	_update_arena_card_screen()
 
 
