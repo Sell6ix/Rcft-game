@@ -401,6 +401,13 @@ func test_coop() -> void:
 	game.debug_god = false
 	game.arena._respawn_at.clear()
 	for id in game.arena._coop_humans():
+		if id != 1:
+			game.arena.rpc_remove_enemy(id)   # остался один: проверяем запасной танк
+	game.arena.coop_spare = 1
+	game.host_damage(1, 1e7, 0)
+	ok("оборона: запасной танк вернул одиночку", game.tanks[1].dead and await until(func(): return not game.tanks[1].dead, 10.0) and game.arena.active and game.arena.coop_spare == 0)
+	game.tanks[1].protect_left = 0.0
+	for id in game.arena._coop_humans():
 		game.host_damage(id, 1e7, 0)
 	if await over(30.0):
 		ok("оборона: проиграно — продолжать нечего", not game.continue_btn.visible and game.over_label.text.begins_with("Оборона пала"))
