@@ -4,6 +4,8 @@ extends Button
 const TankScript := preload("res://scripts/tank.gd")
 const Look := preload("res://scripts/look.gd")
 const LookFx := preload("res://scripts/look_fx.gd")
+const Pal := preload("res://scripts/look_pal.gd")
+const LookWin := preload("res://scripts/look_win.gd")
 const SIZE := Vector2(104, 96)
 
 var _key := ""
@@ -33,13 +35,20 @@ func setup(key: String, id: String, title: String, selected: bool) -> void:
 	add_child(l)
 	if not open:
 		tooltip_text = title
-	if key in ["flash", "boom"] and id != "std":
+	if key == "win" and id == "king":
+		var win: Node2D = LookWin.new()
+		win.start(id, Color(Profile.color), 0.8)
+		win.t = 1.0
+		win.set_process(false)
+		win.position = Vector2(SIZE.x / 2, 62)
+		add_child(win)
+	elif key in ["flash", "boom"] and id != "std" or key == "win" and id not in ["std", "spin", "dance"]:
 		var fx: Node2D = LookFx.new()
 		seed(hash(id))
-		fx.start(id, Color(Profile.color), key == "boom", 0.0, 0.55 if key == "boom" else 1.7)
+		fx.start(id, Color(Profile.color), key != "flash", 0.0, 0.55 if key != "flash" else 1.7)
 		randomize()
 		fx.still = true
-		fx.t = fx.duration * (0.3 if key == "boom" else 0.45)
+		fx.t = fx.duration * (0.3 if key != "flash" else 0.45)
 		fx.position = Vector2(SIZE.x / 2 - (26.0 if key == "flash" else 0.0), 40 if id != "ghost" else 52)
 		add_child(fx)
 
@@ -50,6 +59,23 @@ func _draw() -> void:
 	var paint := Color(Profile.color)
 	var acc := Look.accent(paint, Profile.cos)
 	match _key:
+		"pal":
+			if _id != "none":
+				Pal.draw_pal(self, c, -0.35, 2.2, paint, Profile.cos.merged({"pal": _id}, true), 0.0)
+			return
+		"win":
+			if _id == "king":
+				c.y += 14
+			draw_look(self, c, 0.9, -PI / 2 - (0.5 if _id == "dance" else 0.0), -PI / 2 + (0.5 if _id == "dance" else 0.0), paint, Profile.skin, Profile.cos, a)
+			if _id in ["spin", "dance"]:
+				for i in 2:
+					var from := i * PI + (0.4 if _id == "spin" else -0.5)
+					var to := from + (2.0 if _id == "spin" else 1.0)
+					draw_arc(c, 32.0, from, to, 16, Color(1, 1, 1, 0.8), 3.0)
+					var tip := c + Vector2.from_angle(to) * 32.0
+					var fw := Vector2.from_angle(to + PI / 2)
+					draw_colored_polygon(PackedVector2Array([tip + fw * 8.0, tip + fw.orthogonal() * 6.0, tip - fw.orthogonal() * 6.0]), Color(1, 1, 1, 0.8))
+			return
 		"flash", "boom":
 			if _id == "std":
 				Art.draw_anim(self, "fx_muzzle" if _key == "flash" else "fx_explosion", c, 0.0, 1.3 if _key == "flash" else 0.9, 0.3)
@@ -77,9 +103,11 @@ func _draw() -> void:
 		skin = _id
 	else:
 		cos[_key] = _id
+	if _key == "emblem":
+		cos["deco"] = "none"     # украшение закрыло бы эмблему
 	if _key == "body":
 		cos["rear"] = "none"
-	draw_look(self, c, 1.1 if _key == "rear" else 1.35, -PI / 2 if _key == "rear" else (0.0 if _key in ["muz", "tower"] else -0.35), 0.0 if _key in ["muz", "tower"] else -0.35, paint, skin, cos, a)
+	draw_look(self, c, 1.1 if _key == "rear" else (0.95 if _key == "glow" else 1.35), -PI / 2 if _key == "rear" else (0.0 if _key in ["muz", "tower"] else -0.35), 0.0 if _key in ["muz", "tower"] else -0.35, paint, skin, cos, a)
 
 
 ## Танк для гаража в текущем стиле графики.

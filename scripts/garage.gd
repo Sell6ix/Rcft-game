@@ -4,6 +4,7 @@ extends Node
 const Look := preload("res://scripts/look.gd")
 const UiTheme := preload("res://scripts/ui_theme.gd")
 const TileScript := preload("res://scripts/garage_tile.gd")
+const DrawScript := preload("res://scripts/garage_draw.gd")
 const STYLES := [["cartoon", "Мультяшная"], ["pixel", "Пиксельная"], ["classic", "Простая"]]
 ## Вкладка → разделы: [заголовок, ключ]. skin, emblem и exhaust берутся из списков профиля, остальное из look.gd.
 const TABS := [
@@ -12,8 +13,9 @@ const TABS := [
 	["Башня", [["Башня", "tower"], ["Цвет башни", "tower_col"], ["Ствол", "muz"]]],
 	["Раскраска", [["Раскраска", "skin"]]],
 	["Наклейки", [["Наклейка на корпусе", "decal"], ["Эмблема на башне", "emblem"]]],
-	["Украшения", [["На башне", "deco"]]],
-	["Эффекты", [["Следы", "trail"], ["Вспышка выстрела", "flash"], ["Взрыв при гибели", "boom"], ["Выхлоп при ускорении", "exhaust"]]],
+	["Рисунок", []],
+	["Украшения", [["На башне", "deco"], ["Спутник", "pal"]]],
+	["Эффекты", [["Подсветка", "glow"], ["Победа", "win"], ["Следы", "trail"], ["Вспышка выстрела", "flash"], ["Взрыв при гибели", "boom"], ["Выхлоп при ускорении", "exhaust"]]],
 	["Графика", []],
 ]
 
@@ -23,6 +25,9 @@ var tab_bar: HFlowContainer
 var slot_row: HBoxContainer
 var preview: Control
 var tab := 0
+var _canvas: Control           # холст вкладки «Рисунок»
+var _color := 5                # выбранный на ней цвет
+var _mirror := true
 
 
 func open() -> void:
@@ -51,6 +56,7 @@ func refresh() -> void:
 	match TABS[tab][0]:
 		"Цвета": _colors()
 		"Графика": _graphics()
+		"Рисунок": _drawing()
 		_:
 			for s in TABS[tab][1]:
 				_tiles(s[0], s[1])
@@ -103,6 +109,75 @@ func _colors() -> void:
 			_set_cos("num", posmod(maxi(num, 0) + d, Look.NUMBER_MAX + 1) if num >= 0 else 1)))
 
 
+## Своя эмблема. Во время рисования вкладка не пересобирается, чтобы не потерять холст и отмену.
+func _drawing() -> void:
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", 20)
+	rows.add_child(box)
+	_canvas = DrawScript.new()
+	_canvas.setup(Profile.cos["own"] if Profile.cos["own"] != "" else Look.OWN_START)
+	_canvas.color = _color
+	_canvas.mirror = _mirror
+	_canvas.painted.connect(func(s: String) -> void:
+		Profile.cos["own"] = s
+		var first: bool = Profile.cos["emblem"] != "own"
+		Profile.cos["emblem"] = "own"
+		Profile.save()
+		if first:
+			_sync_own())
+	box.add_child(_canvas)
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 12)
+	box.add_child(right)
+	right.add_child(UiTheme.section("Цвет", 17))
+	var pal := HFlowContainer.new()
+	pal.add_theme_constant_override("h_separation", 6)
+	pal.add_theme_constant_override("v_separation", 6)
+	right.add_child(pal)
+	for i in range(1, Look.OWN_COLORS.size()):
+		pal.add_child(_swatch(Look.OWN_COLORS[i], i == _color, _pick_color.bind(i)))
+	var tools := HFlowContainer.new()
+	tools.add_theme_constant_override("h_separation", 6)
+	tools.add_theme_constant_override("v_separation", 6)
+	right.add_child(tools)
+	tools.add_child(_btn("Ластик", _color == 0, true, _pick_color.bind(0)))
+	var mir := _btn("Зеркально", _mirror, true, Callable())
+	mir.toggled.connect(func(on: bool) -> void:
+		_mirror = on
+		_canvas.mirror = on
+		_canvas.queue_redraw())
+	tools.add_child(mir)
+	for a in [["Отменить", func() -> void: _canvas.step_back()], ["Очистить", func() -> void: _canvas.replace("0".repeat(Look.OWN_N * Look.OWN_N))], ["Смайлик", func() -> void: _canvas.replace(Look.OWN_START)]]:
+		var b := _btn(a[0], false, true, a[1])
+		b.toggle_mode = false
+		tools.add_child(b)
+	var show := _btn("Показывать на башне", Profile.cos["emblem"] == "own", true, Callable())
+	show.set_meta("own_show", true)
+	show.toggled.connect(func(on: bool) -> void:
+		if on and Profile.cos["own"] == "":
+			Profile.cos["own"] = _canvas.cells
+		Profile.cos["emblem"] = "own" if on else "none"
+		Profile.save())
+	right.add_child(show)
+	right.add_child(_note("Рисуйте мышью, правая кнопка стирает. Верх рисунка смотрит вперёд, туда же, куда ствол. Рисунок увидят все, с кем вы играете."))
+	if Profile.cos["deco"] != "none":
+		right.add_child(_note("Сейчас рисунок закрыт украшением на башне. Снять его можно на вкладке «Украшения»."))
+
+
+func _pick_color(i: int) -> void:
+	_color = i
+	var undo: Array = _canvas.undo
+	refresh()
+	_canvas.undo = undo
+
+
+func _sync_own() -> void:
+	for b in rows.find_children("*", "Button", true, false):
+		if b.has_meta("own_show"):
+			b.set_pressed_no_signal(true)
+
+
 func _graphics() -> void:
 	var row := _row("Графика")
 	for st in STYLES:
@@ -142,6 +217,8 @@ func _tiles(title: String, key: String) -> void:
 				Profile.save()
 				refresh()
 			else:
+				if id == "own" and Profile.cos["own"] == "":
+					Profile.cos["own"] = Look.OWN_START
 				_set_cos(key, id)
 			preview.demo(key))
 		flow.add_child(b)
@@ -202,9 +279,8 @@ func _swatch(hex: String, selected: bool, cb: Callable) -> Button:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(hex)
 	sb.set_corner_radius_all(6)
-	if selected:
-		sb.set_border_width_all(3)
-		sb.border_color = Color.WHITE
+	sb.set_border_width_all(3 if selected else 1)
+	sb.border_color = Color.WHITE if selected else Color(1, 1, 1, 0.25)
 	for st_name in ["normal", "hover", "pressed"]:
 		b.add_theme_stylebox_override(st_name, sb)
 	b.pressed.connect(cb)
@@ -219,5 +295,6 @@ func _btn(text: String, selected: bool, open_: bool, cb: Callable) -> Button:
 	b.button_pressed = selected
 	b.disabled = not open_
 	b.custom_minimum_size = Vector2(0, 34)
-	b.pressed.connect(cb)
+	if cb.is_valid():
+		b.pressed.connect(cb)
 	return b

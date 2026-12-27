@@ -70,7 +70,7 @@ const SKINS := [
 ## Эмблема на башне, цвет выхлопа, вымпел — рисуются вторым цветом.
 const EMBLEMS := [["none", "Нет"], ["star", "Звезда"], ["bolt", "Молния"], ["heart", "Сердце"], ["skull", "Череп"],
 	["crown", "Корона"], ["paw", "Лапа"], ["target", "Мишень"], ["wing", "Крылья"],
-	["moon", "Луна"], ["radiation", "Радиация"], ["diamond", "Алмаз"], ["smile", "Смайлик"], ["clover", "Клевер"], ["chevron", "Шевроны"]]
+	["moon", "Луна"], ["radiation", "Радиация"], ["diamond", "Алмаз"], ["smile", "Смайлик"], ["clover", "Клевер"], ["chevron", "Шевроны"], ["own", "Свой рисунок"]]
 const EXHAUSTS := [["fire", "Огонь"], ["blue", "Плазма"], ["green", "Кислота"], ["purple", "Фиолет"], ["rainbow", "Радуга"], ["pink", "Розовый"], ["white", "Пар"], ["smoke", "Копоть"]]
 const LOOK_SLOTS := 3
 const Look := preload("res://scripts/look.gd")
@@ -305,7 +305,10 @@ func public_info() -> Dictionary:
 
 ## Внешний вид для других игроков (передаётся в лобби).
 func cosmetics() -> Dictionary:
-	return cos.duplicate()
+	var c := cos.duplicate()
+	if c["emblem"] != "own":
+		c["own"] = ""   # не показан — незачем и отправлять
+	return c
 
 
 func _store_look() -> void:

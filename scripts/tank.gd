@@ -4,6 +4,7 @@ extends CharacterBody2D
 ## В режиме «Арена» танк растёт с уровнем и тянет за собой вагоны-турели.
 
 const Look := preload("res://scripts/look.gd")
+const PalScript := preload("res://scripts/look_pal.gd")
 const BASE_RADIUS := 18.0
 const WAGON_SPACING := 30.0
 const WAGON_COOLDOWN := 1.6
@@ -15,6 +16,7 @@ var display_name := ""
 var marker := -1            # значок-фигура для режима дальтоников (game.team_marker)
 var skin := "plain"
 var cos: Dictionary = {}     # второй цвет, эмблема, выхлоп, вымпел (из профиля)
+var win_fx: Node2D           # идёт анимация победы (look_win.gd)
 var color := Color.WHITE
 var st: Dictionary = {}
 var hp := 100.0
@@ -198,6 +200,12 @@ func _ready() -> void:
 	_shape.radius = radius
 	cs.shape = _shape
 	add_child(cs)
+	_add_pal()
+
+
+func _add_pal() -> void:
+	if str(cos.get("pal", "none")) != "none":
+		add_child(PalScript.new())
 
 
 func is_local() -> bool:
@@ -976,7 +984,8 @@ func _draw_body() -> void:
 			draw_line(Vector2.ZERO, Vector2.RIGHT.rotated(turret_angle - rotation) * 30.0, body_col.darkened(0.45), 7.0)
 			draw_circle(Vector2.ZERO, 11, body_col.darkened(0.45), false, 2.0)
 		else:
-			draw_hull(self, body_col, skin, st.get("class", ""), turret_angle - rotation, float(st.get("bullet_size", 5.0)), {} if dead else cos, Transform2D(0.0, Vector2(size_k, size_k), 0.0, Vector2.ZERO))
+			var pose := win_pose()
+			draw_hull(self, body_col, skin, st.get("class", ""), turret_angle - rotation + pose.y, float(st.get("bullet_size", 5.0)), {} if dead else cos, Transform2D(pose.x, Vector2(size_k, size_k), 0.0, Vector2.ZERO))
 	if dead:
 		return
 	# дальше рисуем без поворота корпуса
@@ -1166,7 +1175,13 @@ func _draw_sprites(body_col: Color) -> void:
 			opt.merge({"hull": "hull_mini", "hk": 1.0 / 0.7}, true)
 		if Art.has_part("turret_mini"):
 			opt.merge({"turret": "turret_mini", "tk": 1.0 / 0.7}, true)
-	Look.draw_tank(self, Vector2.ZERO, 0.0, turret_angle - rotation, rotation, size_k, paint, skin, cos, dead, opt)
+	var pose := win_pose()
+	Look.draw_tank(self, Vector2.ZERO, pose.x, turret_angle - rotation + pose.x + pose.y, rotation, size_k, paint, skin, cos, dead, opt)
+
+
+## Поворот корпуса и башни в анимации победы (только картинка).
+func win_pose() -> Vector2:
+	return win_fx.pose() if is_instance_valid(win_fx) and not dead else Vector2.ZERO
 
 
 ## Спрайты класса; чего у класса нет, то остаётся своим.
@@ -1183,6 +1198,7 @@ static func class_parts(cls: String) -> Dictionary:
 ## «Простая» графика: корпус и башня фигурами (спрайты — Look.draw_tank).
 ## ci — на чём рисовать, xf — место танка на нём, local_turret — угол башни относительно корпуса.
 static func draw_hull(ci: CanvasItem, body_col: Color, p_skin: String, cls: String, local_turret: float, bullet_size: float, p_cos: Dictionary = {}, xf := Transform2D.IDENTITY) -> void:
+	Look.draw_glow(ci, xf.origin, xf.get_rotation(), xf.get_scale(), body_col, p_cos)
 	ci.draw_set_transform_matrix(xf)
 	var acc := Look.accent(body_col, p_cos)
 	if p_skin == "gold":
@@ -1228,7 +1244,7 @@ static func draw_hull(ci: CanvasItem, body_col: Color, p_skin: String, cls: Stri
 		ci.draw_line(Vector2(-12, -8), Vector2(-4, -8), Color(1, 1, 1, 0.6), 2.0)
 	var em := str(p_cos.get("emblem", "none"))
 	if em != "none":
-		Look.draw_emblem(ci, em, Look.accent2(body_col, p_cos), local_turret)
+		Look.draw_emblem(ci, em, Look.accent2(body_col, p_cos), local_turret, str(p_cos.get("own", "")))
 	Look.draw_flat_deco(ci, p_cos, acc, local_turret, xf)
 
 

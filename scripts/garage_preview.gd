@@ -4,11 +4,14 @@ extends Control
 const Tile := preload("res://scripts/garage_tile.gd")
 const Look := preload("res://scripts/look.gd")
 const LookFx := preload("res://scripts/look_fx.gd")
+const LookWin := preload("res://scripts/look_win.gd")
+const Pal := preload("res://scripts/look_pal.gd")
 const K := 2.7
 var t := 0.0
 var _exhaust := 0.0      # сколько ещё показывать выхлоп
 var _rot := 0.0
 var _tur := 0.0
+var _win: Node2D
 
 
 func _process(delta: float) -> void:
@@ -23,6 +26,13 @@ func _process(delta: float) -> void:
 func demo(key: String) -> void:
 	if key == "exhaust":
 		_exhaust = 1.5
+	if key == "win" and Profile.cos[key] != "std":
+		if is_instance_valid(_win):
+			_win.queue_free()
+		_win = LookWin.new()
+		_win.start(Profile.cos[key], Color(Profile.color), 1.7)
+		add_child(_win)
+		return
 	if key not in ["flash", "boom"] or Profile.cos[key] == "std":
 		return
 	var fx: Node2D = LookFx.new()
@@ -44,4 +54,9 @@ func _draw() -> void:
 		for side in [-14.0, 14.0]:
 			for i in 3:
 				draw_circle(size / 2 + Vector2(-24.0 - i * 6.0, side).rotated(_rot) * K, (5.0 - i + randf() * 2.0) * K, Color(c, c.a * (1.0 - i * 0.3)))
-	Tile.draw_look(self, size / 2, K, _rot, _tur, Color(Profile.color), Profile.skin, Profile.cos)
+	var pose := Vector2.ZERO
+	if is_instance_valid(_win):
+		_win.position = size / 2
+		pose = _win.pose()
+	Pal.draw_pal(self, size / 2 + Vector2(92, 62), -PI / 2, 2.0, Color(Profile.color), Profile.cos, t, absf(sin(t * 9.0)) * 7.0 if is_instance_valid(_win) else 0.0)
+	Tile.draw_look(self, size / 2, K, _rot + pose.x, _tur + pose.x + pose.y, Color(Profile.color), Profile.skin, Profile.cos)

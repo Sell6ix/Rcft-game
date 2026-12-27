@@ -61,7 +61,7 @@ func info(part: String) -> Dictionary:
 
 ## Украшения танка в «простой» графике берём из мультяшной: своих картинок у неё нет.
 func _style_of(part: String) -> String:
-	if style == "classic" and part.get_slice("_", 0) in ["rear", "decal", "deco"]:
+	if style == "classic" and part.get_slice("_", 0) in ["rear", "decal", "deco", "pal", "spal", "sdeco", "srear", "sdecal"]:
 		return "cartoon"
 	return style
 
@@ -93,7 +93,8 @@ func skin_tex(part: String, skin: String, idx: int) -> Texture2D:
 			im.decompress()
 		im.convert(Image.FORMAT_RGBA8)
 	var game_size := Vector2(src.get_size()) * scale_of(part)
-	var from := (Vector2(40, 32) - pivot(part) * scale_of(part)) * 3.0
+	# у деталей вида сбоку 0,0 — земля под танком, а не середина корпуса
+	var from := (Vector2(40, 52 if part.begins_with("side_") else 32) - pivot(part) * scale_of(part)) * 3.0
 	var mask := Image.create(int(round(game_size.x * 3.0)), int(round(game_size.y * 3.0)), false, Image.FORMAT_RGBA8)
 	mask.blit_rect(m, Rect2i(Vector2i(from.round()), mask.get_size()), Vector2i.ZERO)
 	mask.resize(src.get_width(), src.get_height(), Image.INTERPOLATE_NEAREST)

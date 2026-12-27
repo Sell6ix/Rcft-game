@@ -11,11 +11,22 @@ const SLOTS := {
 	"decal": [["none", "Нет"], ["shark", "Акула"], ["eyes", "Глаза"], ["angry", "Злые глаза"], ["nose", "Острый нос"], ["marks", "Засечки"], ["cross", "Кресты"], ["patch", "Заплатки"], ["splat", "Кляксы"], ["arrows", "Стрелки"], ["paws", "Следы лап"]],
 	"deco": [["none", "Нет"], ["ears", "Ушки"], ["horns", "Рога"], ["bow", "Бантик"], ["tophat", "Цилиндр"], ["mohawk", "Ирокез"], ["santa", "Шапка Мороза"], ["halo", "Нимб"], ["duck", "Уточка"], ["flower", "Цветок"], ["goggles", "Лётные очки"], ["propeller", "Пропеллер"], ["siren", "Мигалка"]],
 	"rear": [["none", "Нет"], ["pennant", "Вымпел"], ["balloon", "Шарик"], ["fox", "Лисий хвост"], ["spare", "Запаска"], ["drums", "Бочки"], ["rockets", "Ракеты"], ["chest", "Сундук"], ["cape", "Плащ"]],
+	"glow": [["none", "Нет"], ["second", "Второй цвет"], ["third", "Третий цвет"], ["pulse", "Пульс"], ["duo", "Два цвета"], ["rainbow", "Радуга"]],
+	"pal": [["none", "Нет"], ["duck", "Утёнок"], ["cat", "Котёнок"], ["turtle", "Черепашка"], ["bee", "Пчела"], ["ufo", "Тарелка"], ["drone", "Дрон"], ["mini", "Танчик"]],
+	"win": [["std", "Обычная"], ["spin", "Волчок"], ["dance", "Танец"], ["king", "Корона"], ["firework", "Салют"], ["confetti", "Конфетти"], ["hearts", "Сердечки"], ["coins", "Монеты"]],
 	"trail": [["std", "Обычные"], ["paint", "Краска"], ["dash", "Пунктир"], ["rainbow", "Радуга"], ["fire", "Огонь"], ["paws", "Лапки"], ["hearts", "Сердечки"], ["stars", "Звёзды"], ["flowers", "Цветы"]],
 	"flash": [["std", "Обычная"], ["stars", "Звёзды"], ["hearts", "Сердечки"], ["bubbles", "Пузыри"], ["confetti", "Конфетти"], ["bolts", "Молнии"], ["ring", "Кольца дыма"]],
 	"boom": [["std", "Обычный"], ["confetti", "Конфетти"], ["hearts", "Сердечки"], ["ghost", "Привидение"], ["pixels", "Пиксели"], ["firework", "Салют"], ["coins", "Монеты"], ["bolts", "Молнии"], ["bubbles", "Пузыри"]],
 }
 const NUMBER_MAX := 99
+
+## Свой рисунок: OWN_N × OWN_N клеток строкой, клетка — номер цвета в OWN_COLORS (0 — пусто). Верх рисунка — перёд башни.
+const OWN_N := 12
+const OWN_DIGITS := "0123456789abcdef"
+const OWN_COLORS := ["", "ffffff", "b9bfcc", "6b7080", "17131d", "e0453f", "ff8a3d", "ffc83d", "8ee04a", "2f9e58", "3dd6ff", "3a6bff", "8a4dff", "ff5ad1", "ffc9a0", "8a5a34"]
+const OWN_START := "000777777000007777777700077777777770774477774477774477774477777777777777777777777777774777777477774477774477077444444770007777777700000777777000"
+static var _own_cache := {}
+static var _glow: GradientTexture2D
 
 ## Свои цвета у раскрасок, пока игрок не выбрал второй и третий сам.
 const SKIN_COLORS := {"flame": ["ff5a2a", "ffd84a"], "arctic": ["f4f8ff", "f4f8ff"], "gold": ["fff0a8", "fff0a8"], "cow": ["24222c", "24222c"]}
@@ -52,10 +63,37 @@ static func clean(c: Variant) -> Dictionary:
 	var n: Variant = c.get("num", -1)
 	if n is int or n is float:
 		out["num"] = clampi(int(n), -1, NUMBER_MAX)
+	var own: Variant = c.get("own", "")
+	out["own"] = own if own is String and own_ok(own) else ""
 	for slot in SLOTS:
 		var v := str(c.get(slot, ""))
 		out[slot] = v if has(slot, v) else str(SLOTS[slot][0][0])
 	return out
+
+
+static func own_ok(s: String) -> bool:
+	if s.length() != OWN_N * OWN_N:
+		return false
+	for ch in s:
+		if not OWN_DIGITS.contains(ch):
+			return false
+	return true
+
+
+## Рисунок картинкой; клетки увеличены, чтобы края не размывались.
+static func own_tex(s: String) -> Texture2D:
+	if not own_ok(s):
+		return null
+	if not _own_cache.has(s):
+		if _own_cache.size() > 64:
+			_own_cache.clear()
+		var im := Image.create(OWN_N, OWN_N, false, Image.FORMAT_RGBA8)
+		for i in s.length():
+			var c := OWN_DIGITS.find(s[i])
+			im.set_pixel(i % OWN_N, i / OWN_N, Color(OWN_COLORS[c]) if c > 0 else Color(0, 0, 0, 0))
+		im.resize(OWN_N * 6, OWN_N * 6, Image.INTERPOLATE_NEAREST)
+		_own_cache[s] = ImageTexture.create_from_image(im)
+	return _own_cache[s]
 
 
 ## Случайный вид из того, что открыто: {color, skin, cos}.
@@ -66,9 +104,10 @@ static func random_look() -> Dictionary:
 	var cos := {"num": randi() % (NUMBER_MAX + 1) if randf() < 0.3 else -1}
 	for slot in SLOTS:
 		cos[slot] = pick.call(SLOTS[slot])
+	cos["own"] = Profile.cos.get("own", "")   # свой рисунок случайный вид не стирает
 	cos["accent"] = Profile.ACCENTS[randi() % Profile.ACCENTS.size()]
 	cos["accent2"] = Profile.ACCENTS[randi() % Profile.ACCENTS.size()]
-	cos["emblem"] = pick.call(Profile.EMBLEMS)
+	cos["emblem"] = pick.call(Profile.EMBLEMS.filter(func(e): return e[0] != "own" or cos["own"] != ""))
 	cos["exhaust"] = pick.call(Profile.EXHAUSTS)
 	return {"color": Profile.COLORS[randi() % Profile.COLORS.size()], "skin": pick.call(Profile.SKINS.map(func(s): return [s["id"]])), "cos": cos}
 
@@ -103,6 +142,8 @@ static func draw_tank(ci: CanvasItem, pos: Vector2, rot: float, tur: float, fram
 		hull = "hull" if body == "std" else Art.part_or("hull_b_" + body, "hull")
 	var hk: float = k * float(opt.get("hk", 1.0))
 	var rear := str(cos.get("rear", "none"))
+	if extra:
+		draw_glow(ci, pos, rot, Vector2(k, k), paint, cos)
 	if extra and rear not in ["none", "pennant", "balloon"]:
 		Art.draw_part(ci, "rear_" + rear, pos, rot, k, acc, frame_rot)
 	Art.draw_part(ci, hull, pos, rot, hk, paint, frame_rot, true, mod)
@@ -139,7 +180,7 @@ static func draw_tank(ci: CanvasItem, pos: Vector2, rot: float, tur: float, fram
 		Art.draw_part(ci, "muz_" + muz, pos, tur, k, acc, frame_rot, false)
 	if str(cos.get("emblem", "none")) != "none":
 		ci.draw_set_transform(pos, tur, Vector2(k, k))
-		draw_emblem(ci, str(cos["emblem"]), accent2(paint, cos))
+		draw_emblem(ci, str(cos["emblem"]), accent2(paint, cos), 0.0, str(cos.get("own", "")))
 		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	_draw_deco(ci, str(cos.get("deco", "none")), pos, tur, k, acc, frame_rot)
 
@@ -154,6 +195,32 @@ static func _draw_skin_on(ci: CanvasItem, part: String, pos: Vector2, rot: float
 		if t:
 			ci.draw_set_transform(pos, rot, Vector2(s, s))
 			ci.draw_texture(t, -pv, skin_color(skin, i, paint, cos))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Подсветка под днищем: мягкое пятно света, в пиксельной графике — ступеньками.
+static func draw_glow(ci: CanvasItem, pos: Vector2, rot: float, k: Vector2, paint: Color, cos: Dictionary) -> void:
+	var id := str(cos.get("glow", "none"))
+	if id == "none":
+		return
+	if _glow == null:
+		_glow = GradientTexture2D.new()
+		_glow.gradient = Gradient.new()
+		_glow.gradient.offsets = PackedFloat32Array([0.0, 0.5, 0.72, 0.88, 1.0])
+		_glow.gradient.colors = PackedColorArray([Color.WHITE, Color.WHITE, Color(1, 1, 1, 0.6), Color(1, 1, 1, 0.2), Color(1, 1, 1, 0)])
+		_glow.fill = GradientTexture2D.FILL_RADIAL
+		_glow.fill_from = Vector2(0.5, 0.5)
+		_glow.fill_to = Vector2(1.0, 0.5)
+	_glow.gradient.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT if Art.style == "pixel" else Gradient.GRADIENT_INTERPOLATE_LINEAR
+	var t := Time.get_ticks_msec() / 1000.0
+	var c := accent2(paint, cos) if id == "third" else accent(paint, cos)
+	var a := 0.8
+	match id:
+		"pulse": a = 0.45 + 0.4 * sin(t * 4.0)
+		"duo": c = c.lerp(accent2(paint, cos), 0.5 + 0.5 * sin(t * 3.0))
+		"rainbow": c = Color.from_hsv(fmod(t * 0.25, 1.0), 0.75, 1.0)
+	ci.draw_set_transform(pos, rot, k)
+	ci.draw_texture_rect(_glow, Rect2(-42, -36, 84, 72), false, Color(c, a))
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
@@ -250,7 +317,15 @@ static func exhaust_color(id: String) -> Color:
 
 
 ## Эмблема поверх башни (в координатах башни, rot — её поворот).
-static func draw_emblem(ci: CanvasItem, id: String, c: Color, rot: float = 0.0) -> void:
+static func draw_emblem(ci: CanvasItem, id: String, c: Color, rot: float = 0.0, own := "") -> void:
+	if id == "own":
+		var tex := own_tex(own)
+		if tex:
+			var pts := PackedVector2Array()
+			for v in [Vector2(8, -8), Vector2(8, 8), Vector2(-8, 8), Vector2(-8, -8)]:
+				pts.append(v.rotated(rot))
+			ci.draw_colored_polygon(pts, Color.WHITE, PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]), tex)
+		return
 	var r := func(v: Vector2) -> Vector2: return v.rotated(rot)
 	var outline := Color(0, 0, 0, 0.5)
 	match id:

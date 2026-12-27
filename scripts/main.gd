@@ -31,6 +31,8 @@ const MinimapScript := preload("res://scripts/minimap.gd")
 const PreviewScript := preload("res://scripts/garage_preview.gd")
 const GarageScript := preload("res://scripts/garage.gd")
 const LookScript := preload("res://scripts/look.gd")
+const LookWinScript := preload("res://scripts/look_win.gd")
+const WinnersScript := preload("res://scripts/winners.gd")
 const LookFxScript := preload("res://scripts/look_fx.gd")
 const ModeMenuScript := preload("res://scripts/mode_menu.gd")
 ## Режимы для карточек меню: название, описание, иконка, цвет, запуск с ботами, запуск в лобби.
@@ -205,6 +207,8 @@ var _cs_gen := 0
 var _cs_ready := false
 var pick_row: HBoxContainer
 var over_panel: Control
+var recap_show: Control           # танки победителей в итогах матча
+var match_winners: Array = []
 const OVER_FONT := 30
 var pause_panel: Control
 var settings_panel: Control
@@ -841,6 +845,13 @@ func _handle_cmdline() -> void:
 			lkt.call_deferred("run")
 		elif a == "--look-demo":   # отладка: у всех танков, и у ботов, случайный вид
 			look_demo = true
+		elif a in ["--win-demo", "--over-demo"]:   # отладка: на третьей секунде боя первая команда выигрывает раунд или матч
+			get_tree().create_timer(3.0, true, false, true).timeout.connect(func() -> void:
+				wins[0] = 1
+				if a == "--win-demo":
+					rpc_round_result(0, wins)
+				else:
+					rpc_match_over(0))
 		elif a.begins_with("--garage-tab="):
 			garage.tab = clampi(int(a.substr(13)), 0, GarageScript.TABS.size() - 1)
 		elif a == "--open-garage":
@@ -1347,6 +1358,24 @@ func _spawn_look_fx(id: int, key: String, pos: Vector2, angle := 0.0) -> void:
 	fx.position = pos
 	fx.start(kind, t.color, key == "boom", angle, t.size_k)
 	fx_layer.add_child(fx)
+
+
+## Победители раунда празднуют так, как выбрали в гараже (только картинка).
+func celebrate(ids: Array) -> void:
+	for id in ids:
+		if not tanks.has(id) or tanks[id].dead:
+			continue
+		var t: Node2D = tanks[id]
+		var kind := str(t.cos.get("win", "std"))
+		if kind == "std" or is_instance_valid(t.win_fx):
+			continue
+		var fx: Node2D = LookWinScript.new()
+		fx.start(kind, t.color, t.size_k)
+		fx.z_index = 5
+		fx.tank = t
+		fx.position = t.position
+		fx_layer.add_child(fx)
+		t.win_fx = fx
 
 
 func spawn_fx(pos: Vector2, radius: float, color: Color, duration: float, filled: bool) -> void:
@@ -3845,6 +3874,8 @@ func rpc_round_result(winner: int, w: Dictionary) -> void:
 		return
 	wins = w
 	phase = Phase.ROUND_END
+	if winner != -1:
+		celebrate(team_members(winner))
 	if winner == -1:
 		center_label.text = "Ничья"
 	else:
@@ -3988,6 +4019,7 @@ func rpc_match_over(winner: int) -> void:
 	var me_won: bool = teams.get(multiplayer.get_unique_id(), -1) == winner
 	Sfx.play("victory" if me_won else "defeat")
 	over_label.text += _match_result(me_won, 15 + wins.get(teams.get(multiplayer.get_unique_id(), 0), 0) * 5 + (30 if me_won else 0), winner != -1)
+	_set_winners(team_members(winner) if winner != -1 else [])
 	_show_over("wins", int(wins.values().max()))
 	if tour.on:
 		tour.match_done()
@@ -4045,6 +4077,7 @@ func show_arena_over(order: Array) -> void:
 		draw = pt[0] == pt[1]
 	Sfx.play("victory" if won_a else "defeat")
 	over_label.text += _match_result(won_a, 10 + int(arena.score.get(me, 0)) / 8 + int(arena.kills.get(me, 0)) * 3, not draw)
+	_set_winners([] if draw or order.is_empty() or arena.submode == "siege" or (arena.submode == "poly" and arena.poly.teams_on) else [order[0]])
 	if arena.submode == "siege":
 		_show_over("wins", int(arena.siege.team_wins.max()))
 	else:
@@ -4092,6 +4125,7 @@ func show_round_over(winner: int, no: int) -> void:
 	elif rules.lim("wins", 0) > 0:
 		round_title.text += "\n" + tr("Играем до %d побед") % rules.lim("wins", 0)
 	Sfx.play("victory" if winner == me else "defeat")
+	celebrate([winner])
 	round_panel.visible = true
 	refresh_round_panel()
 	if autotest:
@@ -4153,6 +4187,7 @@ func show_rounds_final(no: int) -> void:
 	var won := int(arena.round_wins.get(me, 0)) == best
 	Sfx.play("victory" if won else "defeat")
 	over_label.text += _match_result(won, 10 + no * 12 + int(arena.round_wins.get(me, 0)) * 15, champs.size() == 1)
+	_set_winners(ids.filter(func(id): return int(arena.round_wins.get(id, 0)) == best))
 	_show_over("wins", best)
 	if autotest:
 		print("[autotest] ROUNDS FINAL ", lines)
@@ -4192,6 +4227,13 @@ func _match_result(won: bool, amount: int, rated: bool = true) -> String:
 
 
 ## Кнопки экрана итогов. key и reached — предел режима и сколько уже набрано.
+## Чьи танки празднуют в итогах матча. Итоги могут прийти и раньше, и позже победителя.
+func _set_winners(ids: Array) -> void:
+	match_winners = ids
+	if is_instance_valid(recap_show):
+		recap_show.show_ids(ids)
+
+
 func _show_over(key: String, reached: int, can_continue: bool = true) -> void:
 	var host := multiplayer.is_server()
 	rematch_btn.visible = host and not quick
@@ -6784,6 +6826,11 @@ func show_recap() -> void:
 	var title := _make_label(32)
 	title.text = tr("Итоги матча — %s") % tr(d["mode"])
 	recap_box.add_child(title)
+	recap_show = WinnersScript.new()
+	recap_show.game = self
+	recap_box.add_child(recap_show)
+	recap_show.box = recap_box
+	recap_show.show_ids(match_winners)
 	# награды — плашками в две колонки
 	var awards := GridContainer.new()
 	awards.columns = 2

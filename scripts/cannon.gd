@@ -479,6 +479,7 @@ func rpc_script(d: Dictionary, used: Dictionary) -> void:
 			t.kick()
 			var at: Vector2 = Sim.muzzle(t.position.x, t.ground_y(), t.turret_angle)
 			game.spawn_fx(at, 14.0, Color(1, 0.9, 0.6), 0.14, true)
+			game._spawn_look_fx(id, "flash", at, t.turret_angle)
 			view.smoke(at, 11.0, Color(0.93, 0.92, 0.9, 0.7))
 			Sfx.play("shot_mortar", at, 0.0)
 	if used.has(me()):
