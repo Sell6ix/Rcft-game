@@ -234,7 +234,7 @@
  "Телепорт": "Teleport",
  "СПОСОБНОСТЬ (ПКМ / E)\nпрыжок по прицелу,\nдаже сквозь стену\nперезарядка 4 с": "ABILITY (RMB / E)\njump where you aim,\neven through a wall\ncooldown 4 s",
  "Феникс": "Phoenix",
- "вместо гибели оживаете\nна месте с 50% здоровья,\nодин раз за жизнь\n−50 здоровья": "instead of dying, revive\non the spot at 50% health,\nonce per life\n−50 health",
+ "раз за жизнь оживаете\nс половиной здоровья\n−50 здоровья": "once per life, revive\nat half health\n−50 health",
  "Огненный след": "Fire Trail",
  "1 с хода без остановки —\nразгон: +20% скорости,\nза танком горит полоса": "drive 1 s nonstop:\n+20% speed and\na burning trail behind",
  "некуда": "no room",
