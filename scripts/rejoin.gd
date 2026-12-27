@@ -443,6 +443,10 @@ func summary() -> Dictionary:
 		out.merge({"lvl": a.level, "score": a.score, "kills": a.kills, "wave": a.wave, "lives": a.lives, "perm": a.perm,
 			"orbs": a.orbs_node.orbs.size() if is_instance_valid(a.orbs_node) else 0, "round_no": a.round_no, "coins": a.siege.coins, "structs": a.siege.structs.size(),
 			"poly": [a.poly.stat_lv, a.poly.classes]})
+		var bi := {}
+		for id in a.boss.info:
+			bi[id] = [a.boss.info[id]["kind"], a.boss.info[id]["act"], a.boss.info[id]["phase"]]
+		out.merge({"boss": bi, "marks": a.boss.marks.size(), "beams": a.boss.beams.size(), "link": not a.boss.link.is_empty(), "song": Sfx.wanted_music})
 	elif game.football.on:
 		out.merge({"clock": int(game.football.clock), "ball": game.football.bpos.round(), "wait": game.football.respawn_at.keys()})
 	elif game.hill.on:
