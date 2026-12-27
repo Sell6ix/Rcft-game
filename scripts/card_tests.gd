@@ -250,17 +250,36 @@ func run() -> void:
 	check("феникс: −30 здоровья", game.tanks[b].hp == 70.0)
 	game.host_poison(b, 1, 60.0)
 	game.host_damage(b, 999.0, 1)
-	check("оживает с 30%, раунд идёт, яд сброшен", not game.tanks[b].dead and absf(game.tanks[b].hp - 21.0) < 0.1 and game.phase == game.Phase.FIGHT and game._poisons.is_empty())
+	check("оживает с 30% здоровья, раунд идёт, яд сброшен", not game.tanks[b].dead and absf(game.tanks[b].hp - 21.0) < 0.1 and game.phase == game.Phase.FIGHT and game._poisons.is_empty())
 	game.host_damage(b, 999.0, 1)
-	check("секунда защиты", not game.tanks[b].dead)
-	await wait(1.1)
+	check("защита сразу после оживления", not game.tanks[b].dead)
+	await wait(1.2)
 	game.host_damage(b, 999.0, 1)
 	check("второй раз гибнет", game.tanks[b].dead)
 	await prep([], ["phoenix"])
 	game.host_damage(c, 999.0, 1)
 	game.host_damage(b, 999.0, 1)
 	await wait(0.3)
-	check("последний враг: раунд не закончен до гибели", game.phase == game.Phase.FIGHT and not game.tanks[b].phoenix_used == false)
+	check("последний враг: раунд не закончен до гибели", game.phase == game.Phase.FIGHT and game.tanks[b].phoenix_used)
+	game.tanks[b].reset_state(game.stats[b], Vector2(700, 360), 0.0)
+	check("новая жизнь — «Феникс» снова готов", not game.tanks[b].phoenix_used)
+	# отчего бы танк ни погиб: огонь, яд, зона (урон от самого себя), мина или взрыв, свой рикошет
+	for how in ["огонь", "яд", "зона", "взрыв", "свой снаряд", "после конца раунда"]:
+		await prep([], ["phoenix"])
+		var t: Node2D = game.tanks[b]
+		t.hp = 5.0
+		match how:
+			"огонь": game.host_ignite(b, 1, 40.0, 3.0)
+			"яд": game.host_poison(b, 1, 60.0)
+			"зона": game.host_damage(b, 12.0, b, true)
+			"взрыв": game.host_explosion(t.position + Vector2(10, 0), 1, 55.0, 90.0, 0)
+			"свой снаряд": game.host_damage(b, 37.0, b)
+			"после конца раунда":
+				game.phase = game.Phase.ROUND_END
+				game.host_damage(b, 37.0, 1)
+				game.phase = game.Phase.FIGHT
+		await wait(0.8)
+		check("феникс: " + how, t.phoenix_used and not t.dead and absf(t.hp - 21.0) < 0.1, t.hp)
 
 	# --- Предел мгновенного урона
 	await prep([])

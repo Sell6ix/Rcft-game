@@ -2833,6 +2833,10 @@ func _host_tick_cards(delta: float) -> void:
 var _fire_last: Dictionary = {}   # id -> где оставлен последний огонёк
 
 
+const PHOENIX_HP := 0.3       # с какой долей здоровья оживает
+const PHOENIX_SAFE := 1.0     # с неуязвимости: успеть понять, что ожил, и уйти из-под огня
+
+
 ## «Феникс»: вместо гибели танк оживает на месте. Гибель не засчитывается, раунд продолжается.
 @rpc("authority", "call_local", "reliable")
 func rpc_phoenix(id: int, hp: float) -> void:
@@ -2842,12 +2846,16 @@ func rpc_phoenix(id: int, hp: float) -> void:
 	var t: Node2D = tanks[id]
 	t.phoenix_used = true
 	t.hp = hp
-	t.protect_left = 1.0
-	spawn_fx(t.position, 70.0, Color("ff8a2a"), 0.5, true)
-	spawn_fx(t.position, 95.0, Color("ffe27a"), 0.6, false)
+	t.protect_left = PHOENIX_SAFE
+	t.phoenix_left = PHOENIX_SAFE
+	spawn_fx(t.position, 80.0, Color("ff8a2a"), 0.5, true)
+	spawn_fx(t.position, 130.0, Color("ffe27a"), 0.6, false)
 	float_text(t.position + Vector2(0, -30), "ФЕНИКС!", Color("ffb03a"))
+	Sfx.play("boom", t.position, -2.0)
 	Sfx.play("level", t.position, 0.0)
-	shake(6.0, t.position)
+	shake(12.0 if id == multiplayer.get_unique_id() else 6.0, t.position)
+	if id == multiplayer.get_unique_id():
+		flash_text("Феникс: вы ожили!", 1.2)
 
 
 ## Поджечь (карточка «Зажигалка», огненный след). Огонь подрывает яд, если у стрелка «Токсичный взрыв».
@@ -3466,8 +3474,8 @@ func host_damage(victim: int, dmg: float, attacker: int, dot: bool = false, veno
 	dmg = _burst_guard(t, dmg, attacker, dot)
 	var new_hp: float = t.hp - dmg
 	recap.on_damage(attacker, victim, minf(dmg, maxf(0.0, t.hp)))
-	if new_hp <= 0.0 and int(t.st.get("phoenix", 0)) > 0 and not t.phoenix_used and can_act():
-		rpc_phoenix.rpc(victim, float(t.st["max_hp"]) * 0.3)
+	if new_hp <= 0.0 and int(t.st.get("phoenix", 0)) > 0 and not t.phoenix_used:
+		rpc_phoenix.rpc(victim, float(t.st["max_hp"]) * PHOENIX_HP)
 		return true
 	rpc_set_hp.rpc(victim, new_hp, t.shield_left, true, venom)
 	if attacker != victim and tanks.has(attacker) and not tanks[attacker].dead:

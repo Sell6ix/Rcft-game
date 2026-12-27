@@ -16,7 +16,7 @@ const START_DUEL: Array[StringName] = [&"rpc_duel_init", &"rpc_start_round"]
 const START_ARENA: Array[StringName] = [&"rpc_arena_start"]
 const TANK_FIELDS := ["hp", "shield_left", "ammo", "reload_left", "cooldown_left", "turret_angle", "dead", "protect_left",
 	"overdrive_left", "ability_cd", "block_left", "slow_left", "slow_amt", "nitro_left", "spin_left", "adren_left",
-	"burn_left", "poison_left", "poison_pending", "reflect_left", "phoenix_used", "stamina", "wagons_lost"]
+	"burn_left", "poison_left", "poison_pending", "reflect_left", "phoenix_used", "phoenix_left", "stamina", "wagons_lost"]
 ## Что копируем из узлов игры как есть.
 const STATE := {
 	"main": ["round_num", "names", "profiles", "players", "teams", "wins", "stats", "cards_taken", "takeover"],
