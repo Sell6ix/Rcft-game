@@ -940,7 +940,7 @@ func _curb(r: Rect2) -> void:
 	var x := r.position.x
 	while x < r.end.x:
 		var wdt := minf(step, r.end.x - x)
-		var c := Color("d8443a") if k % 2 == 0 else Color("f2f2f2")
+		var c := Art.tone("d8443a") if k % 2 == 0 else Art.tone("f2f2f2")
 		draw_rect(Rect2(x, r.position.y, wdt, 9), c)
 		draw_rect(Rect2(x, r.end.y - 9, wdt, 9), c)
 		x += step
@@ -949,7 +949,7 @@ func _curb(r: Rect2) -> void:
 	var y := r.position.y
 	while y < r.end.y:
 		var hgt := minf(step, r.end.y - y)
-		var c2 := Color("d8443a") if k % 2 == 0 else Color("f2f2f2")
+		var c2 := Art.tone("d8443a") if k % 2 == 0 else Art.tone("f2f2f2")
 		draw_rect(Rect2(r.position.x, y, 9, hgt), c2)
 		draw_rect(Rect2(r.end.x - 9, y, 9, hgt), c2)
 		y += step
@@ -964,14 +964,14 @@ func _infield(r: Rect2) -> void:
 	var x := inner.position.x
 	while x < inner.end.x:
 		if k % 2 == 0:
-			draw_rect(Rect2(x, inner.position.y, minf(stripe, inner.end.x - x), inner.size.y), Color("427a45"))
+			draw_rect(Rect2(x, inner.position.y, minf(stripe, inner.end.x - x), inner.size.y), Art.tone("427a45"))
 		x += stripe
 		k += 1
 	# трибуна у верхнего края
 	var stand := Rect2(inner.position.x + inner.size.x * 0.2, inner.position.y + 20, inner.size.x * 0.6, 70)
-	draw_rect(stand, Color("5a5f6b"))
+	draw_rect(stand, Art.tone("5a5f6b"))
 	for row in 3:
-		draw_rect(Rect2(stand.position.x, stand.position.y + row * 23, stand.size.x, 3), Color("3e424b"))
+		draw_rect(Rect2(stand.position.x, stand.position.y + row * 23, stand.size.x, 3), Art.tone("3e424b"))
 	var rr := RandomNumberGenerator.new()
 	rr.seed = int(r.position.x * 13 + r.position.y * 7)
 	var cols := [Color("ff6b6b"), Color("ffd84a"), Color("5ec8ff"), Color("f2f2f2"), Color("a3ff6b"), Color("ff8a3d")]
@@ -986,14 +986,14 @@ func _infield(r: Rect2) -> void:
 	for c in [inner.position + Vector2(30, 30), Vector2(inner.end.x - 30, inner.position.y + 30), inner.end - Vector2(30, 30), Vector2(inner.position.x + 30, inner.end.y - 30)]:
 		for j in 3:
 			var tp: Vector2 = c + Vector2(j * 18 - 18, 0)
-			draw_circle(tp, 10.0, Color("1d1f24"))
-			draw_circle(tp, 4.0, Color("3a3d44"))
+			draw_circle(tp, 10.0, Art.tone("1d1f24"))
+			draw_circle(tp, 4.0, Art.tone("3a3d44"))
 	# деревья
 	for i in int(inner.get_area() / 90000.0):
 		var tp2 := Vector2(rr.randf_range(inner.position.x + 60, inner.end.x - 60), rr.randf_range(inner.position.y + 130, inner.end.y - 60))
 		draw_circle(tp2 + Vector2(6, 8), 26.0, Color(0, 0, 0, 0.2))
-		draw_circle(tp2, 26.0, Color("2d6a34"))
-		draw_circle(tp2 + Vector2(-7, -7), 14.0, Color("3f8a45"))
+		draw_circle(tp2, 26.0, Art.tone("2d6a34"))
+		draw_circle(tp2 + Vector2(-7, -7), 14.0, Art.tone("3f8a45"))
 
 
 func _draw() -> void:
@@ -1003,22 +1003,22 @@ func _draw() -> void:
 	var w := wps()
 	var sz: Vector2 = t["size"]
 	var now := Time.get_ticks_msec() / 1000.0
-	draw_rect(Rect2(Vector2.ZERO, sz), Color("3a3d44"))
+	draw_rect(Rect2(Vector2.ZERO, sz), Art.tone("3a3d44"))
 	# покрытия
 	for r in t["mud"]:
-		draw_rect(r, Color("6b4a2b"))
+		draw_rect(r, Art.tone("6b4a2b"))
 		var rr := RandomNumberGenerator.new()
 		rr.seed = int(r.position.x * 7 + r.position.y)
 		for i in int(r.get_area() / 1800.0):
-			draw_circle(r.position + Vector2(rr.randf() * r.size.x, rr.randf() * r.size.y), rr.randf_range(4, 10), Color("543820"))
+			draw_circle(r.position + Vector2(rr.randf() * r.size.x, rr.randf() * r.size.y), rr.randf_range(4, 10), Art.tone("543820"))
 	for r in t["ice"]:
-		draw_rect(r, Color("a9d8ee"))
+		draw_rect(r, Art.tone("a9d8ee"))
 		for i in int(r.size.x / 70.0):
 			var x0: float = r.position.x + 20 + i * 70
 			draw_line(Vector2(x0, r.position.y + 10), Vector2(x0 + 40, r.position.y + r.size.y * 0.4), Color(1, 1, 1, 0.5), 2.0)
 	for pd in t["pads"]:
 		var pr: Rect2 = pd[0]
-		draw_rect(pr, Color("2a2f3a"))
+		draw_rect(pr, Art.tone("2a2f3a"))
 		var dir := Vector2.RIGHT.rotated(float(pd[1]))
 		var ph := fmod(now * 2.0, 1.0)
 		for j in 3:
@@ -1028,9 +1028,9 @@ func _draw() -> void:
 			draw_polyline(PackedVector2Array([cc - dir * 10 + o, cc + dir * 12, cc - dir * 10 - o]), Color(1.0, 0.8, 0.2, a), 6.0)
 	# газон внутри ограждений
 	for r in t["walls"]:
-		draw_rect(r, Color("2f5a33"))
+		draw_rect(r, Art.tone("2f5a33"))
 		if r.size.x > 40 and r.size.y > 40:
-			draw_rect(r.grow(-9), Color("3c6e3f"))
+			draw_rect(r.grow(-9), Art.tone("3c6e3f"))
 		if r.get_area() > 100000.0:
 			_infield(r)
 		_curb(r)
@@ -1056,10 +1056,10 @@ func _draw() -> void:
 		var hw := rr2.size.length() * 0.36
 		var o2 := rd.orthogonal() * hw
 		var plate := PackedVector2Array([c0 - rd * hw + o2, c0 + rd * hw + o2, c0 + rd * hw - o2, c0 - rd * hw - o2])
-		draw_colored_polygon(plate, Color("6f7685"))
-		draw_colored_polygon(PackedVector2Array([c0 + rd * hw * 0.55 + o2, c0 + rd * hw + o2, c0 + rd * hw - o2, c0 + rd * hw * 0.55 - o2]), Color("9aa3b5"))
+		draw_colored_polygon(plate, Art.tone("6f7685"))
+		draw_colored_polygon(PackedVector2Array([c0 + rd * hw * 0.55 + o2, c0 + rd * hw + o2, c0 + rd * hw - o2, c0 + rd * hw * 0.55 - o2]), Art.tone("9aa3b5"))
 		plate.append(plate[0])
-		draw_polyline(plate, Color("ffd84a"), 3.0)
+		draw_polyline(plate, Art.tone("ffd84a"), 3.0)
 		for j in 2:
 			var cc2: Vector2 = c0 + rd * (-14.0 + 22.0 * j)
 			draw_polyline(PackedVector2Array([cc2 - rd * 8 + rd.orthogonal() * 14, cc2 + rd * 8, cc2 - rd * 8 - rd.orthogonal() * 14]), Color(1, 1, 1, 0.85), 4.0)
@@ -1072,10 +1072,10 @@ func _draw() -> void:
 		draw_circle(rpp + Vector2(5, 7), ROLLER_R, Color(0, 0, 0, 0.35))
 		for k in 8:
 			var sd := Vector2.RIGHT.rotated(ang + k * TAU / 8.0)
-			draw_colored_polygon(PackedVector2Array([rpp + sd * (ROLLER_R + 8.0), rpp + sd.rotated(0.3) * ROLLER_R * 0.8, rpp + sd.rotated(-0.3) * ROLLER_R * 0.8]), Color("4a4038"))
-		draw_circle(rpp, ROLLER_R, Color("8a7560"))
-		draw_arc(rpp, ROLLER_R, 0, TAU, 24, Color("3a3028"), 3.0)
-		draw_line(rpp - Vector2.RIGHT.rotated(ang) * ROLLER_R * 0.8, rpp + Vector2.RIGHT.rotated(ang) * ROLLER_R * 0.8, Color("5e4e3e"), 4.0)
+			draw_colored_polygon(PackedVector2Array([rpp + sd * (ROLLER_R + 8.0), rpp + sd.rotated(0.3) * ROLLER_R * 0.8, rpp + sd.rotated(-0.3) * ROLLER_R * 0.8]), Art.tone("4a4038"))
+		draw_circle(rpp, ROLLER_R, Art.tone("8a7560"))
+		draw_arc(rpp, ROLLER_R, 0, TAU, 24, Art.tone("3a3028"), 3.0)
+		draw_line(rpp - Vector2.RIGHT.rotated(ang) * ROLLER_R * 0.8, rpp + Vector2.RIGHT.rotated(ang) * ROLLER_R * 0.8, Art.tone("5e4e3e"), 4.0)
 	# капсулы
 	var boxes: Array = t["boxes"]
 	for bi in boxes.size():

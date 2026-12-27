@@ -238,6 +238,18 @@ func _draw_shape(dmg: float) -> void:
 	for p in pts:
 		sh.append(p + Vector2(4, 6))
 	draw_colored_polygon(sh, Color(0, 0, 0, 0.3))
+	if Art.style == "neon":
+		if game.view.has_point(position):
+			Art.draw_light(self, Vector2.ZERO, shape_r * 2.0, Color(shape_col, 0.4))
+		draw_colored_polygon(pts, col.darkened(0.72))
+		pts.append(pts[0])
+		draw_polyline(pts, col, 3.0)
+		var core := PackedVector2Array()
+		for p in pts:
+			core.append(p * 0.55)
+		draw_polyline(core, Color(col, 0.6), 1.5)
+		_shape_bar(dmg)
+		return
 	draw_colored_polygon(pts, col)
 	var inner := PackedVector2Array()
 	for p in pts:
@@ -248,6 +260,10 @@ func _draw_shape(dmg: float) -> void:
 	draw_polyline(outline, Color(0.1, 0.09, 0.08) if Art.style != "pixel" else col.darkened(0.6), 3.0 if shape_n < 6 else 4.0)
 	if kind == "gem":
 		draw_circle(Vector2.ZERO, shape_r * 0.25, Color(1, 1, 1, 0.5 + 0.3 * sin(shape_spin * 4.0)))
+	_shape_bar(dmg)
+
+
+func _shape_bar(dmg: float) -> void:
 	if dmg > 0.01:
 		var w := shape_r * 1.6
 		draw_rect(Rect2(-w / 2, shape_r + 6, w, 4), Color(0, 0, 0, 0.5))

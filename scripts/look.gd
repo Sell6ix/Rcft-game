@@ -142,6 +142,8 @@ static func draw_tank(ci: CanvasItem, pos: Vector2, rot: float, tur: float, fram
 		hull = "hull" if body == "std" else Art.part_or("hull_b_" + body, "hull")
 	var hk: float = k * float(opt.get("hk", 1.0))
 	var rear := str(cos.get("rear", "none"))
+	if Art.style == "neon" and not dead:   # танк светит на пол своим цветом
+		Art.draw_light(ci, pos, 78.0 * k, Color(paint, 0.42))
 	if extra:
 		draw_glow(ci, pos, rot, Vector2(k, k), paint, cos)
 	if extra and rear not in ["none", "pennant", "balloon"]:

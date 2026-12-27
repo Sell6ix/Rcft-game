@@ -82,7 +82,7 @@ var cos: Dictionary = {}    # второй и третий цвет, детал�
 var looks: Array = []        # комплекты гаража: [{color, skin, cos}], текущий обновляется при сохранении
 var look_slot := 0
 var xp := 0
-var gfx_style := "cartoon"   # cartoon | pixel | classic
+var gfx_style := "cartoon"   # cartoon | pixel | neon | classic
 var music_on := true
 # настройки
 var vol_master := 0.9
