@@ -71,7 +71,7 @@ var vol_sfx := 0.9
 var binds: Dictionary = {}       # действие -> physical_keycode основной клавиши
 var hints_on := true
 var tutorial_done := false
-var mutator_on := true
+var mutator_on := false    # включают сами: иначе огонь или ракеты без карточек кажутся ошибкой
 var rules := {"wins": {}, "time": {}, "waves": {}, "laps": {}, "pts": {}, "turn": {}, "picks": {}, "zone": {}, "hp": {}, "off": []}   # свои правила в лобби, см. rules.gd
 var lang := "ru"            # ru | en
 var fps_cap := 0            # 0 — без ограничения
@@ -120,7 +120,7 @@ func _ready() -> void:
 		binds = cfg.get_value("s", "binds", {})
 		hints_on = cfg.get_value("s", "hints_on", true)
 		tutorial_done = cfg.get_value("s", "tutorial_done", false)
-		mutator_on = cfg.get_value("s", "mutator_on", true)
+		mutator_on = cfg.get_value("s", "mutator_opt", false)   # старый ключ mutator_on был включён у всех сам по себе
 		rules = load("res://scripts/rules.gd").clean(cfg.get_value("s", "rules", {}))
 		lang = str(cfg.get_value("s", "lang", "ru"))
 		fps_cap = int(cfg.get_value("s", "fps_cap", 0))
@@ -195,7 +195,7 @@ func save() -> void:
 	cfg.set_value("s", "binds", binds)
 	cfg.set_value("s", "hints_on", hints_on)
 	cfg.set_value("s", "tutorial_done", tutorial_done)
-	cfg.set_value("s", "mutator_on", mutator_on)
+	cfg.set_value("s", "mutator_opt", mutator_on)
 	cfg.set_value("s", "rules", rules)
 	cfg.set_value("s", "tour", tour)
 	cfg.set_value("s", "roulette", roulette)

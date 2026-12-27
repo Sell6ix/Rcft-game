@@ -47,6 +47,9 @@ func dirty(mi: int) -> void:
 		arena.siege.last_deny = "проверка"
 		game.refresh_siege_panel()
 		ok("%s: панель стройки видна" % MODES[mi], game.siege_panel.visible)
+	for id in game.stats:   # и карточка «Зажигалка» у всех: огонь не должен перейти в следующий матч
+		game.cards_taken[id] = ["fire"]
+		Cards.apply(game.stats[id], "fire")
 	if game.mode == "arena":
 		game.arena_tab_open = true
 		game.offer_hint.text = "проверка"
@@ -107,6 +110,8 @@ func run() -> void:
 				var lost: Array = base[b].filter(func(x): return not now.has(x)).map(label)
 				ok("%s → %s (%s)" % [MODES[a], MODES[b], r], extra.is_empty() and lost.is_empty(),
 						"лишнее: %s, пропало: %s" % [extra, lost])
+				var hot: Array = game.stats.keys().filter(func(id): return float(game.stats[id].get("burn", 0.0)) > 0.0)
+				ok("%s → %s (%s): никто не поджигает без карточек" % [MODES[a], MODES[b], r], hot.is_empty() and Cards.mutator == "", str([hot, Cards.mutator]))
 				ok("%s → %s (%s): панели" % [MODES[a], MODES[b], r],
 						game.poly_panel.visible == (b == POLY) and game.siege_panel.visible == (b == SIEGE))
 	# запоздалое нажатие прокачки, когда уже идёт другой режим
