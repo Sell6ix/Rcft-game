@@ -314,7 +314,7 @@ func run() -> void:
 	var spots: Array = game.clouds.values().map(func(x): return x.position)
 	game.tanks[1].position = spots[-4]
 	game.tanks[b].position = spots[-1]
-	await wait(1.0)
+	await wait(1.4)   # огонь считается раз в полсекунды: поджог в один счёт, урон в следующий, за 1 с можно не успеть
 	check("огонь жжёт врага, но не хозяина", game.tanks[b].hp < 100.0 and game.tanks[1].hp == 100.0, [game.tanks[b].hp, game.tanks[1].hp, game.tanks[b].protect_left, game.tanks[b].position, spots, game.clouds.values().map(func(x): return x.position)])
 	await wait(2.5)
 	check("след гаснет", game.clouds.is_empty())
