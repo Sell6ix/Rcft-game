@@ -866,8 +866,6 @@ func rpc_arena_respawn(id: int, pos: Vector2, reset: bool) -> void:
 	var k: float = t.size_k
 	var wag: int = t.wagons
 	t.reset_state(game.stats[id], pos, randf() * TAU)
-	if submode == "ffa" and not rounds_mode:
-		t.phoenix_used = false  # матч без раундов: «Феникс» — раз за жизнь
 	t.set_growth(k, wag)
 	if id == multiplayer.get_unique_id():
 		game.center_label.text = ""

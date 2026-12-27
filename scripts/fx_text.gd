@@ -1,6 +1,8 @@
 extends Node2D
 ## Всплывающая цифра урона.
 
+const WIDTH := 200.0   # с запасом: слова длиннее цифр и не должны обрезаться
+
 var text := ""
 var color := Color.WHITE
 var t := 0.0
@@ -17,5 +19,5 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var c := color
 	c.a = 1.0 - t / 0.8
-	draw_string_outline(ThemeDB.fallback_font, Vector2(-30, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 60, 18, 4, Color(0, 0, 0, c.a))
-	draw_string(ThemeDB.fallback_font, Vector2(-30, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 60, 18, c)
+	draw_string_outline(ThemeDB.fallback_font, Vector2(-WIDTH / 2, 0), text, HORIZONTAL_ALIGNMENT_CENTER, WIDTH, 18, 4, Color(0, 0, 0, c.a))
+	draw_string(ThemeDB.fallback_font, Vector2(-WIDTH / 2, 0), text, HORIZONTAL_ALIGNMENT_CENTER, WIDTH, 18, c)

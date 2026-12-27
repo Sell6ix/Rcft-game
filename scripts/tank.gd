@@ -41,7 +41,8 @@ var poison_left := 0.0       # отравлен (для отрисовки; ур
 var poison_pending := 0.0    # сколько здоровья яд ещё снимет
 var _poison_t := 0.0
 var reflect_left := 0.0      # «Отражатель»
-var phoenix_used := false    # «Феникс» уже сработал в этом раунде
+var phoenix_used := false    # «Феникс» уже сработал в этой жизни
+var phoenix_left := 0.0      # с: только что ожил, вокруг горят крылья
 var charge := 0.0            # «Заряд»: 0..1
 var carry := Vector2.ZERO    # скорость, с которой танк толкает движущаяся стена
 var gate_from := Vector2.INF # где был в прошлом кадре (для порталов)
@@ -116,6 +117,8 @@ func reset_state(p_stats: Dictionary, pos: Vector2, rot: float) -> void:
 	reload_left = 0.0
 	cooldown_left = 0.0
 	dead = false
+	phoenix_used = false
+	phoenix_left = 0.0
 	boosting = false
 	overdrive_left = 0.0
 	adren_left = 0.0
@@ -131,6 +134,21 @@ func reset_state(p_stats: Dictionary, pos: Vector2, rot: float) -> void:
 	_ai_goal = pos
 	trail = [pos]
 	set_growth(1.0, 0)
+
+
+## Огненные крылья сразу после оживления: пока они горят, танк неуязвим.
+func _draw_phoenix_wings() -> void:
+	var k := size_k * (1.0 + 0.08 * sin(phoenix_left * 22.0))
+	var a := clampf(phoenix_left / 0.4, 0.0, 1.0)   # к концу защиты гаснут
+	for side in [-1.0, 1.0]:
+		for layer in [[1.0, Color("d9480f")], [0.74, Color("ff9a2a")], [0.46, Color("ffe27a")]]:
+			var pts := PackedVector2Array()
+			for p in [Vector2(14, 12), Vector2(34, 16), Vector2(44, 4), Vector2(56, 0), Vector2(60, -16), Vector2(74, -26), Vector2(70, -46), Vector2(46, -36), Vector2(24, -16)]:
+				pts.append((Vector2(14, -4) + (p - Vector2(14, -4)) * float(layer[0])) * Vector2(side, 1.0) * k)
+			draw_colored_polygon(pts, Color(layer[1], 0.85 * a))
+			if layer[0] == 1.0:
+				pts.append(pts[0])
+				draw_polyline(pts, Color(0.2, 0.05, 0.0, 0.9 * a), 2.5)
 
 
 func set_poison(left: float, pending: float) -> void:
@@ -169,6 +187,7 @@ func is_local() -> bool:
 func _physics_process(delta: float) -> void:
 	hit_flash = maxf(0.0, hit_flash - delta)
 	protect_left = maxf(0.0, protect_left - delta)
+	phoenix_left = maxf(0.0, phoenix_left - delta)
 	overdrive_left = maxf(0.0, overdrive_left - delta)
 	adren_left = maxf(0.0, adren_left - delta)
 	nitro_left = maxf(0.0, nitro_left - delta)
@@ -759,6 +778,8 @@ func _draw() -> void:
 	var top := -24.0 * size_k - 18.0
 	if protect_left > 0.0 and int(protect_left * 8.0) % 2 == 0:
 		draw_arc(Vector2.ZERO, 34.0 * size_k, 0, TAU, 32, Color(1, 1, 1, 0.7), 2.0)
+	if phoenix_left > 0.0:
+		_draw_phoenix_wings()
 	if overdrive_left > 0.0:
 		draw_arc(Vector2.ZERO, 26.0 * size_k, 0, TAU, 32, Color(1, 0.6, 0.1, 0.8), 2.0)
 	if slow_left > 0.0:
@@ -806,11 +827,12 @@ func _draw() -> void:
 		while sx < hx - 1.0:
 			draw_line(Vector2(-w / 2 + sx, top), Vector2(-w / 2 + sx, top + 6), Color(0.05, 0.15, 0.0, 0.8), 1.5)
 			sx += 4.0
-	if int(st.get("phoenix", 0)) > 0 and not phoenix_used:
-		# перо «Феникса»: запасная жизнь ещё не потрачена
+	if int(st.get("phoenix", 0)) > 0:
+		# перо «Феникса»: горит, пока запасная жизнь есть; потрачена — остаётся серый контур
 		var fc := Vector2(w / 2 + 9, top + 2)
-		draw_colored_polygon(PackedVector2Array([fc + Vector2(-5, 5), fc + Vector2(-4, -3), fc + Vector2(-1, 0), fc + Vector2(1, -8), fc + Vector2(5, 0), fc + Vector2(4, 5)]), Color("ff7a1a"))
-		draw_circle(fc + Vector2(0, 2.5), 2.2, Color("ffe27a"))
+		draw_colored_polygon(PackedVector2Array([fc + Vector2(-5, 5), fc + Vector2(-4, -3), fc + Vector2(-1, 0), fc + Vector2(1, -8), fc + Vector2(5, 0), fc + Vector2(4, 5)]), Color("ff7a1a") if not phoenix_used else Color(0.35, 0.35, 0.38, 0.7))
+		if not phoenix_used:
+			draw_circle(fc + Vector2(0, 2.5), 2.2, Color("ffe27a"))
 	if Profile.colorblind and marker >= 0:
 		draw_marker(self, Vector2(-w / 2 - 10, top + 3), marker, color, 6.0 * Profile.ui_scale)
 	if display_name != "":
