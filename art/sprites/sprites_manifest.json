@@ -13445,6 +13445,132 @@
     0
    ],
    "scale": 0.33333
+  },
+  "shell_bolt": {
+   "files": {
+    "base": "shell_bolt.png"
+   },
+   "size_px": [
+    88,
+    64
+   ],
+   "pivot_px": [
+    44,
+    32
+   ],
+   "scale": 0.33333
+  },
+  "shell_canopy": {
+   "files": {
+    "base": "shell_canopy.png"
+   },
+   "size_px": [
+    130,
+    154
+   ],
+   "pivot_px": [
+    65,
+    119
+   ],
+   "scale": 0.33333
+  },
+  "shell_chute": {
+   "files": {
+    "base": "shell_chute.png"
+   },
+   "size_px": [
+    88,
+    64
+   ],
+   "pivot_px": [
+    44,
+    32
+   ],
+   "scale": 0.33333
+  },
+  "shell_dome": {
+   "files": {
+    "base": "shell_dome.png"
+   },
+   "size_px": [
+    88,
+    64
+   ],
+   "pivot_px": [
+    44,
+    32
+   ],
+   "scale": 0.33333
+  },
+  "shell_drill": {
+   "files": {
+    "base": "shell_drill.png"
+   },
+   "size_px": [
+    88,
+    64
+   ],
+   "pivot_px": [
+    44,
+    32
+   ],
+   "scale": 0.33333
+  },
+  "shell_far": {
+   "files": {
+    "base": "shell_far.png"
+   },
+   "size_px": [
+    88,
+    64
+   ],
+   "pivot_px": [
+    44,
+    32
+   ],
+   "scale": 0.33333
+  },
+  "shell_iron": {
+   "files": {
+    "base": "shell_iron.png"
+   },
+   "size_px": [
+    88,
+    64
+   ],
+   "pivot_px": [
+    44,
+    32
+   ],
+   "scale": 0.33333
+  },
+  "shell_spider": {
+   "files": {
+    "base": "shell_spider.png"
+   },
+   "size_px": [
+    88,
+    64
+   ],
+   "pivot_px": [
+    44,
+    32
+   ],
+   "scale": 0.33333
+  },
+  "shell_swap": {
+   "files": {
+    "base": "shell_swap.png"
+   },
+   "size_px": [
+    88,
+    64
+   ],
+   "pivot_px": [
+    44,
+    32
+   ],
+   "scale": 0.33333
   }
  }
 }
