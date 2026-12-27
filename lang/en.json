@@ -1330,7 +1330,7 @@
  "Колосс": "Colossus",
  "+55 здоровья\n−10% скорости": "+55 health\n−10% speed",
  "Стальной дождь": "Steel Rain",
- "+3 снаряда за выстрел\n−50% урона": "+3 shells per shot\n−50% damage",
+ "+3 снаряда за выстрел\n−55% урона": "+3 shells per shot\n−55% damage",
  "Гаусс-пушка": "Gauss Cannon",
  "+25% урона\n+45% скорости снаряда\nпробивает танки насквозь": "+25% damage\n+45% shell speed\npierces tanks",
  "Кровопийца": "Bloodsucker",

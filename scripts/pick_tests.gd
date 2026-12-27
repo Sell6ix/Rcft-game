@@ -147,7 +147,7 @@ func run() -> void:
 	await wait(1.2)
 	await shot("five")
 	game._host_apply_pick(me, 0)
-	ok("редкая карточка применилась", int(game.stats[me]["shield"]) == 2)
+	ok("редкая карточка применилась", int(game.stats[me]["shield"]) == 1)
 	await until(func(): return game.phase == game.Phase.COUNTDOWN, 3.0)
 
 	# --- зона в раунде ---

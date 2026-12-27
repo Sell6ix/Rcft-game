@@ -236,7 +236,7 @@ const CARDS := [
 	{"id": "cn_twice", "cannon": true, "name": "Дуплет", "desc": "«Болванка» стреляет\nдважды: второй снаряд\nвдогонку, 60% урона", "color": Color("e8c07a")},
 	{"id": "cn_last", "cannon": true, "name": "Последнее слово", "desc": "при гибели танк\nвзрывается: 45 урона\nвсем рядом", "color": Color("ff4d6d")},
 	{"id": "rr_titan", "rare": true, "name": "Колосс", "desc": "+55 здоровья\n−10% скорости", "color": Color("ff9d5c")},
-	{"id": "rr_storm", "rare": true, "name": "Стальной дождь", "desc": "+3 снаряда за выстрел\n−50% урона", "color": Color("8fd0ff")},
+	{"id": "rr_storm", "rare": true, "name": "Стальной дождь", "desc": "+3 снаряда за выстрел\n−55% урона", "color": Color("8fd0ff")},
 	{"id": "rr_gauss", "rare": true, "name": "Гаусс-пушка", "desc": "+25% урона\n+45% скорости снаряда\nпробивает танки насквозь", "color": Color("7af0e0")},
 	{"id": "rr_leech", "rare": true, "name": "Кровопийца", "desc": "лечит 45% нанесённого\nурона\n+20 здоровья", "color": Color("ff5a7a")},
 	{"id": "rr_ricochet", "rare": true, "name": "Вечный рикошет", "desc": "+5 рикошетов, +25% урона\n+20% урона за каждый\nсвои снаряды не ранят", "color": Color("b6ff5a")},
@@ -384,7 +384,7 @@ func available_synergies(owned: Array) -> Array:
 	return out
 
 
-const RARE_MAX := 2          # три редкие вместе уже не оставляют соперникам шансов: больше двух не предлагаем
+const RARE_MAX := 1          # одна на игрока: две редкие вместе выигрывали 80–90% боёв
 const RARE_CHANCE := 0.07   # на одно место: из 5 карточек редкая есть примерно в трети случаев
 
 
@@ -878,7 +878,7 @@ func apply(s: Dictionary, card_id: String) -> void:
 			s["speed"] *= 0.9
 		"rr_storm":
 			s["shots"] += 3
-			s["damage"] *= 0.5
+			s["damage"] *= 0.45
 		"rr_gauss":
 			s["damage"] *= 1.25
 			s["bullet_speed"] *= 1.45
