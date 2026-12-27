@@ -90,7 +90,7 @@ func _rules(kind: String) -> void:
 	ok(not got.is_empty(), kind + ": побеждён")
 	ok(got.size() == 1 and got[0] == kind, kind + ": сигнал один раз (%s)" % [got])
 	ok(seen.size() == 3, "%s: все фазы (%s)" % [kind, seen.keys()])
-	ok(spent > 6.5, "%s: под градом урона держится %.1f с" % [kind, spent])
+	ok(spent > 6.0, "%s: под градом урона держится %.1f с" % [kind, spent])
 	print("[boss-test] %s: 600 урона в секунду — %.1f с" % [kind, spent])
 	await _frames(90)
 	ok(boss.marks.filter(func(m): return ids.has(int(m["own"]))).is_empty() and boss.beams.is_empty(), kind + ": предупреждения убраны")

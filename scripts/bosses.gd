@@ -39,6 +39,7 @@ const SLOW_MAX := 0.25           # лёд и контузия замедляют
 const PUSH_MAX := 110.0          # и почти не сдвигают
 const FRONT := 1.1               # «Бульдозер»: полуугол отвала, рад
 const CHARGE_SPEED := 700.0
+const MAX_UPS := 2              # …и сколько раз упавший может подняться
 const DOWN_TIME := 8.0           # «Близнецы»: сколько есть времени добить второго
 const BEAM_LEN := 640.0
 const BEAM_HALF := 8.0
@@ -270,7 +271,7 @@ func _stats(kind: String, tier: int, humans: int) -> Dictionary:
 		"twin_b":
 			s.merge({"max_hp": hp * 0.36, "shots": 1, "bullet_size": 6.0, "damage": 16.0, "ammo": 0, "speed": 105.0, "turn_speed": 2.4, "bullet_speed": 480.0}, true)
 		"mirage":
-			s.merge({"max_hp": hp * 0.7, "shots": 2, "spread": 0.16, "bullet_size": 6.0, "damage": 14.0, "ammo": 0, "speed": 135.0, "turn_speed": 2.6, "bullet_speed": 430.0}, true)
+			s.merge({"max_hp": hp * (0.7 if humans == 1 else 0.85), "shots": 2, "spread": 0.16, "bullet_size": 6.0, "damage": 14.0, "ammo": 0, "speed": 135.0, "turn_speed": 2.6, "bullet_speed": 430.0}, true)
 	if kind in ["brute", "hive", "fortress"]:
 		s["no_self"] = 0
 		s["wagon_rate"] = 0.4   # вагончики бьют сами и без предупреждения, поэтому редко
@@ -437,7 +438,30 @@ func _lane(own: int, p: Vector2, q: Vector2, half: float, delay: float, dmg: flo
 
 # ---------- Каждый кадр ----------
 
+## Тема босса играет, пока он жив. Смотрит на состояние, а не на событие: вернувшийся в бой её тоже услышит.
+var _song := false
+
+
+func _music() -> void:
+	var on := false
+	if game.mode == "arena" and arena.active:
+		for id in arena.bosses:
+			on = on or (info.has(id) and game.tanks.has(id) and not game.tanks[id].dead)
+	if on == _song:
+		return
+	_song = on
+	if on and ResourceLoader.exists(Sfx.MUSIC_DIR + "boss_loop.ogg"):
+		Sfx.play_music("boss")
+	elif Sfx.wanted_music == "boss":   # уже играет другая тема (вышли в меню) — не трогаем
+		if game.has_method("play_mode_music"):
+			game.call("play_mode_music")
+		else:
+			Sfx.play_music("battle")
+
+
 func _physics_process(delta: float) -> void:
+	if arena != null:
+		_music()
 	if arena == null or (info.is_empty() and marks.is_empty()):
 		return
 	if game.mode != "arena" or game.tanks.is_empty():
@@ -642,6 +666,10 @@ func save_from_death(id: int, dmg: float) -> bool:
 	var m: int = info[id]["mate"]
 	if not info.has(m) or not game.tanks.has(m) or game.tanks[m].dead or info[m]["act"] == "down":
 		return false
+	var b := _mem(id)
+	if int(b.get("ups", 0)) >= MAX_UPS:
+		return false   # поднимался уже дважды: бой не должен тянуться без конца
+	b["ups"] = int(b.get("ups", 0)) + 1
 	game.rpc_set_hp.rpc(id, 1.0, 0, true)
 	rpc_clear_marks.rpc(id)
 	game.clear_effects(id)
@@ -708,6 +736,10 @@ func _host_tick(delta: float) -> void:
 	for id in info.keys():
 		if not info.has(id) or not game.tanks.has(id) or game.tanks[id].dead:
 			continue
+		var body: Node2D = game.tanks[id]
+		var safe := _inside(body.position, body.radius + 4.0)
+		if safe != body.position:
+			body.position = safe   # соседний танк может выдавить за край карты, там босса не достать
 		if info[id].has("own"):
 			if info[id]["kind"] == "pylon":
 				_pylon(id, delta)
@@ -937,7 +969,7 @@ func _hive(id: int, t: Node2D, b: Dictionary) -> void:
 		return
 	b["cd"] = [7.0, 6.0, 5.0][ph]
 	b["step"] = int(b["step"]) + 1
-	if _drones() >= 1 + 2 * int(_k[id]["humans"]):
+	if _drones() >= 2 + int(_k[id]["humans"]):
 		return
 	if ph >= 1 and int(b["step"]) % 2 == 0:
 		# яйца летят под игроков: уехал — вылупится трутень, остался — ещё и больно
@@ -962,7 +994,7 @@ func _drones() -> int:
 
 func _hatch(own: int, p: Vector2) -> void:
 	var m := Cards.base_stats()
-	m["max_hp"] = 45.0
+	m["max_hp"] = 38.0
 	m["damage"] = 8.0 * float(_k[own]["dmg"])
 	m["speed"] *= 1.15
 	m["cooldown"] *= 2.0
