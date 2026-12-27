@@ -2,7 +2,7 @@ extends Node
 ## Проверка управления пальцами (--touch --touch-test или --touch-test=имя,имя): играем только касаниями,
 ## мышь и клавиатура не используются. Код выхода 1, если что-то не сошлось. --touch-shots — снимки в /tmp/touch.
 
-const PARTS := {"menus": -1, "duel": 3, "arena": 1, "poly": 5, "siege": 6, "race": 7, "gp": 7, "tt": 7, "trek": 11, "football": 8, "cannon": 10, "coop": 2, "teams": 4}
+const PARTS := {"menus": -1, "online": -1, "duel": 3, "arena": 1, "poly": 5, "siege": 6, "race": 7, "gp": 7, "tt": 7, "trek": 11, "football": 8, "cannon": 10, "coop": 2, "teams": 4}
 
 var game: Node
 var only := ""
@@ -103,6 +103,8 @@ func run() -> void:
 		print("[touch] --- %s" % part)
 		if part == "menus":
 			await _menus()
+		elif part == "online":
+			await _online()
 		else:
 			await _mode(part, PARTS[part])
 		game._back_to_menu("")
@@ -151,6 +153,41 @@ func _menus() -> void:
 	T().go_back()
 	ok("«Назад» в меню просит подтвердить", game.status_label.text.contains("ещё раз"))
 	await shot("menu")
+
+
+## Нужен запущенный посредник: --relay=ws://127.0.0.1:8787 (server/, wrangler dev).
+func _online() -> void:
+	if not Net.relay_test:
+		print("[touch] online: посредник не задан (--relay=), пропуск")
+		return
+	var btn: Button = game.menu_panel.find_children("*", "Button", true, false).filter(func(b): return b.text == "Играть онлайн" and b.is_visible_in_tree())[0]
+	await tap_on(btn)
+	var v: Control = game.online_view
+	ok("online: окно открылось", v.visible)
+	await wait(1.0)
+	await shot("online_empty")
+	ok("online: без кода «Войти» не нажать", v.join_btn.disabled)
+	await tap_on(v.create_btn)
+	ok("online: комната создана", await until(func(): return game.lobby_panel.visible and Net.room_code != "", 5.0), Net.room_code)
+	await wait(1.6)
+	await shot("online_lobby")
+	ok("online: код виден в лобби", game.invite_btn.visible and game.invite_btn.text.contains(Net.room_code.left(3)), game.invite_btn.text)
+	var rooms := [null]
+	Net.rooms_loaded.connect(func(r: Array, _ok: bool) -> void: rooms[0] = r, CONNECT_ONE_SHOT)
+	Net.load_rooms()
+	await until(func(): return rooms[0] != null, 3.0)
+	ok("online: комната в общем списке", rooms[0] != null and rooms[0].any(func(r): return r["code"] == Net.room_code), str(rooms[0]))
+	v._shown = -1
+	v.visible = true
+	v._on_rooms([{"code": "123456", "name": "Танкист 12", "mode": "Арена", "n": 2, "max": 3}, {"code": "654321", "name": "Orbit", "mode": "Поход", "n": 1, "max": 3}], true)
+	game._back_to_menu("")
+	await wait(0.3)
+	await shot("online_list")
+	v.code_edit.text = "000 001"
+	v._refresh()
+	await tap_on(v.join_btn)
+	ok("online: неверный код объяснён", await until(func(): return game.menu_panel.visible and game.status_label.text.contains("Комнаты с таким кодом нет"), 5.0), game.status_label.text)
+	await shot("online_wrong")
 
 
 func _mode(part: String, mi: int) -> void:

@@ -19,7 +19,7 @@ const ENTER_RESPONSE_SUCCESS := 1
 var steam: Object = null
 var steam_ok := false
 var lobby_id := 0
-var mode := "offline"  # offline | enet | steam
+var mode := "offline"  # offline | enet | steam | relay
 
 
 const SlotMultiplayer := preload("res://scripts/slot_multiplayer.gd")
@@ -35,6 +35,10 @@ func _ready() -> void:
 	multiplayer.peer_connected.connect(func(id: int) -> void:
 		if multiplayer.is_server() and not api.alias.is_empty():
 			rpc_aliases.rpc_id(id, api.alias))
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--relay="):   # отладка: свой посредник, например ws://127.0.0.1:8787
+			relay_url = a.substr(8)
+			relay_test = true
 	_init_steam()
 
 
@@ -152,6 +156,93 @@ func tune_timeout(id: int) -> void:
 		var pp: ENetPacketPeer = (peer as ENetMultiplayerPeer).get_peer(api.real(id))
 		if pp:
 			pp.set_timeout(0, 3000, 8000)
+
+
+# ---------- По интернету через посредника (телефон и ПК, без Steam) ----------
+
+const RelayPeer := preload("res://scripts/relay_peer.gd")
+## Адрес посредника (папка server/): он не секретный. Пусто — кнопок «по коду» в игре нет.
+const RELAY_URL := ""
+signal rooms_loaded(rooms: Array, ok: bool)
+var relay_url := RELAY_URL
+var relay_test := false
+var room_code := ""
+var room_public := true
+var _room_meta := {}
+var _rooms_http: HTTPRequest
+
+
+func relay_available() -> bool:
+	return relay_url != ""
+
+
+static func is_code(t: String) -> bool:
+	return t.length() == 6 and t.is_valid_int() and t[0] != "-" and t[0] != "+"
+
+
+func host_relay(public: bool) -> bool:
+	room_public = public
+	return _start_relay("")
+
+
+func join_relay(code: String) -> bool:
+	return _start_relay(code)
+
+
+func _start_relay(code: String) -> bool:
+	var peer: MultiplayerPeerExtension = RelayPeer.new()
+	peer.failed.connect(_on_relay_failed)
+	if peer.start(relay_url, Profile.GAME_VERSION, code) != OK:
+		status.emit("Не удалось подключиться к серверу. Проверьте интернет.")
+		return false
+	relay_error = ""
+	join_addr = code
+	room_code = code
+	_room_meta = {}
+	mode = "relay"
+	status.emit("Создаём комнату…" if code == "" else tr("Входим в комнату %s…") % code)
+	if code == "":
+		peer.opened.connect(func(c: String) -> void:
+			room_code = c
+			status.emit("")
+			hosting_started.emit())
+	multiplayer.multiplayer_peer = peer
+	return true
+
+
+func _on_relay_failed(why: String, info: Dictionary) -> void:
+	match why:
+		"no_room": relay_error = tr("Комнаты с таким кодом нет. Проверьте код или попросите новый.")
+		"full": relay_error = tr("В комнате нет мест.")
+		"version": relay_error = tr("Разные версии игры: у хоста v%s, у вас v%s. Обновите игру.") % [str(info.get("ver", "?")), Profile.GAME_VERSION]
+		_: relay_error = tr("Не удалось подключиться к серверу. Проверьте интернет.")
+
+
+var relay_error := ""   # почему не пустили: показывает меню
+
+
+## Хост: что написано о комнате в списке открытых игр.
+func room_meta(d: Dictionary) -> void:
+	if mode != "relay" or not multiplayer.is_server() or room_code == "":
+		return
+	d["pub"] = room_public
+	if d.hash() == _room_meta.hash():
+		return
+	_room_meta = d.duplicate()
+	d["t"] = "meta"
+	multiplayer.multiplayer_peer.call("say", d)
+
+
+func load_rooms() -> void:
+	if _rooms_http == null:
+		_rooms_http = HTTPRequest.new()
+		_rooms_http.timeout = 8.0
+		add_child(_rooms_http)
+		_rooms_http.request_completed.connect(func(res: int, code: int, _h: PackedStringArray, body: PackedByteArray) -> void:
+			var d = JSON.parse_string(body.get_string_from_utf8()) if res == HTTPRequest.RESULT_SUCCESS and code == 200 else null
+			rooms_loaded.emit(d if d is Array else [], d is Array))
+	if _rooms_http.get_http_client_status() == HTTPClient.STATUS_DISCONNECTED:
+		_rooms_http.request(("http" + relay_url.trim_prefix("ws")) + "/rooms?ver=" + Profile.GAME_VERSION.uri_encode())
 
 
 # ---------- Steam ----------
@@ -396,6 +487,7 @@ func leave() -> void:
 	if steam_ok and lobby_id != 0:
 		steam.call("leaveLobby", lobby_id)
 	lobby_id = 0
+	room_code = ""
 	mode = "offline"
 	rtt.clear()
 	loss.clear()

@@ -74,6 +74,8 @@ var scoreboard: Control         # таблица матча (держать Tab)
 var tutorial: Node
 var market: Control
 var updater: Control
+const OnlineView = preload("res://scripts/online_view.gd")
+var online_view: ColorRect
 var bugreport: Control
 var mutator_btn: Button
 var recap_box: VBoxContainer
@@ -451,7 +453,11 @@ func _handle_cmdline() -> void:
 			var spec := a.substr(12) if a.length() > 12 else "duel:2"
 			autostart_mode = spec.split(":")[0]
 			autostart_players = int(spec.split(":")[1]) if spec.contains(":") else 2
-			call_deferred("_on_host_ip")
+			if Net.relay_test:
+				Net.hosting_started.connect(func() -> void: print("[relay] код %s" % Net.room_code))
+				call_deferred("join_room", "")
+			else:
+				call_deferred("_on_host_ip")
 		elif a == "--test-quick-host":
 			autotest = true
 			autopilot = true
@@ -1632,6 +1638,7 @@ func _fade_hud(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_fade_hud(delta)
+	_tick_room(delta)
 	if fps_label and fps_label.visible:
 		fps_label.text = "FPS %d" % Engine.get_frames_per_second()
 	shake_amount = maxf(0.0, shake_amount - delta * 30.0)
@@ -4549,6 +4556,9 @@ func _start_netlog() -> void:
 func _on_join_ip() -> void:
 	Net.leave()
 	var addr := ip_edit.text.strip_edges()
+	if Net.relay_available() and Net.is_code(addr):   # код комнаты; так же работает «Вернуться в матч»
+		join_room(addr)
+		return
 	if addr == "":
 		addr = "127.0.0.1"
 	if addr.is_valid_int() and addr.length() >= 15:
@@ -4735,7 +4745,38 @@ func _on_connected_to_server() -> void:
 
 
 func _on_connection_failed() -> void:
-	_back_to_menu("Не удалось подключиться: хост недоступен или матч уже идёт.")
+	_back_to_menu(Net.relay_error if Net.relay_error != "" else "Не удалось подключиться: хост недоступен или матч уже идёт.")
+	Net.relay_error = ""
+
+
+## Комната по интернету: пустой код — создать свою.
+func join_room(code: String) -> void:
+	Net.leave()
+	if code == "":
+		Net.host_relay(Net.room_public)
+	elif Net.join_relay(code):
+		_show_lobby(false)
+
+
+## Кнопка в лобби: приглашение Steam или код комнаты (касание копирует).
+func _on_invite() -> void:
+	if Net.mode == "relay":
+		DisplayServer.clipboard_set(Net.room_code)
+		lobby_status.text = "Код скопирован. Отправьте его друзьям: «Играть онлайн», затем «Войти по коду»."
+	else:
+		Net.invite_friend()
+
+
+var _room_t := 0.0
+
+
+## Хост комнаты раз в секунду обновляет строку в списке открытых игр (отправка — только если что-то изменилось).
+func _tick_room(delta: float) -> void:
+	_room_t += delta / Engine.time_scale
+	if Net.mode != "relay" or _room_t < 1.0:
+		return
+	_room_t = 0.0
+	Net.room_meta({"name": my_name(), "mode": MENU_MODES[lobby_mode][0], "n": _lobby_humans().size(), "max": MAX_PLAYERS, "open": phase == Phase.WAITING})
 
 
 func _on_server_disconnected() -> void:
@@ -5549,7 +5590,8 @@ func _show_lobby(is_host: bool) -> void:
 	lobby_start_btn.visible = is_host
 	lobby_wait_label.visible = not is_host
 	_refresh_settings()
-	invite_btn.visible = is_host and Net.mode == "steam"
+	invite_btn.visible = is_host and Net.mode == "steam" or Net.mode == "relay"
+	invite_btn.text = tr("Код комнаты: %s") % (Net.room_code.left(3) + " " + Net.room_code.right(3)) if Net.mode == "relay" else "Пригласить друга в Steam"
 	_refresh_map_btns()
 	_refresh_lobby()
 
@@ -6061,10 +6103,16 @@ func _build_ui() -> void:
 	bar.position = Vector2(0, 610)
 	bar.size = Vector2(1280, 60)
 	menu_panel.add_child(bar)
-	var online := _bar_button("Играть онлайн", 170, Color("3fae5a"), _quick_play)
+	var online := _bar_button("Играть онлайн", 170, Color("3fae5a"), func() -> void:
+		if Net.relay_available():
+			online_view.open()
+		else:
+			_quick_play())
 	online.tooltip_text = "Быстрый матч «Раунды» с другими игроками через Steam.\nЕсли никого нет — сразу играете с ботами, а люди заменяют ботов по ходу игры."
 	bar.add_child(online)
-	online.visible = not Profile.on_phone()   # Steam на телефоне нет
+	online.visible = Net.relay_available() or not Profile.on_phone()   # Steam на телефоне нет
+	if Net.relay_available():
+		online.tooltip_text = "Играть с кем угодно по интернету: своя комната, вход по коду или открытые игры."
 	steam_host_btn = _bar_button("Steam: лобби с друзьями", 230, Color("ff8a3d"), func() -> void:
 		Net.leave()
 		Net.host_steam())
@@ -6126,6 +6174,14 @@ func _build_ui() -> void:
 		ip_panel.visible = false
 		_on_join_ip()))
 	ibox.add_child(_bar_button("Назад", 360, Color(0.2, 0.24, 0.3), func() -> void: ip_panel.visible = false))
+	online_view = OnlineView.new()
+	online_view.game = self
+	online_view.color = ip_panel.color
+	online_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	online_view.mouse_filter = Control.MOUSE_FILTER_STOP
+	online_view.visible = false
+	menu_panel.add_child(online_view)
+	online_view.setup()
 	if not Net.steam_available():
 		steam_host_btn.tooltip_text = Net.steam_problem()
 
@@ -6282,7 +6338,7 @@ func _build_ui() -> void:
 	sgap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sgap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sbx.add_child(sgap)
-	invite_btn = _bar_button("Пригласить друга в Steam", 284, Color("ff8a3d"), Net.invite_friend)
+	invite_btn = _bar_button("Пригласить друга в Steam", 284, Color("ff8a3d"), _on_invite)
 	invite_btn.custom_minimum_size.y = 46
 	invite_btn.add_theme_font_size_override("font_size", 17)
 	sbx.add_child(invite_btn)

@@ -1,0 +1,14 @@
+{
+  "name": "rcft-online",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Посредник для игры Rcft по интернету: комнаты по коду и список открытых игр",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
