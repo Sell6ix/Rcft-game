@@ -112,6 +112,32 @@ const TREK_ITEMS := [
 	{"id": "tk_pact", "name": "Кровавый договор", "desc": "две карточки сразу\n−20 здоровья\nдо конца похода", "color": Color("ff4d6d")},
 	{"id": "tk_loan", "name": "Заём", "desc": "+60 запчастей\n−15 здоровья\nдо конца похода", "color": Color("ffd84a")},
 	{"id": "tk_skip", "name": "Пройти мимо", "desc": "ничего не отдавать\n+15% здоровья\nза передышку", "color": Color("9aa4b8")},
+	# реликвии: действуют до конца похода, каждая — по одной на танк
+	{"id": "tk_r_tools", "name": "Набор механика", "desc": "реликвия:\nпосле боя ещё +20%\nздоровья", "color": Color("7ee081"), "icon": "medkit"},
+	{"id": "tk_r_magnet", "name": "Сборщик лома", "desc": "реликвия:\nза бои на 40% больше\nзапчастей", "color": Color("ffb347"), "icon": "rc_magnet"},
+	{"id": "tk_r_coupon", "name": "Скидочная карта", "desc": "реликвия:\nв магазине всё\nдешевле на четверть", "color": Color("5ad1ff"), "icon": "trek_shop"},
+	{"id": "tk_r_dome", "name": "Походный купол", "desc": "реликвия:\n+1 щит в каждом бою", "color": Color("5ad1ff"), "icon": "shield"},
+	{"id": "tk_r_medic", "name": "Санитарная сумка", "desc": "реликвия:\nподнимаете союзника\nвдвое быстрее и крепче", "color": Color("7ee081"), "icon": "nano"},
+	{"id": "tk_r_banner", "name": "Боевое знамя", "desc": "реликвия:\n+1.5% урона за каждый\nвыигранный бой похода", "color": Color("e0525a"), "icon": "ach_trek"},
+	{"id": "tk_r_medal", "name": "Медаль за стойкость", "desc": "реликвия:\n+2 здоровья за каждый\nвыигранный бой похода", "color": Color("ffd84a"), "icon": "ach_trek_clean"},
+	# варианты в событиях
+	{"id": "tk_e_search", "name": "Обыскать всё", "desc": "поровну шансов:\n+55 запчастей\nили мина, −30% здоровья", "color": Color("ffb347"), "icon": "ab_mine"},
+	{"id": "tk_e_top", "name": "Взять что сверху", "desc": "+20 запчастей\nбез риска", "color": Color("9aa4b8"), "icon": "tk_parts"},
+	{"id": "tk_e_reforge", "name": "Перековать", "desc": "отдать последнюю\nкарточку и выбрать\nдве новые", "color": Color("c58bff"), "icon": "mode_random"},
+	{"id": "tk_e_sharpen", "name": "Расточить ствол", "desc": "+12% урона\n−15 здоровья\nдо конца похода", "color": Color("e0525a"), "icon": "heavy"},
+	{"id": "tk_e_plate", "name": "Наварить плиты", "desc": "+25 здоровья\nно танк на 7%\nмедленнее", "color": Color("b0b8c8"), "icon": "plate"},
+	{"id": "tk_e_help", "name": "Прийти на помощь", "desc": "+1 запасной танк\nно в следующем бою\nждёт командир", "color": Color("7ee081"), "icon": "tk_spare"},
+	{"id": "tk_e_cargo", "name": "Забрать груз", "desc": "+45 запчастей\nно в следующем бою\nврагов больше", "color": Color("ffb347"), "icon": "tk_loan"},
+	{"id": "tk_e_bet", "name": "Поставить запчасти", "desc": "ставка 30 запчастей:\nпоровну шансов получить\n80 или ничего", "color": Color("ffd84a"), "icon": "tk_parts"},
+	{"id": "tk_e_dare", "name": "Поставить танк", "desc": "−20% здоровья:\nпоровну шансов получить\nкарточку или ничего", "color": Color("ff4d6d"), "icon": "lucky"},
+	{"id": "tk_e_curse", "name": "Принять дар", "desc": "редкая карточка сейчас\nно до конца акта враги\nна 15% сильнее", "color": Color("c58bff"), "icon": "tk_pact"},
+	{"id": "tk_e_touch", "name": "Коснуться", "desc": "перезарядка на 15%\nбыстрее, −10 здоровья\nдо конца похода", "color": Color("5ad1ff"), "icon": "loader"},
+	{"id": "tk_e_heal", "name": "Полный ремонт", "desc": "за 20 запчастей\nтанк как новый", "color": Color("7ee081"), "icon": "tk_repair"},
+	{"id": "tk_e_graft", "name": "Операция", "desc": "+30 здоровья до конца\nпохода, но сейчас\n−35% здоровья", "color": Color("ff4d6d"), "icon": "tk_armor"},
+	{"id": "tk_e_vial", "name": "Выпить пробирку", "desc": "две случайные карточки\n−10 здоровья\nдо конца похода", "color": Color("8ee05a"), "icon": "poison"},
+	{"id": "tk_e_notes", "name": "Разобрать записи", "desc": "карточка на выбор\nно провозитесь:\n−20% здоровья", "color": Color("5ad1ff"), "icon": "tactician"},
+	{"id": "tk_e_buy", "name": "Купить реликвию", "desc": "25 запчастей:\nреликвия на выбор", "color": Color("ffb347"), "icon": "tk_parts"},
+	{"id": "tk_e_swap", "name": "Обменять карточку", "desc": "отдать последнюю\nкарточку и выбрать\nреликвию", "color": Color("c58bff"), "icon": "trek_deal"},
 ]
 
 ## Редкие карточки-синергии: появляются, только если у игрока уже есть обе нужные карточки.
@@ -563,6 +589,21 @@ func apply(s: Dictionary, card_id: String) -> void:
 			s["max_hp"] = maxf(35.0, s["max_hp"] - 20.0)
 		"tk_loan":
 			s["max_hp"] = maxf(35.0, s["max_hp"] - 15.0)
+		"tk_r_dome":
+			s["shield"] += 1
+		"tk_e_sharpen":
+			s["damage"] *= 1.12
+			s["max_hp"] = maxf(35.0, s["max_hp"] - 15.0)
+		"tk_e_plate":
+			s["max_hp"] += 25.0
+			s["speed"] *= 0.93
+		"tk_e_touch":
+			s["reload"] *= 0.85
+			s["max_hp"] = maxf(35.0, s["max_hp"] - 10.0)
+		"tk_e_graft":
+			s["max_hp"] += 30.0
+		"tk_e_vial":
+			s["max_hp"] = maxf(35.0, s["max_hp"] - 10.0)
 		"rc_tank":
 			s["nitro_k"] *= 2.0
 		"rc_pockets":

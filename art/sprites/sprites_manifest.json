@@ -5908,6 +5908,48 @@
     96
    ],
    "scale": 0.166665
+  },
+  "icon_trek_event": {
+   "files": {
+    "base": "icon_trek_event.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_ach_trek_hard": {
+   "files": {
+    "base": "icon_ach_trek_hard.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
+  },
+  "icon_ach_trek_mad": {
+   "files": {
+    "base": "icon_ach_trek_mad.png"
+   },
+   "size_px": [
+    96,
+    96
+   ],
+   "pivot_px": [
+    48.0,
+    48.0
+   ],
+   "scale": 1.0
   }
  },
  "pixel": {
@@ -12050,6 +12092,51 @@
     32
    ],
    "scale": 0.5
+  },
+  "icon_trek_event": {
+   "files": {
+    "base": "icon_trek_event.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_ach_trek_hard": {
+   "files": {
+    "base": "icon_ach_trek_hard.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
+  },
+  "icon_ach_trek_mad": {
+   "files": {
+    "base": "icon_ach_trek_mad.png"
+   },
+   "size_px": [
+    32,
+    32
+   ],
+   "pivot_px": [
+    16.0,
+    16.0
+   ],
+   "scale": 3.0,
+   "note": "показывать x3 nearest"
   }
  },
  "neon": {

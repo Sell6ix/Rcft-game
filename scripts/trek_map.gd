@@ -15,6 +15,7 @@ const KINDS := {
 	"shop": ["Магазин", "Карточки, ремонт и запасной танк за запчасти.", "trek_shop", Color("5ad1ff")],
 	"camp": ["Привал", "Починить танк или укрепить его — одно на выбор.", "trek_camp", Color("7ee081")],
 	"deal": ["Сделка", "Ценные вещи, но платить придётся здоровьем.", "trek_deal", Color("c58bff")],
+	"event": ["Неизвестность", "Никто не знает, что там. Боя не будет, но придётся выбирать.", "trek_event", Color("57d6c4")],
 	"boss": ["Босс", "", "trek_boss", Color("ff4d6d")],
 }
 
@@ -24,14 +25,30 @@ const FIGHTS := {
 	"swarm": {"name": "Рой", "hint": "Много мелких и быстрых врагов.", "icon": "item_drone", "act": 1},
 	"nests": {"name": "Гнёзда", "hint": "Сломайте все гнёзда: из них лезут трутни.", "icon": "cls_hive", "act": 1},
 	"hold": {"name": "Засада", "hint": "Враги идут без конца. Продержитесь, пока не выйдет время.", "icon": "barrier", "act": 1},
+	"hunt": {"name": "Охота", "hint": "Цель — командир в красном круге. Пока он жив, к нему едет подкрепление.", "icon": "deadeye", "act": 1},
+	"point": {"name": "Высота", "hint": "Встаньте в круг и держите его. Уйдёте — счёт поползёт назад.", "icon": "mode_hill", "act": 1},
+	"night": {"name": "Ночь", "hint": "Видно только то, что рядом. Чужие фары светятся издалека.", "icon": "optics", "act": 1},
+	"depot": {"name": "Пороховой склад", "hint": "Кругом бочки. Взрывайте их рядом с врагами, а не рядом с собой.", "icon": "frag", "act": 1},
 	"portals": {"name": "Порталы", "hint": "Отряд на карте с порталами: сквозь них летают и снаряды.", "icon": "ab_blink", "act": 1, "live": "gates"},
 	"factory": {"name": "Завод", "hint": "Ленты тащат танк, стальные стены ездят.", "icon": "ab_wall", "act": 2, "live": "works"},
 	"snipers": {"name": "Снайперы", "hint": "Бьют издалека и больно. Держитесь за стенами.", "icon": "cls_sniper", "act": 2},
 	"bombers": {"name": "Подрывники", "hint": "Их снаряды взрываются: не стойте кучей.", "icon": "boom", "act": 2},
 	"meteors": {"name": "Метеориты", "hint": "Бой под метеоритным дождём.", "icon": "fire", "act": 2},
 	"armor": {"name": "Бронегруппа", "hint": "Мало врагов, но крепкие и стреляют залпом.", "icon": "armor", "act": 2},
+	"mirror": {"name": "Двойники", "hint": "Враги переняли ваши карточки. Проверьте свою сборку на себе.", "icon": "twin", "act": 2},
 }
 const ELITE_FIGHTS := ["patrol", "snipers", "bombers", "armor"]
+## События: [название, что случилось, варианты]. Вариант, который сейчас не по карману, не предлагают (trek.event_options).
+const EVENTS := {
+	"convoy": ["Разбитая колонна", "в кузовах ещё что-то лежит", ["tk_e_search", "tk_e_top", "tk_skip"]],
+	"smith": ["Бродячий кузнец", "переделает танк, но не даром", ["tk_e_reforge", "tk_e_sharpen", "tk_e_plate"]],
+	"signal": ["Сигнал бедствия", "кто-то просит помощи по рации", ["tk_e_help", "tk_e_cargo", "tk_skip"]],
+	"robot": ["Игральный автомат", "ещё работает и принимает ставки", ["tk_e_bet", "tk_e_dare", "tk_skip"]],
+	"monolith": ["Чёрный монолит", "он тихо гудит и чего-то ждёт", ["tk_e_curse", "tk_e_touch", "tk_skip"]],
+	"hospital": ["Полевой госпиталь", "врач готов взяться за танк", ["tk_e_heal", "tk_e_graft", "tk_skip"]],
+	"lab": ["Брошенная лаборатория", "опыты никто не закончил", ["tk_e_vial", "tk_e_notes", "tk_skip"]],
+	"collector": ["Коллекционер", "меняет реликвии на что угодно", ["tk_e_buy", "tk_e_swap", "tk_skip"]],
+}
 ## Вещи в карманах похода, а не карточки: значок и описание рисует обычная карточка (Cards.TREK_ITEMS).
 const PARTS := {"fight": 14, "elite": 30, "boss": 40}
 
@@ -101,7 +118,7 @@ static func _fill_kinds(rows: Array, act: int, rng: RandomNumberGenerator) -> vo
 			if (act > 1 or r > 1) and not used.has("elite"):
 				pool.append_array(["elite", "elite"])
 			if not after_calm and calm_left > 0:
-				for k in ["chest", "shop", "deal", "camp"]:
+				for k in ["chest", "shop", "event" if rng.randf() < 0.65 else "deal", "camp"]:
 					if not used.has(k) and (k != "camp" or r > 1):
 						pool.append(k)
 			var k: String = pool[rng.randi_range(0, pool.size() - 1)]
@@ -110,7 +127,7 @@ static func _fill_kinds(rows: Array, act: int, rng: RandomNumberGenerator) -> vo
 			if not k in ["fight", "elite"]:
 				calm_left -= 1
 	# перед боссом: привал всегда, магазин всегда, третье — как повезёт
-	var rest: Array = ["camp", "shop", ["chest", "camp", "deal"][rng.randi_range(0, 2)]]
+	var rest: Array = ["camp", "shop", ["chest", "camp", "deal", "event"][rng.randi_range(0, 3)]]
 	for i in range(rest.size() - 1, 0, -1):
 		var j := rng.randi_range(0, i)
 		var t = rest[i]

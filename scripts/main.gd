@@ -530,6 +530,11 @@ func _handle_cmdline() -> void:
 				arena.debug_start_wave = 5
 		elif a.begins_with("--trek-act="):
 			arena.trek.debug_act = int(a.substr(11))
+		elif a.begins_with("--trek-event="):
+			arena.trek.debug_event = a.substr(13)
+		elif a.begins_with("--trek-danger="):
+			Profile.stats["best_danger"] = 9
+			Profile.rules["danger"]["trek"] = int(a.substr(14))
 		elif a.begins_with("--trek-fight="):
 			arena.trek.debug_fight = a.substr(13)
 		elif a.begins_with("--coop-wave="):
@@ -1984,7 +1989,7 @@ func _update_arena_card_screen() -> void:
 		return
 	var calm: bool = dead or arena_tab_open or phase != Phase.FIGHT or (arena.submode == "coop" and arena.intermission) or (arena.submode == "siege" and arena.siege.shop_open)
 	if not arena.my_offers.is_empty() and calm and phase != Phase.MENU:
-		if _cs_src != "arena" or _cs_opts.is_empty():
+		if _cs_src != "arena" or _cs_opts.is_empty() or _cs_opts != arena.my_offers[0]:   # время вышло и сразу пришёл новый выбор
 			var left: int = arena.my_offers.size() - 1
 			var opts: Array = arena.my_offers[0]
 			var title := "Класс танка" if str(opts[0]).begins_with("cls_") else ("Новый класс танка — ветка развития" if str(opts[0]).begins_with("pc_") else "Новая карточка")
@@ -4389,8 +4394,11 @@ func show_trek_over(how: int) -> void:
 	over_label.text = "\n".join(lines)
 	Sfx.play("victory" if how == 1 else "defeat")
 	if how == 1:
-		progress.trek_done(done, tk.team().size() == 1, tk.deaths == 0)
-	over_label.text += _match_result(how == 1, 10 + tk.won_fights * 7 + done * 25)
+		var was: int = rules.open_danger()
+		progress.trek_done(done, tk.team().size() == 1, tk.deaths == 0, tk.danger)
+		if rules.open_danger() > was:
+			over_label.text += "\n" + tr("Открыта новая сложность «Похода»: %s (%s)") % [tr(tk.DANGERS[was][0]), tr(tk.DANGERS[was][1])]
+	over_label.text += _match_result(how == 1, int((10 + tk.won_fights * 7 + done * 25) * (1.0 + tk.DANGER_XP * (tk.danger - 1))))
 	_show_over("acts", done, how != 0)
 	if autotest:
 		print("[autotest] TREK OVER ", lines)
@@ -4934,6 +4942,9 @@ func _refresh_settings() -> void:
 		var keys := _opts_for(mi, solo)
 		set["head"].text = tr("Настройки режима «%s»") % tr(MENU_MODES[mi][0])
 		set["note"].text = MODE_NOTES[mi]
+		if rules.group_of(mi) == "trek":   # у телефона подсказок при наведении нет, поэтому правила уровня — в строке под плитками
+			var lv: int = rules.limit_for("trek", "danger")
+			set["note"].text = tr(MODE_NOTES[mi]) + "\n" + (tr("Сложность «%s»: %s.") % [tr(arena.trek.DANGERS[lv - 1][0]), arena.trek.danger_text(lv)] if lv > 1 else tr("Пройдите три акта, и откроется следующая сложность."))
 		for key in set["tiles"]:
 			set["tiles"][key].visible = keys.has(key)
 		rules.refresh_tiles(set["rules"], mi)

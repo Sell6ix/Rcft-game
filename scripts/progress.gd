@@ -62,6 +62,8 @@ const ACHIEVEMENTS := [
 	["a_trek", "Дошли до конца", "Пройдите поход из трёх актов", "trek_win", 1, "ach_trek"],
 	["a_trek_solo", "Один в поле воин", "Пройдите три акта «Похода» в одиночку", "trek_solo", 1, "ach_trek_solo"],
 	["a_trek_clean", "Все вернулись", "Пройдите три акта «Похода», не потеряв ни одного танка", "trek_clean", 1, "ach_trek_clean"],
+	["a_trek_hard", "Крепкий орешек", "Пройдите «Поход» на суровой сложности", "best_danger", 3, "ach_trek_hard"],
+	["a_trek_mad", "Безумству храбрых", "Пройдите «Поход» на безумной сложности", "best_danger", 5, "ach_trek_mad"],
 	["a_poly30", "Эволюция", "30 уровень в «Полигоне»", "best_poly", 30, "pc_star"],
 	["a_poly45", "Вершина", "45 уровень в «Полигоне»", "best_poly", 45, "pc_titan"],
 	["a_flag1", "Похититель", "Доставьте флаг в «Штурме»", "flag", 1, "ach_flag1"],
@@ -231,7 +233,7 @@ func match_end(won: bool, rated: bool = true) -> void:
 
 
 ## Поход пройден. Короткий (меньше трёх актов) достижений не даёт.
-func trek_done(acts: int, solo: bool, clean: bool) -> void:
+func trek_done(acts: int, solo: bool, clean: bool, danger := 1) -> void:
 	if acts < 3:
 		return
 	event("trek_win")
@@ -239,6 +241,7 @@ func trek_done(acts: int, solo: bool, clean: bool) -> void:
 		event("trek_solo")
 	if clean:
 		event("trek_clean")
+	record("best_danger", danger)
 
 
 # ---------- Рейтинг и друзья ----------
