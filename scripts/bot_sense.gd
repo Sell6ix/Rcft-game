@@ -43,9 +43,22 @@ func update(dt: float) -> void:
 	if g.mode == "arena" and g.teams.get(t.peer_id, 1) == 0:
 		for d in g.arena.boss.danger():
 			_notice(d[0], d[1], float(d[2]) + t.radius * 0.6, now, dt)
+		if g.arena.boss.lab_dodge:
+			_see_shots(now, dt)
 	_seen = now
 	if _ignore > 0.0:
 		spots.clear()
+
+
+## Только для проверки боссов (--boss-lab): бот уходит от замеченных снарядов, как это делает человек.
+func _see_shots(now: Dictionary, dt: float) -> void:
+	for b in t.game.bullet_layer.get_children():
+		if b.get_script() != t.game.BulletScript or b.dead or t.game.same_team(b.owner_id, t.peer_id):
+			continue
+		var to: Vector2 = t.position - b.position
+		var along: float = to.dot(b.dir)
+		if along > -20.0 and along < 380.0:
+			_notice("b%d" % b.get_instance_id(), b.position + b.dir * along, t.radius + 14.0, now, dt)
 
 
 func _notice(key: String, pos: Vector2, r: float, now: Dictionary, dt: float) -> void:

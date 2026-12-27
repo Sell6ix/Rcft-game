@@ -5419,6 +5419,243 @@
     114
    ],
    "scale": 0.33333
+  },
+  "hull_boss_dozer": {
+   "files": {
+    "base": "hull_boss_dozer.png",
+    "paint": "hull_boss_dozer_paint.png",
+    "shadow": "hull_boss_dozer_shadow.png"
+   },
+   "size_px": [
+    468,
+    396
+   ],
+   "pivot_px": [
+    180,
+    198
+   ],
+   "scale": 0.166665
+  },
+  "hull_boss_dozer2": {
+   "files": {
+    "base": "hull_boss_dozer2.png",
+    "paint": "hull_boss_dozer2_paint.png",
+    "shadow": "hull_boss_dozer2_shadow.png"
+   },
+   "size_px": [
+    468,
+    396
+   ],
+   "pivot_px": [
+    180,
+    198
+   ],
+   "scale": 0.166665
+  },
+  "turret_boss_dozer": {
+   "files": {
+    "base": "turret_boss_dozer.png",
+    "paint": "turret_boss_dozer_paint.png",
+    "shadow": "turret_boss_dozer_shadow.png"
+   },
+   "size_px": [
+    288,
+    180
+   ],
+   "pivot_px": [
+    96,
+    90
+   ],
+   "scale": 0.166665
+  },
+  "hull_boss_drill": {
+   "files": {
+    "base": "hull_boss_drill.png",
+    "paint": "hull_boss_drill_paint.png",
+    "shadow": "hull_boss_drill_shadow.png"
+   },
+   "size_px": [
+    480,
+    312
+   ],
+   "pivot_px": [
+    180,
+    156
+   ],
+   "scale": 0.166665
+  },
+  "turret_boss_drill": {
+   "files": {
+    "base": "turret_boss_drill.png",
+    "shadow": "turret_boss_drill_shadow.png"
+   },
+   "size_px": [
+    258,
+    192
+   ],
+   "pivot_px": [
+    90,
+    96
+   ],
+   "scale": 0.166665
+  },
+  "hull_boss_tesla": {
+   "files": {
+    "base": "hull_boss_tesla.png",
+    "paint": "hull_boss_tesla_paint.png",
+    "shadow": "hull_boss_tesla_shadow.png"
+   },
+   "size_px": [
+    372,
+    372
+   ],
+   "pivot_px": [
+    186,
+    186
+   ],
+   "scale": 0.166665
+  },
+  "turret_boss_tesla": {
+   "files": {
+    "base": "turret_boss_tesla.png",
+    "shadow": "turret_boss_tesla_shadow.png"
+   },
+   "size_px": [
+    282,
+    288
+   ],
+   "pivot_px": [
+    120,
+    144
+   ],
+   "scale": 0.166665
+  },
+  "hull_boss_pylon": {
+   "files": {
+    "base": "hull_boss_pylon.png",
+    "paint": "hull_boss_pylon_paint.png",
+    "shadow": "hull_boss_pylon_shadow.png"
+   },
+   "size_px": [
+    276,
+    276
+   ],
+   "pivot_px": [
+    138,
+    138
+   ],
+   "scale": 0.166665
+  },
+  "turret_boss_pylon": {
+   "files": {
+    "base": "turret_boss_pylon.png",
+    "shadow": "turret_boss_pylon_shadow.png"
+   },
+   "size_px": [
+    192,
+    192
+   ],
+   "pivot_px": [
+    96,
+    96
+   ],
+   "scale": 0.166665
+  },
+  "hull_boss_twin_a": {
+   "files": {
+    "base": "hull_boss_twin_a.png",
+    "paint": "hull_boss_twin_a_paint.png",
+    "shadow": "hull_boss_twin_a_shadow.png"
+   },
+   "size_px": [
+    372,
+    300
+   ],
+   "pivot_px": [
+    168,
+    150
+   ],
+   "scale": 0.166665
+  },
+  "hull_boss_twin_b": {
+   "files": {
+    "base": "hull_boss_twin_b.png",
+    "paint": "hull_boss_twin_b_paint.png",
+    "shadow": "hull_boss_twin_b_shadow.png"
+   },
+   "size_px": [
+    372,
+    300
+   ],
+   "pivot_px": [
+    168,
+    150
+   ],
+   "scale": 0.166665
+  },
+  "turret_boss_twin_a": {
+   "files": {
+    "base": "turret_boss_twin_a.png",
+    "paint": "turret_boss_twin_a_paint.png",
+    "shadow": "turret_boss_twin_a_shadow.png"
+   },
+   "size_px": [
+    282,
+    192
+   ],
+   "pivot_px": [
+    102,
+    96
+   ],
+   "scale": 0.166665
+  },
+  "turret_boss_twin_b": {
+   "files": {
+    "base": "turret_boss_twin_b.png",
+    "paint": "turret_boss_twin_b_paint.png",
+    "shadow": "turret_boss_twin_b_shadow.png"
+   },
+   "size_px": [
+    402,
+    192
+   ],
+   "pivot_px": [
+    108,
+    96
+   ],
+   "scale": 0.166665
+  },
+  "hull_boss_mirage": {
+   "files": {
+    "base": "hull_boss_mirage.png",
+    "paint": "hull_boss_mirage_paint.png",
+    "shadow": "hull_boss_mirage_shadow.png"
+   },
+   "size_px": [
+    396,
+    288
+   ],
+   "pivot_px": [
+    180,
+    144
+   ],
+   "scale": 0.166665
+  },
+  "turret_boss_mirage": {
+   "files": {
+    "base": "turret_boss_mirage.png",
+    "paint": "turret_boss_mirage_paint.png",
+    "shadow": "turret_boss_mirage_shadow.png"
+   },
+   "size_px": [
+    300,
+    192
+   ],
+   "pivot_px": [
+    114,
+    96
+   ],
+   "scale": 0.166665
   }
  },
  "pixel": {
@@ -5733,7 +5970,7 @@
     27,
     25
    ],
-   "scale": 1.0
+   "scale": 1
   },
   "turret_boss_brute": {
    "files": {
@@ -5749,7 +5986,7 @@
     17,
     15
    ],
-   "scale": 1.0
+   "scale": 1
   },
   "hull_boss_hive": {
    "files": {
@@ -5765,7 +6002,7 @@
     27,
     25
    ],
-   "scale": 1.0
+   "scale": 1
   },
   "turret_boss_hive": {
    "files": {
@@ -5781,7 +6018,7 @@
     17,
     15
    ],
-   "scale": 1.0
+   "scale": 1
   },
   "hull_boss_fortress": {
    "files": {
@@ -5797,7 +6034,7 @@
     27,
     25
    ],
-   "scale": 1.0
+   "scale": 1
   },
   "turret_boss_fortress": {
    "files": {
@@ -5813,7 +6050,7 @@
     17,
     15
    ],
-   "scale": 1.0
+   "scale": 1
   },
   "hull_mini": {
    "files": {
@@ -11054,6 +11291,243 @@
     38
    ],
    "scale": 1.0
+  },
+  "hull_boss_dozer": {
+   "files": {
+    "base": "hull_boss_dozer.png",
+    "paint": "hull_boss_dozer_paint.png",
+    "shadow": "hull_boss_dozer_shadow.png"
+   },
+   "size_px": [
+    156,
+    132
+   ],
+   "pivot_px": [
+    60,
+    66
+   ],
+   "scale": 0.5
+  },
+  "hull_boss_dozer2": {
+   "files": {
+    "base": "hull_boss_dozer2.png",
+    "paint": "hull_boss_dozer2_paint.png",
+    "shadow": "hull_boss_dozer2_shadow.png"
+   },
+   "size_px": [
+    156,
+    132
+   ],
+   "pivot_px": [
+    60,
+    66
+   ],
+   "scale": 0.5
+  },
+  "turret_boss_dozer": {
+   "files": {
+    "base": "turret_boss_dozer.png",
+    "paint": "turret_boss_dozer_paint.png",
+    "shadow": "turret_boss_dozer_shadow.png"
+   },
+   "size_px": [
+    96,
+    60
+   ],
+   "pivot_px": [
+    32,
+    30
+   ],
+   "scale": 0.5
+  },
+  "hull_boss_drill": {
+   "files": {
+    "base": "hull_boss_drill.png",
+    "paint": "hull_boss_drill_paint.png",
+    "shadow": "hull_boss_drill_shadow.png"
+   },
+   "size_px": [
+    160,
+    104
+   ],
+   "pivot_px": [
+    60,
+    52
+   ],
+   "scale": 0.5
+  },
+  "turret_boss_drill": {
+   "files": {
+    "base": "turret_boss_drill.png",
+    "shadow": "turret_boss_drill_shadow.png"
+   },
+   "size_px": [
+    86,
+    64
+   ],
+   "pivot_px": [
+    30,
+    32
+   ],
+   "scale": 0.5
+  },
+  "hull_boss_tesla": {
+   "files": {
+    "base": "hull_boss_tesla.png",
+    "paint": "hull_boss_tesla_paint.png",
+    "shadow": "hull_boss_tesla_shadow.png"
+   },
+   "size_px": [
+    124,
+    124
+   ],
+   "pivot_px": [
+    62,
+    62
+   ],
+   "scale": 0.5
+  },
+  "turret_boss_tesla": {
+   "files": {
+    "base": "turret_boss_tesla.png",
+    "shadow": "turret_boss_tesla_shadow.png"
+   },
+   "size_px": [
+    94,
+    96
+   ],
+   "pivot_px": [
+    40,
+    48
+   ],
+   "scale": 0.5
+  },
+  "hull_boss_pylon": {
+   "files": {
+    "base": "hull_boss_pylon.png",
+    "paint": "hull_boss_pylon_paint.png",
+    "shadow": "hull_boss_pylon_shadow.png"
+   },
+   "size_px": [
+    92,
+    92
+   ],
+   "pivot_px": [
+    46,
+    46
+   ],
+   "scale": 0.5
+  },
+  "turret_boss_pylon": {
+   "files": {
+    "base": "turret_boss_pylon.png",
+    "shadow": "turret_boss_pylon_shadow.png"
+   },
+   "size_px": [
+    64,
+    64
+   ],
+   "pivot_px": [
+    32,
+    32
+   ],
+   "scale": 0.5
+  },
+  "hull_boss_twin_a": {
+   "files": {
+    "base": "hull_boss_twin_a.png",
+    "paint": "hull_boss_twin_a_paint.png",
+    "shadow": "hull_boss_twin_a_shadow.png"
+   },
+   "size_px": [
+    124,
+    100
+   ],
+   "pivot_px": [
+    56,
+    50
+   ],
+   "scale": 0.5
+  },
+  "hull_boss_twin_b": {
+   "files": {
+    "base": "hull_boss_twin_b.png",
+    "paint": "hull_boss_twin_b_paint.png",
+    "shadow": "hull_boss_twin_b_shadow.png"
+   },
+   "size_px": [
+    124,
+    100
+   ],
+   "pivot_px": [
+    56,
+    50
+   ],
+   "scale": 0.5
+  },
+  "turret_boss_twin_a": {
+   "files": {
+    "base": "turret_boss_twin_a.png",
+    "paint": "turret_boss_twin_a_paint.png",
+    "shadow": "turret_boss_twin_a_shadow.png"
+   },
+   "size_px": [
+    94,
+    64
+   ],
+   "pivot_px": [
+    34,
+    32
+   ],
+   "scale": 0.5
+  },
+  "turret_boss_twin_b": {
+   "files": {
+    "base": "turret_boss_twin_b.png",
+    "paint": "turret_boss_twin_b_paint.png",
+    "shadow": "turret_boss_twin_b_shadow.png"
+   },
+   "size_px": [
+    134,
+    64
+   ],
+   "pivot_px": [
+    36,
+    32
+   ],
+   "scale": 0.5
+  },
+  "hull_boss_mirage": {
+   "files": {
+    "base": "hull_boss_mirage.png",
+    "paint": "hull_boss_mirage_paint.png",
+    "shadow": "hull_boss_mirage_shadow.png"
+   },
+   "size_px": [
+    132,
+    96
+   ],
+   "pivot_px": [
+    60,
+    48
+   ],
+   "scale": 0.5
+  },
+  "turret_boss_mirage": {
+   "files": {
+    "base": "turret_boss_mirage.png",
+    "paint": "turret_boss_mirage_paint.png",
+    "shadow": "turret_boss_mirage_shadow.png"
+   },
+   "size_px": [
+    100,
+    64
+   ],
+   "pivot_px": [
+    38,
+    32
+   ],
+   "scale": 0.5
   }
  },
  "neon": {
@@ -13823,6 +14297,244 @@
     119
    ],
    "scale": 0.33333
+  },
+  "hull_boss_dozer": {
+   "files": {
+    "base": "hull_boss_dozer.png",
+    "paint": "hull_boss_dozer_paint.png",
+    "shadow": "hull_boss_dozer_shadow.png"
+   },
+   "size_px": [
+    468,
+    396
+   ],
+   "pivot_px": [
+    180,
+    198
+   ],
+   "scale": 0.166665
+  },
+  "hull_boss_dozer2": {
+   "files": {
+    "base": "hull_boss_dozer2.png",
+    "paint": "hull_boss_dozer2_paint.png",
+    "shadow": "hull_boss_dozer2_shadow.png"
+   },
+   "size_px": [
+    468,
+    396
+   ],
+   "pivot_px": [
+    180,
+    198
+   ],
+   "scale": 0.166665
+  },
+  "turret_boss_dozer": {
+   "files": {
+    "base": "turret_boss_dozer.png",
+    "paint": "turret_boss_dozer_paint.png",
+    "shadow": "turret_boss_dozer_shadow.png"
+   },
+   "size_px": [
+    288,
+    180
+   ],
+   "pivot_px": [
+    96,
+    90
+   ],
+   "scale": 0.166665
+  },
+  "hull_boss_drill": {
+   "files": {
+    "base": "hull_boss_drill.png",
+    "paint": "hull_boss_drill_paint.png",
+    "shadow": "hull_boss_drill_shadow.png"
+   },
+   "size_px": [
+    480,
+    312
+   ],
+   "pivot_px": [
+    180,
+    156
+   ],
+   "scale": 0.166665
+  },
+  "turret_boss_drill": {
+   "files": {
+    "base": "turret_boss_drill.png",
+    "paint": "turret_boss_drill_paint.png",
+    "shadow": "turret_boss_drill_shadow.png"
+   },
+   "size_px": [
+    258,
+    192
+   ],
+   "pivot_px": [
+    90,
+    96
+   ],
+   "scale": 0.166665
+  },
+  "hull_boss_tesla": {
+   "files": {
+    "base": "hull_boss_tesla.png",
+    "paint": "hull_boss_tesla_paint.png",
+    "shadow": "hull_boss_tesla_shadow.png"
+   },
+   "size_px": [
+    372,
+    372
+   ],
+   "pivot_px": [
+    186,
+    186
+   ],
+   "scale": 0.166665
+  },
+  "turret_boss_tesla": {
+   "files": {
+    "base": "turret_boss_tesla.png",
+    "shadow": "turret_boss_tesla_shadow.png"
+   },
+   "size_px": [
+    282,
+    288
+   ],
+   "pivot_px": [
+    120,
+    144
+   ],
+   "scale": 0.166665
+  },
+  "hull_boss_pylon": {
+   "files": {
+    "base": "hull_boss_pylon.png",
+    "paint": "hull_boss_pylon_paint.png",
+    "shadow": "hull_boss_pylon_shadow.png"
+   },
+   "size_px": [
+    276,
+    276
+   ],
+   "pivot_px": [
+    138,
+    138
+   ],
+   "scale": 0.166665
+  },
+  "turret_boss_pylon": {
+   "files": {
+    "base": "turret_boss_pylon.png",
+    "shadow": "turret_boss_pylon_shadow.png"
+   },
+   "size_px": [
+    192,
+    192
+   ],
+   "pivot_px": [
+    96,
+    96
+   ],
+   "scale": 0.166665
+  },
+  "hull_boss_twin_a": {
+   "files": {
+    "base": "hull_boss_twin_a.png",
+    "paint": "hull_boss_twin_a_paint.png",
+    "shadow": "hull_boss_twin_a_shadow.png"
+   },
+   "size_px": [
+    372,
+    300
+   ],
+   "pivot_px": [
+    168,
+    150
+   ],
+   "scale": 0.166665
+  },
+  "hull_boss_twin_b": {
+   "files": {
+    "base": "hull_boss_twin_b.png",
+    "paint": "hull_boss_twin_b_paint.png",
+    "shadow": "hull_boss_twin_b_shadow.png"
+   },
+   "size_px": [
+    372,
+    300
+   ],
+   "pivot_px": [
+    168,
+    150
+   ],
+   "scale": 0.166665
+  },
+  "turret_boss_twin_a": {
+   "files": {
+    "base": "turret_boss_twin_a.png",
+    "paint": "turret_boss_twin_a_paint.png",
+    "shadow": "turret_boss_twin_a_shadow.png"
+   },
+   "size_px": [
+    282,
+    192
+   ],
+   "pivot_px": [
+    102,
+    96
+   ],
+   "scale": 0.166665
+  },
+  "turret_boss_twin_b": {
+   "files": {
+    "base": "turret_boss_twin_b.png",
+    "paint": "turret_boss_twin_b_paint.png",
+    "shadow": "turret_boss_twin_b_shadow.png"
+   },
+   "size_px": [
+    402,
+    192
+   ],
+   "pivot_px": [
+    108,
+    96
+   ],
+   "scale": 0.166665
+  },
+  "hull_boss_mirage": {
+   "files": {
+    "base": "hull_boss_mirage.png",
+    "paint": "hull_boss_mirage_paint.png",
+    "shadow": "hull_boss_mirage_shadow.png"
+   },
+   "size_px": [
+    396,
+    288
+   ],
+   "pivot_px": [
+    180,
+    144
+   ],
+   "scale": 0.166665
+  },
+  "turret_boss_mirage": {
+   "files": {
+    "base": "turret_boss_mirage.png",
+    "paint": "turret_boss_mirage_paint.png",
+    "shadow": "turret_boss_mirage_shadow.png"
+   },
+   "size_px": [
+    300,
+    192
+   ],
+   "pivot_px": [
+    114,
+    96
+   ],
+   "scale": 0.166665
   }
  }
 }
