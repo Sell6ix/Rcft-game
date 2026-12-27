@@ -110,7 +110,7 @@ func run() -> void:
 				var lost: Array = base[b].filter(func(x): return not now.has(x)).map(label)
 				ok("%s → %s (%s)" % [MODES[a], MODES[b], r], extra.is_empty() and lost.is_empty(),
 						"лишнее: %s, пропало: %s" % [extra, lost])
-				var hot: Array = game.stats.keys().filter(func(id): return float(game.stats[id].get("burn", 0.0)) > 0.0)
+				var hot: Array = game.stats.keys().filter(func(id): return float(game.stats[id].get("burn", 0.0)) > 0.0 and not game.cards_taken.get(id, []).has("fire"))   # боты «Штурма» могли её уже купить
 				ok("%s → %s (%s): никто не поджигает без карточек" % [MODES[a], MODES[b], r], hot.is_empty() and Cards.mutator == "", str([hot, Cards.mutator]))
 				ok("%s → %s (%s): панели" % [MODES[a], MODES[b], r],
 						game.poly_panel.visible == (b == POLY) and game.siege_panel.visible == (b == SIEGE))

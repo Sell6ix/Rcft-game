@@ -232,6 +232,7 @@ func test_cannon() -> void:
 
 
 func test_race() -> void:
+	game.race_kind = 1   # до побед: у Гран-при предел — число трасс, это проверяет --autotest-race
 	Profile.rules["laps"]["race"] = 5
 	await rounds_match("гонки", "race", game._start_bot_race, "побед")
 	ok("гонки: кругов 5", game.race.laps == 5)
