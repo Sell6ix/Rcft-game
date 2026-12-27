@@ -215,7 +215,7 @@ func host_spawn(kind: String, tier: int, humans: int, pos: Vector2 = Vector2.INF
 		s["damage"] *= float(mods.get("dmg", 1.0))
 		var p: Vector2 = pos if i == 0 else arena._near_free_point(pos + Vector2(170, 0))
 		_make_room(p, 70.0)
-		_k[id] = {"dmg": _dmg_k(tier, humans) * float(mods.get("dmg", 1.0)), "tier": tier, "humans": humans}
+		_k[id] = {"dmg": _dmg_k(tier, humans, kind) * float(mods.get("dmg", 1.0)), "tier": tier, "humans": humans}
 		list.append([id, p, s, TWIN_NAMES.get(bodies[i], KINDS[kind]["name"]), {"kind": bodies[i], "act": "intro", "t": 1.6, "T": 1.6, "phase": 0, "group": _group_n}])
 	if kind == "twins":
 		list[0][4]["mate"] = ids[1]
@@ -231,14 +231,22 @@ func _new_id() -> int:
 
 
 ## Урон приёмов: растёт с силой босса; одному игроку помочь некому, ему слабее.
-func _dmg_k(tier: int, humans: int) -> float:
-	return (1.0 + 0.1 * mini(tier - 1, 8)) * (0.8 if humans == 1 else 1.0)
+## Насколько слабее бьёт босс, если игрок один: отвлечь врага некому, поднять тоже.
+const SOLO := {"brute": 0.55, "hive": 0.5, "fortress": 0.55, "twins": 0.6, "mirage": 0.65, "drill": 0.7}
+
+
+func _solo(kind: String, humans: int) -> float:
+	return float(SOLO.get(kind, 0.8)) if humans == 1 else 1.0
+
+
+func _dmg_k(tier: int, humans: int, kind: String) -> float:
+	return (1.0 + 0.1 * mini(tier - 1, 8)) * _solo(kind, humans)
 
 
 func _stats(kind: String, tier: int, humans: int) -> Dictionary:
 	var s := Cards.base_stats()
 	var hp := (450.0 + 120.0 * (tier - 1)) * (0.6 + 0.4 * humans)
-	var dk := 0.8 if humans == 1 else 1.0
+	var dk := _solo("twins" if kind.begins_with("twin_") else kind, humans)
 	s["max_hp"] = hp
 	s["spread"] = 0.22
 	s["bounces"] = 0
@@ -248,9 +256,9 @@ func _stats(kind: String, tier: int, humans: int) -> Dictionary:
 		"brute":
 			s.merge({"shots": 3, "bullet_size": 9.0, "damage": 15.0, "cooldown": 1.1, "ammo": 4, "bounces": 1, "speed": 115.0, "turn_speed": 2.0}, true)
 		"hive":
-			s.merge({"max_hp": hp * 0.75, "shots": 1, "bullet_size": 9.0, "damage": 18.0, "cooldown": 1.0, "ammo": 5, "bounces": 1, "speed": 95.0, "turn_speed": 2.0}, true)
+			s.merge({"max_hp": hp * 0.68, "shots": 1, "bullet_size": 9.0, "damage": 14.0, "cooldown": 1.2, "ammo": 4, "bounces": 1, "speed": 95.0, "turn_speed": 2.0}, true)
 		"fortress":
-			s.merge({"max_hp": hp * 1.1, "shots": 2, "spread": 0.1, "bullet_size": 11.0, "damage": 18.0, "cooldown": 1.4, "ammo": 5, "bounces": 1, "speed": 60.0, "turn_speed": 1.2}, true)
+			s.merge({"max_hp": hp * (0.95 if humans == 1 else 1.1), "shots": 2, "spread": 0.1, "bullet_size": 11.0, "damage": 13.0, "cooldown": 1.7, "ammo": 5, "bounces": 1, "speed": 60.0, "turn_speed": 1.2}, true)
 		"dozer":
 			s.merge({"max_hp": hp * 0.9, "shots": 1, "bullet_size": 7.0, "damage": 18.0, "ammo": 0, "speed": 95.0, "turn_speed": 0.75, "bullet_speed": 420.0}, true)
 		"drill":
@@ -637,7 +645,7 @@ func save_from_death(id: int, dmg: float) -> bool:
 	game.rpc_set_hp.rpc(id, 1.0, 0, true)
 	rpc_clear_marks.rpc(id)
 	game.clear_effects(id)
-	_set_act(id, "down", DOWN_TIME)
+	_set_act(id, "down", DOWN_TIME * (1.75 if int(_k[id]["humans"]) == 1 else 1.0))   # одному дольше ехать ко второму
 	return true
 
 

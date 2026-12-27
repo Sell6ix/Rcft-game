@@ -49,7 +49,7 @@ func _draw_ground() -> void:
 		if d["act"] == "under":
 			_mound(t.position)
 		elif d["act"] == "down":
-			var left := clampf(float(d["t"]) / boss.DOWN_TIME, 0.0, 1.0)
+			var left := clampf(float(d["t"]) / maxf(0.1, float(d["T"])), 0.0, 1.0)
 			draw_arc(t.position, 50.0, 0, TAU, 40, Color(0, 0, 0, 0.6), 9.0)
 			draw_arc(t.position, 50.0, -PI / 2, -PI / 2 + TAU * left, 40, Color("ffd84a"), 5.0)
 

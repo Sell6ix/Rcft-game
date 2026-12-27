@@ -130,7 +130,7 @@ func _special() -> void:
 	game.host_damage(ids[0], 60.0, 1)
 	ok(boss.act(ids[0]) == "down" and not game.tanks[ids[0]].dead, "близнецы: первый упал, не погиб")
 	ok(not game.host_damage(ids[0], 60.0, 1), "близнецы: лежачего не бьют")
-	ok(await _wait_act(ids[0], [""], boss.DOWN_TIME + 2.0), "близнецы: поднялся")
+	ok(await _wait_act(ids[0], [""], boss.DOWN_TIME * 1.75 + 2.0), "близнецы: поднялся")
 	ok(game.tanks[ids[0]].hp > 40.0, "близнецы: со здоровьем")
 	# Мираж: двойник лопается, настоящий жив
 	ids = await _start("mirage", 1, 1)
