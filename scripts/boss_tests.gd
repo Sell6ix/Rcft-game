@@ -245,11 +245,15 @@ func shots(arg: String) -> void:
 	for ph in 3:
 		for s in SHOTS[kind]:
 			var hit: int = 0
-			if s[0] == "down" and ph == 2:
+			if s[0] == "down" and ph == 2 and game.tanks.has(ids[0]):
 				game.tanks[ids[0]].hp = 1.0
 				game.host_damage(ids[0], 60.0, 1)
 			for i in 900:
+				if s[0] == "spiral" and ph < 2:
+					break   # спираль бывает только в последней фазе
 				for id in ids:
+					if game.tanks.has(id) and boss.act(id) != "down":   # бот не должен добить босса раньше снимка
+						game.tanks[id].hp = maxf(game.tanks[id].hp, float(game.tanks[id].st["max_hp"]) * (0.9 - 0.33 * ph))
 					if boss.act(id) == s[0] and (kind != "mirage" or not boss._minions(id, "mirage").is_empty()):
 						hit = id
 				if hit != 0 or not boss.info.has(ids[0]):
