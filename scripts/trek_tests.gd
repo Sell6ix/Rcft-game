@@ -382,7 +382,8 @@ func shots() -> void:
 	for id in t.team():
 		t.parts[id] = 58
 	t._send()
-	t.view._press(1, t.options()[-1])
+	t.view._sel = t.options()[-1]
+	t.view._refresh_info()
 	await shot("map1")
 	await go("shop")
 	await shot("shop")
