@@ -85,6 +85,9 @@ var football: Node2D
 var hill: Node2D
 var cannon: Node2D          # «Канонада»: вид сбоку, ходы (cannon.gd)
 var cannon_salvo := false   # настройка: все целятся и стреляют вместе
+var race_kind := 0          # «Гонки»: 0 — Гран-при, 1 — заезды до побед, 2 — заезд на время (один)
+var tt_track := 0           # заезд на время: какая трасса
+const RACE_KINDS := ["Гран-при", "Заезды до побед", "На время"]
 const MapEditorScript := preload("res://scripts/editor.gd")
 const ControlsScript := preload("res://scripts/controls.gd")
 const SettingsScript := preload("res://scripts/settings.gd")
@@ -677,6 +680,10 @@ func _handle_cmdline() -> void:
 		elif a.begins_with("--ui-scale="):
 			Profile.ui_scale = clampf(float(a.substr(11)), 0.8, 1.3)
 			call_deferred("apply_graphics")
+		elif a.begins_with("--race-kind="):
+			race_kind = maxi(0, ["gp", "wins", "tt"].find(a.substr(12)))
+		elif a.begins_with("--tt-track="):
+			tt_track = int(a.substr(11))
 		elif a.begins_with("--relobby="):
 			relobby_mode = a.substr(10)
 		elif a.begins_with("--menu-mock="):
@@ -2169,16 +2176,23 @@ func _start_bot_race() -> void:
 	Net.leave()
 	names = {1: my_name()}
 	profiles = {1: Profile.public_info()}
+	if race_kind == 2:
+		_start_duel([1], {1: 0}, true, "tt")
+		return
 	var r := _make_race([1])
-	_start_duel(r[0], r[1], true)
+	_start_duel(r[0], r[1], true, "gp" if race_kind == 0 else "")
 
 
 func _lobby_start_race() -> void:
-	var r := _make_race(_lobby_humans())
+	var humans := _lobby_humans()
+	if race_kind == 2 and humans.size() == 1:
+		_start_duel([1], {1: 0}, true, "tt")
+		return
+	var r := _make_race(humans)
 	if r[0].size() < 2:
 		lobby_status.text = "Нужно хотя бы двое: позовите друга или включите ботов."
 		return
-	_start_duel(r[0], r[1], true)
+	_start_duel(r[0], r[1], true, "gp" if race_kind != 1 else "")
 
 
 ## «Футбол» или «Царь горы», если сейчас идёт этот режим, иначе null.
@@ -2262,7 +2276,7 @@ func music_key() -> String:
 			"siege": return "siege"
 			_: return "arena"
 	if race.on:
-		return "race"
+		return "grandprix" if race.kind == "gp" else "race"
 	if cannon.on:
 		return "cannon"
 	if football.on or hill.on:
@@ -2276,6 +2290,8 @@ func play_mode_music() -> void:
 
 ## Какой вариант раундов идёт — для рематча.
 func sub_mode() -> String:
+	if race.on:
+		return race.kind
 	if cannon.on:
 		return "cannon_salvo" if cannon.salvo else "cannon"
 	return "football" if football.on else ("hill" if hill.on else "")
@@ -2285,6 +2301,8 @@ func sub_mode() -> String:
 func wins_to_win() -> int:
 	if tutorial.on:
 		return tutorial.wins_needed()
+	if race.on and race.kind != "":
+		return 0   # Гран-при кончается по числу трасс, заезд на время — когда надоест
 	return rules.lim("wins", score_mode().wins_needed() if score_mode() else (race.WINS if race.on else WINS_TO_WIN))
 
 
@@ -2302,6 +2320,7 @@ func _goal_long() -> String:
 func rpc_duel_init(p_players: Array, p_names: Dictionary, p_teams: Dictionary, p_race: bool = false, p_sub: String = "") -> void:
 	begin_mode("duel", p_players, p_names)
 	race.on = p_race
+	race.kind = p_sub if p_race and p_sub in ["gp", "tt"] else ""
 	football.on = p_sub == "football"
 	hill.on = p_sub == "hill"
 	cannon.on = p_sub.begins_with("cannon")
@@ -2415,7 +2434,7 @@ func team_color(id: int) -> Color:
 func _host_next_round() -> void:
 	if quick and mode == "duel" and not quick_queue.is_empty():
 		_quick_swap_in()
-	var layout := rng.randi_range(0, race.TRACKS.size() - 1) if race.on else _pick_layout()
+	var layout: int = race.host_pick_track(round_num + 1) if race.on else _pick_layout()
 	round_over_sent = false
 	_due_winner = -1
 	rpc_start_round.rpc(layout, round_num + 1, stats, wins, randi(), custom_map)
@@ -3833,8 +3852,17 @@ func _host_finish_round(winner: int) -> void:
 	rpc_round_result.rpc(winner, wins)
 	var gen := world_gen
 	var tok := _round_tok
-	await get_tree().create_timer(1.5).timeout
+	var pause := 1.5
+	if race.on and race.kind == "gp":
+		pause = 4.0   # успеть прочитать таблицу очков
+	elif race.on and race.kind == "tt":
+		pause = 3.0
+	await get_tree().create_timer(pause).timeout
 	if mode != "duel" or phase == Phase.MENU or gen != world_gen or tok != _round_tok:
+		return
+	if race.on and race.kind == "gp" and round_num >= race.gp_tracks():
+		var champ: Array = race.gp_rank()
+		rpc_match_over.rpc(int(teams.get(champ[0], winner)) if not champ.is_empty() else winner)
 		return
 	if winner != -1 and wins_to_win() > 0 and wins[winner] >= wins_to_win():
 		rpc_match_over.rpc(winner)
@@ -3922,6 +3950,8 @@ func rpc_round_result(winner: int, w: Dictionary) -> void:
 			center_label.text = tr("%s %s раунд") % [n, tr("выигрывают") if team_members(winner).size() > 1 and n != tr("Ваша команда") else tr("выигрывает")]
 		if score_mode():
 			center_label.text = score_mode().result_text(winner)
+	if race.on and race.kind != "":
+		center_label.text = race.round_text(winner)
 	_update_duel_hud()
 
 
@@ -3931,6 +3961,7 @@ func rpc_show_pick(picks: Dictionary) -> void:
 		return
 	phase = Phase.PICK
 	pending_picks = picks
+	race.hide_gp_table()
 	pick_view = {}
 	for id in picks:
 		pick_view[id] = [picks[id], ""]
@@ -4037,6 +4068,18 @@ func rpc_match_over(winner: int) -> void:
 	center_label.text = ""
 	pick_panel.visible = false
 	_cs_opts = []
+	if race.on and race.kind == "gp" and not tour.on:
+		race.hide_gp_table()
+		var rank: Array = race.gp_rank()
+		var me_cup: bool = not rank.is_empty() and rank[0] == multiplayer.get_unique_id()
+		Sfx.play("victory" if me_cup else "defeat")
+		over_label.text = race.cup_text() + _match_result(me_cup, 15 + int(race.gp_points.get(multiplayer.get_unique_id(), 0)) + (30 if me_cup else 0), true)
+		_set_winners(rank.slice(0, 3))
+		_show_over("wins", 0, false)
+		if autotest:
+			print("[gp] КУБОК %s очки %s" % [rank, race.gp_points])
+			_autotest_end()
+		return
 	var score := "%d : %d" % [wins.get(0, 0), wins.get(1, 0)]
 	if is_ffa():
 		var parts: Array = []
@@ -4612,13 +4655,14 @@ const MODE_OPTS := [
 	["bots", "skill", "map"],          # 2 на 2
 	["poly_teams", "bots", "skill"],   # Полигон
 	["siege_solo", "bots", "skill"],   # Штурм
-	["bots", "skill"],                 # Гонки
+	["race_kind", "race_track", "bots", "skill"],   # Гонки
 	["bots", "skill"],                 # Футбол
 	["bots", "skill"],                 # Царь горы
 	["cannon_turns", "bots", "skill"], # Канонада
 ]
 const OPT_CAPTIONS := {"bots": "Боты", "allies": "Боты-союзники", "skill": "Сложность ботов", "map": "Карта",
-	"format": "Формат", "poly_teams": "Команды", "siege_solo": "Базы", "cannon_turns": "Ходы"}
+	"format": "Формат", "poly_teams": "Команды", "siege_solo": "Базы", "cannon_turns": "Ходы",
+	"race_kind": "Формат гонки", "race_track": "Трасса"}
 const MODE_NOTES := [
 	"2–3 игрока, боты добирают до 3. Последний выживший берёт раунд, остальные — карточку.",
 	"До 6 танков на большой карте. Энергия → уровни → карточки, на 5-м уровне класс.",
@@ -4662,7 +4706,7 @@ func _build_mode_opts(parent: Control, solo: bool) -> Dictionary:
 	box.add_child(note)
 	var tiles := {}
 	var btns := {}
-	for key in ["poly_teams", "siege_solo", "cannon_turns", "format", "bots", "allies", "skill", "map"]:
+	for key in ["poly_teams", "siege_solo", "cannon_turns", "race_kind", "race_track", "format", "bots", "allies", "skill", "map"]:
 		var t := VBoxContainer.new()
 		t.add_theme_constant_override("separation", 4)
 		var cap := _make_label(14)
@@ -4707,6 +4751,10 @@ func _cycle_opt(key: String, solo: bool) -> void:
 			arena.siege_solo = not arena.siege_solo
 		"cannon_turns":
 			cannon_salvo = not cannon_salvo
+		"race_kind":
+			race_kind = (race_kind + 1) % 3   # на время — только одному; в лобби с друзьями будет Гран-при
+		"race_track":
+			tt_track = (tt_track + 1) % race.TRACKS.size()
 		"map":
 			_cycle_map()
 	_refresh_settings()
@@ -4716,6 +4764,11 @@ func _opts_for(mi: int, solo: bool) -> Array:
 	var keys: Array = MODE_OPTS[mi].duplicate()
 	if not solo and mi == 3:
 		keys.erase("skill")  # дуэль в лобби — только люди
+	if mi == 7:
+		if race_kind == 2:
+			keys = ["race_kind", "race_track"]   # на время: ни ботов, ни соперников
+		else:
+			keys.erase("race_track")
 	return keys
 
 
@@ -4742,6 +4795,16 @@ func _refresh_settings() -> void:
 		bt["poly_teams"].text = tr("2 команды") if arena.poly_teams else tr("каждый сам")
 		bt["siege_solo"].text = tr("своя база у каждого") if arena.siege_solo else tr("2 команды")
 		bt["cannon_turns"].text = tr("залпом, все вместе") if cannon_salvo else tr("по очереди")
+		bt["race_kind"].text = tr(RACE_KINDS[race_kind])
+		var tt_name: String = race.TRACKS[tt_track % race.TRACKS.size()]["name"]
+		var tt_best: float = float(Profile.race_best.get(tt_name, {}).get("t", 0.0))
+		bt["race_track"].text = tr(tt_name) + ("" if tt_best <= 0.0 else " · " + race.fmt_time(tt_best))
+		if solo and setup_play_btn:
+			setup_play_btn.text = tr("Ехать на время") if mi == 7 and race_kind == 2 else tr("Играть с ботами")
+		if mi == 7:
+			set["note"].text = [tr("Гран-при: трассы подряд, очки за места (10, 7, 5, 3, 2, 1), в конце — кубок. Карточки за проигранные заезды остаются до конца Гран-при."),
+				tr(MODE_NOTES[7]), tr("Один на трассе, без капсул, 3 круга. Полупрозрачный танк — ваш лучший заезд; на чекпоинтах видно, быстрее вы или медленнее.")
+				+ ("" if solo else "\n" + tr("Только для одного: если в лобби есть друзья, начнётся Гран-при."))][race_kind]
 	if lobby_modes:
 		lobby_modes.refresh(lobby_mode)
 	if lobby_start_btn:

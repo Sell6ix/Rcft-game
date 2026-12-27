@@ -7,6 +7,8 @@ var game: Node
 var on := false:
 	set(v):
 		on = v
+		if not v:
+			hide_gp_table()
 		queue_redraw()             # заезд кончился — стереть трассу, иначе она остаётся в других режимах
 var laps := 2
 const WINS := 3
@@ -34,6 +36,16 @@ const RAMP_KICK := 1.25      # трамплин чуть разгоняет — 
 const ROLLER_R := 30.0
 ## Бот решает по случаю: срезать ли через трамплин (один раз на трамплин за круг) и заметит ли валун.
 const RAMP_TAKE := [0.3, 0.55, 0.8]
+
+## Гран-при: несколько трасс подряд, очки за места, в конце — кубок. Карточки за проигранные заезды
+## копятся до конца Гран-при (как и в заездах до побед). «Турнир» — другое: там разные режимы подряд.
+const GP_POINTS := [10, 7, 5, 3, 2, 1]
+const GP_WAIT := 15.0        # после первого финиша остальным даётся столько секунд
+## Заезд на время: один, без капсул, 3 круга, против своего лучшего заезда (призрак).
+const TT_LAPS := 3
+const GHOST_DT := 0.1        # призрак: точка раз в 0.1 с
+## Меняется вместе с управлением в гонках: старые рекорды и призраки отбрасываются, а не показываются неверно.
+const PHYS_VER := 1
 
 ## Предметы: имя, цвет. Свои, без отсылок к другим играм.
 const ITEMS := {
@@ -115,6 +127,41 @@ const TRACKS := [
 	 "ice": [Rect2(2580, 600, 400, 600)],
 	 "ramps": [],
 	 "rollers": [[Vector2(40, 700), Vector2(400, 700), 3.0, 0.0], [Vector2(40, 1300), Vector2(400, 1300), 3.0, 1.5]]},
+	{"name": "Овал", "size": Vector2(3200, 1400),
+	 "walls": [Rect2(420, 420, 2360, 560)],
+	 "wp": [Vector2(560, 220), Vector2(1600, 220), Vector2(2650, 220), Vector2(2980, 700), Vector2(2650, 1180),
+		Vector2(1600, 1180), Vector2(550, 1180), Vector2(220, 700)],
+	 "cp": [0, 2, 4, 6],
+	 "boxes": [Vector2(1600, 120), Vector2(1600, 220), Vector2(1600, 320), Vector2(1600, 1080), Vector2(1600, 1180), Vector2(1600, 1280)],
+	 "pads": [[Rect2(1050, 170, 100, 100), 0.0], [Rect2(2050, 1130, 100, 100), PI]],
+	 "mud": [],
+	 "ice": [],
+	 "ramps": [],
+	 "rollers": [[Vector2(2150, 60), Vector2(2150, 380), 2.8, 0.0], [Vector2(1050, 1020), Vector2(1050, 1340), 2.8, 1.4]]},
+	{"name": "Серпантин", "size": Vector2(2800, 1800),
+	 "walls": [Rect2(420, 420, 1960, 500), Rect2(2000, 920, 60, 580), Rect2(1600, 1200, 60, 580), Rect2(1200, 920, 60, 580), Rect2(800, 1200, 60, 580)],
+	 "wp": [Vector2(560, 220), Vector2(1400, 220), Vector2(2250, 220), Vector2(2580, 500), Vector2(2580, 1050), Vector2(2030, 1640),
+		Vector2(1630, 1060), Vector2(1230, 1640), Vector2(830, 1060), Vector2(220, 1100), Vector2(220, 500)],
+	 "cp": [0, 2, 4, 6, 8, 10],
+	 "boxes": [Vector2(1400, 120), Vector2(1400, 220), Vector2(1400, 320), Vector2(2480, 800), Vector2(2580, 800), Vector2(2680, 800)],
+	 "pads": [[Rect2(800, 170, 100, 100), 0.0]],
+	 "mud": [],
+	 "ice": [Rect2(1260, 1500, 340, 280)],
+	 "ramps": [],
+	 "rollers": [[Vector2(40, 750), Vector2(400, 750), 3.0, 0.0]]},
+	{"name": "Каньон", "size": Vector2(3000, 1600),
+	 "walls": [Rect2(420, 420, 2160, 760), Rect2(900, 20, 60, 240), Rect2(1400, 180, 60, 240), Rect2(1900, 20, 60, 240)],
+	 "wp": [Vector2(560, 220), Vector2(930, 340), Vector2(1180, 220), Vector2(1430, 100), Vector2(1680, 220), Vector2(1930, 340),
+		Vector2(2300, 220), Vector2(2780, 450), Vector2(2780, 1000), Vector2(2400, 1380), Vector2(1500, 1380), Vector2(600, 1380),
+		Vector2(220, 1000), Vector2(220, 450)],
+	 "cp": [0, 2, 4, 7, 10, 12],
+	 "boxes": [Vector2(2680, 800), Vector2(2780, 800), Vector2(2880, 800), Vector2(120, 800), Vector2(220, 800), Vector2(320, 800)],
+	 "pads": [[Rect2(2050, 1330, 100, 100), PI]],
+	 "mud": [Rect2(1250, 1180, 420, 400)],
+	 "ice": [],
+	 "ramps": [[Rect2(820, 140, 70, 100), 0.0, 1], [Rect2(1320, 250, 70, 110), 0.0, 3], [Rect2(1820, 140, 70, 100), 0.0, 5],
+		[Rect2(1700, 1290, 70, 180), PI, -1, 1.45]],
+	 "rollers": [[Vector2(40, 1150), Vector2(400, 1150), 3.4, 1.5]]},
 ]
 const START_X := 430.0
 const START_Y := 220.0       # середина первой прямой (у всех трасс одинаково)
@@ -142,6 +189,21 @@ var jumps: Dictionary = {}      # автотест: id → прыжков
 var drifts: Dictionary = {}     # автотест: id → мини-турбо
 var drafts: Dictionary = {}     # автотест: id → рывков из потока
 var roller_hits := 0            # автотест
+var kind := ""                  # "" — заезды до побед, "gp" — Гран-при, "tt" — заезд на время
+var gp_points: Dictionary = {}  # Гран-при: id → очки
+var gp_last: Array = []         # Гран-при: порядок последнего заезда
+var _gp_list: Array = []        # хост: трассы этого Гран-при
+var _finished: Array = []       # хост: кто уже финишировал в этом заезде (Гран-при)
+var _first_t := -1.0            # хост: когда финишировал первый
+var _gp_panel: PanelContainer
+var _gp_label: Label
+var _rec := PackedByteArray()   # заезд на время: свой путь (для нового призрака)
+var _rec_t := 0.0
+var _splits: Array = []         # заезд на время: время на чекпоинтах
+var ghost := PackedVector3Array()   # лучший заезд: x, y, угол
+var best: Dictionary = {}       # {t, s: сплиты} — рекорд этой трассы или пусто
+var tt_result := ""             # подпись после финиша заезда на время
+var _tt_runs := 0               # автотест: сколько заездов на время проехали
 
 
 func wins_needed() -> int:
@@ -167,7 +229,20 @@ func cp_pos(i: int) -> Vector2:
 ## Начало заезда (у всех). Строит трассу и ставит танки на старт.
 func build_round(rnum: int, p_track: int) -> void:
 	track = p_track % TRACKS.size()
-	laps = game.rules.lim("laps", 2)
+	laps = TT_LAPS if kind == "tt" else game.rules.lim("laps", 2)
+	if rnum == 1:
+		gp_points.clear()
+		gp_last.clear()
+		for id in game.players:
+			gp_points[id] = 0
+	if _gp_panel:
+		_gp_panel.visible = false
+	_finished.clear()
+	_first_t = -1.0
+	_rec = PackedByteArray()
+	_rec_t = 0.0
+	_splits.clear()
+	tt_result = ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--race-track="):
 			track = int(a.substr(13)) % TRACKS.size()
@@ -195,7 +270,8 @@ func build_round(rnum: int, p_track: int) -> void:
 	_my_place = 0
 	boxes_on.clear()
 	for b in t["boxes"]:
-		boxes_on.append(true)
+		boxes_on.append(kind != "tt")   # на время — без капсул: только трасса
+	_load_best()
 	var ids: Array = game.players.duplicate()
 	for i in ids.size():
 		var id: int = ids[(i + rnum) % ids.size()]
@@ -223,6 +299,8 @@ func _physics_process(delta: float) -> void:
 		return
 	if game.phase == game.Phase.FIGHT:
 		clock += delta
+		if kind == "tt":
+			_record(delta)
 	_check_ramps()
 	_place_feedback(delta)
 	# дроны летят у всех одинаково (за целью), попадание решает хост
@@ -249,7 +327,7 @@ func _physics_process(delta: float) -> void:
 	var c := cps()
 	for id in game.tanks:
 		var tk: Node2D = game.tanks[id]
-		if tk.dead or not next_cp.has(id):
+		if tk.dead or not next_cp.has(id) or _finished.has(id):
 			continue
 		var n: int = next_cp[id]
 		if tk.position.distance_to(cp_pos(n)) < REACH:
@@ -257,6 +335,9 @@ func _physics_process(delta: float) -> void:
 				lap[id] = int(lap[id]) + 1
 				rpc_race_cp.rpc(id, 1, lap[id])
 				if int(lap[id]) >= laps:
+					if kind == "gp":
+						_gp_finish(id)
+						continue
 					_host_finish(id)
 					return
 				if int(lap[id]) == laps - 1:
@@ -289,6 +370,11 @@ func _physics_process(delta: float) -> void:
 			rpc_drone_end.rpc(k, d["pos"])
 			_host_stun(d["target"], 1.3, d["owner"])
 	_host_rollers()
+	if kind == "gp" and _first_t >= 0.0:
+		var racing := next_cp.keys().filter(func(i): return game.tanks.has(i))
+		if _finished.size() >= racing.size() or clock - _first_t > GP_WAIT:
+			_host_gp_end()
+			return
 	for k in mines.keys():
 		var m: Dictionary = mines[k]
 		for id in game.tanks:
@@ -496,6 +582,8 @@ func rpc_race_cp(id: int, n: int, l: int) -> void:
 	var new_lap: bool = l > int(lap.get(id, 0))
 	next_cp[id] = n
 	lap[id] = l
+	if id == multiplayer.get_unique_id() and kind == "tt" and game.phase == game.Phase.FIGHT:
+		_split()
 	if id == multiplayer.get_unique_id():
 		if new_lap and l < laps:
 			game.flash_text(tr("Круг %d / %d") % [l + 1, laps] + (tr("  — последний!") if l + 1 == laps else ""), 1.0)
@@ -514,11 +602,260 @@ func _host_finish(id: int) -> void:
 			print("[racestat] ", JSON.stringify({"track": track, "place": i, "grid": _grid.get(st[i], -1), "cards": game.cards_taken.get(st[i], []), "used": _used.get(st[i], [])}))
 		print(tr("[race] %s финиш %d за %.1f с  %s") % [cur()["name"], id, _t0, " ".join(info)])
 		print("[racefun] %s jumps=%s drifts=%s drafts=%s rollers=%d" % [cur()["name"], jumps, drifts, drafts, roller_hits])
+	if kind == "tt":
+		_tt_finish()
 	game.rpc_float.rpc(game.tanks[id].position + Vector2(0, -40), "ФИНИШ!", Color(1, 0.9, 0.3))
-	game.progress.give(id, "race_win")
+	if kind != "tt":   # заезд на время в одиночку не засчитывается как победа в гонке
+		game.progress.give(id, "race_win")
 	if _tail.get(id, false):
 		game.progress.give(id, "race_tail")
 	game._host_finish_round(int(game.teams[id]))
+
+
+# ---------- Гран-при ----------
+
+func gp_tracks() -> int:
+	return maxi(1, game.rules.lim("tracks", 4))
+
+
+## Хост: какая трасса в заезде rnum. В Гран-при — без повторов, пока трассы не кончатся.
+func host_pick_track(rnum: int) -> int:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--race-track="):
+			return int(a.substr(13)) % TRACKS.size()
+	if kind == "tt":
+		return clampi(game.tt_track, 0, TRACKS.size() - 1)
+	if kind == "gp":
+		if rnum == 1 or _gp_list.is_empty():
+			_gp_list = range(TRACKS.size())
+			_gp_list.shuffle()
+		return _gp_list[(rnum - 1) % _gp_list.size()]
+	var t: int = game.rng.randi_range(0, TRACKS.size() - 1)
+	if t == track and rnum > 1:
+		t = (t + 1) % TRACKS.size()   # та же трасса два раза подряд скучна
+	return t
+
+
+func _gp_finish(id: int) -> void:
+	_finished.append(id)
+	if _first_t < 0.0:
+		_first_t = clock
+	rpc_gp_finished.rpc(id, _finished.size())
+	if game.autotest:
+		print("[gp] финиш %d место %d за %.1f с" % [id, _finished.size(), clock])
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_gp_finished(id: int, place: int) -> void:
+	var t: Node2D = game.tanks.get(id)
+	if t == null:
+		return
+	game.spawn_fx(t.position, 50.0, Color(1, 0.9, 0.3), 0.4, true)
+	# финишировавший больше не мешает остальным: проезжает сквозь них полупрозрачным
+	t.modulate.a = 0.45
+	t.collision_layer = 0
+	t.collision_mask = 1
+	var me := multiplayer.get_unique_id()
+	if id == me:
+		game.flash_text(tr("Финиш: %d-е место!") % place, 1.6)
+		Sfx.play("victory" if place == 1 else "level", null, -4.0)
+	elif place == 1:
+		game.flash_text(tr("%s финишировал первым — у остальных %d с!") % [game._player_name(id), int(GP_WAIT)], 1.6)
+
+
+func _host_gp_end() -> void:
+	var order: Array = _finished.duplicate()
+	for id in standing():
+		if not order.has(id):
+			order.append(id)
+	var pts := gp_points.duplicate()
+	for i in order.size():
+		pts[order[i]] = int(pts.get(order[i], 0)) + (GP_POINTS[i] if i < GP_POINTS.size() else 0)
+	if game.autotest:
+		print("[gp] заезд %d/%d %s: %s очки %s" % [game.round_num, gp_tracks(), cur()["name"], order, pts])
+	game.progress.give(order[0], "race_win")
+	rpc_gp_result.rpc(order, pts)
+	game._host_finish_round(int(game.teams[order[0]]))
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_gp_result(order: Array, pts: Dictionary) -> void:
+	gp_last = order
+	gp_points = pts
+	_show_gp_table()
+
+
+## Места в Гран-при: больше очков; поровну — кто выше в последнем заезде.
+func gp_rank() -> Array:
+	var ids: Array = gp_points.keys()
+	ids.sort_custom(func(a, b):
+		if int(gp_points[a]) != int(gp_points[b]):
+			return int(gp_points[a]) > int(gp_points[b])
+		return gp_last.find(a) < gp_last.find(b))
+	return ids
+
+
+func _show_gp_table() -> void:
+	if _gp_panel == null:
+		_gp_panel = PanelContainer.new()
+		_gp_panel.add_theme_stylebox_override("panel", game.UiTheme.box(Color(game.UiTheme.BG, 0.92), Color("ffd84a"), 12, 2, 18, 14))
+		_gp_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_gp_label = Label.new()
+		_gp_label.add_theme_font_size_override("font_size", 19)
+		_gp_panel.add_child(_gp_label)
+		game.hud.add_child(_gp_panel)
+	var lines: Array = [tr("Гран-при · трасса %d из %d — %s") % [game.round_num, gp_tracks(), tr(cur()["name"])], ""]
+	var rank := gp_rank()
+	for i in rank.size():
+		var id: int = rank[i]
+		var got := gp_last.find(id)
+		var add: int = GP_POINTS[got] if got >= 0 and got < GP_POINTS.size() else 0
+		lines.append("%d.  %s   %d  (+%d)" % [i + 1, game._player_name(id), int(gp_points[id]), add])
+	if game.round_num >= gp_tracks():
+		lines.append("")
+		lines.append(tr("Это был последний заезд — сейчас кубок!"))
+	_gp_label.text = "\n".join(lines)
+	_gp_panel.reset_size()
+	var vp: Vector2 = game.get_viewport().get_visible_rect().size
+	_gp_panel.position = Vector2((vp.x - _gp_panel.size.x) / 2.0, vp.y * 0.18)
+	_gp_panel.visible = true
+
+
+func hide_gp_table() -> void:
+	if _gp_panel:
+		_gp_panel.visible = false
+
+
+## Итог Гран-при для окна конца матча: кубок и таблица.
+func cup_text() -> String:
+	var rank := gp_rank()
+	var lines: Array = [tr("🏆 Кубок Гран-при: %s!") % game._player_name(rank[0]) if not rank.is_empty() else tr("Гран-при окончен")]
+	var medals := ["🥇", "🥈", "🥉"]
+	for i in rank.size():
+		lines.append("%s %s — %d" % [medals[i] if i < 3 else "%d." % (i + 1), game._player_name(rank[i]), int(gp_points[rank[i]])])
+	return "\n".join(lines)
+
+
+func round_text(winner: int) -> String:
+	if kind == "tt":
+		return tt_result
+	var who: Array = game.team_members(winner) if winner != -1 else []
+	if who.is_empty():
+		return ""
+	return tr("Вы выиграли заезд!") if who[0] == multiplayer.get_unique_id() else tr("%s выигрывает заезд") % game._player_name(who[0])
+
+
+# ---------- Заезд на время ----------
+
+static func fmt_time(t: float) -> String:
+	return "%d:%04.1f" % [int(t) / 60, fmod(t, 60.0)]
+
+
+## Подпись трассы: меняется трасса или управление — старые рекорд и призрак не подходят.
+func track_sig(i: int) -> int:
+	var t: Dictionary = TRACKS[i]
+	return hash(var_to_str([t["walls"], t["wp"], t["cp"], t.get("ramps", []), t.get("rollers", []), t["pads"], t["mud"], t["ice"], TT_LAPS, PHYS_VER, SPEED_K]))
+
+
+func best_key(i: int) -> String:
+	return str(TRACKS[i]["name"])
+
+
+func _load_best() -> void:
+	best = {}
+	ghost = PackedVector3Array()
+	if kind != "tt":
+		return
+	var rec: Dictionary = Profile.race_best.get(best_key(track), {})
+	if rec.is_empty() or int(rec.get("sig", 0)) != track_sig(track):
+		if not rec.is_empty():
+			Profile.race_best.erase(best_key(track))   # от старой версии трассы — выбрасываем
+			Profile.save()
+		return
+	best = rec
+	ghost = decode_ghost(str(rec.get("g", "")))
+
+
+func _record(delta: float) -> void:
+	_rec_t -= delta
+	if _rec_t > 0.0:
+		return
+	_rec_t += GHOST_DT
+	var t: Node2D = game.tanks.get(multiplayer.get_unique_id())
+	if t == null or _rec.size() > 5 * 6000:   # не больше 10 минут
+		return
+	var b := PackedByteArray()
+	b.resize(5)
+	b.encode_s16(0, clampi(int(t.position.x), -32768, 32767))
+	b.encode_s16(2, clampi(int(t.position.y), -32768, 32767))
+	b.encode_u8(4, int(wrapf(t.rotation, 0.0, TAU) / TAU * 255.0) & 255)
+	_rec.append_array(b)
+
+
+static func decode_ghost(s: String) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	if s == "":
+		return out
+	var raw := Marshalls.base64_to_raw(s)
+	if raw.size() < 8:
+		return out
+	var n := raw.decode_u32(0)
+	if n == 0 or n > 5 * 6001:   # испорченный файл — не выделяем память вслепую
+		return out
+	var data := raw.slice(4).decompress(n, FileAccess.COMPRESSION_DEFLATE)
+	if data.size() != n or n % 5 != 0:
+		return out
+	for i in range(0, n, 5):
+		out.append(Vector3(data.decode_s16(i), data.decode_s16(i + 2), data.decode_u8(i + 4) / 255.0 * TAU))
+	return out
+
+
+static func encode_ghost(rec: PackedByteArray) -> String:
+	var head := PackedByteArray()
+	head.resize(4)
+	head.encode_u32(0, rec.size())
+	return Marshalls.raw_to_base64(head + rec.compress(FileAccess.COMPRESSION_DEFLATE))
+
+
+func ghost_at(t: float) -> Vector3:
+	if ghost.is_empty():
+		return Vector3.INF
+	var f := t / GHOST_DT
+	var i := int(f)
+	if i >= ghost.size() - 1:
+		return ghost[ghost.size() - 1]
+	var a := ghost[i]
+	var b := ghost[i + 1]
+	var k := f - i
+	return Vector3(lerpf(a.x, b.x, k), lerpf(a.y, b.y, k), lerp_angle(a.z, b.z, k))
+
+
+func _split() -> void:
+	_splits.append(clock)
+	var bs: Array = best.get("s", [])
+	var i := _splits.size() - 1
+	var t: Node2D = game.tanks.get(multiplayer.get_unique_id())
+	if i < bs.size() and t != null:
+		var d: float = clock - float(bs[i])
+		game.rpc_float(t.position + Vector2(0, -56), ("%+.1f с" % d), Color(0.55, 1.0, 0.55) if d <= 0.0 else Color(1.0, 0.55, 0.5))
+
+
+func _tt_finish() -> void:
+	var t := clock
+	var old: float = float(best.get("t", 0.0))
+	if old <= 0.0 or t < old:
+		var rec := {"t": snappedf(t, 0.01), "s": _splits.map(func(x): return snappedf(x, 0.01)), "sig": track_sig(track), "g": encode_ghost(_rec), "v": PHYS_VER}
+		Profile.race_best[best_key(track)] = rec
+		Profile.save()
+		tt_result = (tr("Новый рекорд: %s!") % fmt_time(t)) + ("" if old <= 0.0 else tr("\nбыстрее на %.1f с") % (old - t))
+		Sfx.play("victory", null, -4.0)
+	else:
+		tt_result = tr("%s — рекорд %s (+%.1f с)\nЕщё попытка через пару секунд") % [fmt_time(t), fmt_time(old), t - old]
+	if game.autotest:
+		print("[tt] %s %s ghost=%d байт рекорд=%s" % [cur()["name"], fmt_time(t), _rec.size(), str(Profile.race_best.get(best_key(track), {}).get("t", 0))])
+		_tt_runs += 1
+		if _tt_runs >= 2:
+			game.get_tree().create_timer(1.0).timeout.connect(game._autotest_end)
 
 
 func ramps() -> Array:
@@ -549,7 +886,8 @@ func _check_ramps() -> void:
 			var dir := Vector2.RIGHT.rotated(float(rp[1]))
 			if v.dot(dir) < RAMP_MIN:
 				continue
-			t.start_air(AIR_T, dir * maxf(v.dot(dir), 150.0) * RAMP_KICK)
+			var air: float = float(rp[3]) if rp.size() > 3 else AIR_T
+			t.start_air(air, dir * maxf(v.dot(dir), 150.0) * RAMP_KICK)
 			if t.is_local() and game.ai_driven(id) and int(rp[2]) >= 0:
 				ai_idx[id] = (int(rp[2]) + 1) % wps().size()   # бот срезал: точку объезда пропускаем
 			if game.autotest:
@@ -914,7 +1252,13 @@ func hud_text() -> String:
 	var parts: Array = []
 	for t in game.team_ids():
 		parts.append("%s %d" % [game._team_name(t), int(game.wins.get(t, 0))])
-	var head: String = tr("%s · круг %d/%d · место %d/%d") % [cur()["name"], mini(int(lap.get(me, 0)) + 1, laps), laps, place, st.size()] if place > 0 else cur()["name"]
+	var lp := mini(int(lap.get(me, 0)) + 1, laps)
+	if kind == "tt":
+		var rec := tr("рекорд %s") % fmt_time(float(best["t"])) if not best.is_empty() else tr("рекорда пока нет")
+		return tr("На время · %s · круг %d/%d · %s · %s") % [tr(cur()["name"]), lp, laps, fmt_time(clock), rec]
+	if kind == "gp":
+		return tr("Гран-при · трасса %d/%d · %s · круг %d/%d · место %d/%d · очки: %d") % [game.round_num, gp_tracks(), tr(cur()["name"]), lp, laps, place, st.size(), int(gp_points.get(me, 0))]
+	var head: String = tr("%s · круг %d/%d · место %d/%d") % [cur()["name"], lp, laps, place, st.size()] if place > 0 else cur()["name"]
 	return head + "     победы: " + ", ".join(parts) + game.goal_short()
 
 
@@ -924,6 +1268,8 @@ func item_text() -> String:
 	var t: Node2D = game.tanks.get(multiplayer.get_unique_id())
 	if t != null and t.drifting:
 		return tr("Занос: %s") % ["…", "●○○", "●●○", "●●●"][t.drift_level()]
+	if kind == "tt":
+		return game.ControlsScript.kt("Shift в повороте — занос, заносы дают ускорение")
 	if h.is_empty():
 		return game.ControlsScript.kt("Нет предмета · Shift в повороте — занос")
 	return game.ControlsScript.kt("ЛКМ / E — %s") % tr(ITEMS[h[0]][0])
@@ -1103,6 +1449,13 @@ func _draw() -> void:
 		var dd := Vector2.RIGHT if tg == null else (tg.position - dp).normalized()
 		draw_colored_polygon(PackedVector2Array([dp + dd * 16, dp + dd.orthogonal() * 10 - dd * 8, dp - dd.orthogonal() * 10 - dd * 8]), ITEMS["drone"][1])
 		draw_circle(dp - dd * 10, 4.0, Color(1, 1, 1, 0.7))
+	# призрак лучшего заезда (заезд на время)
+	if kind == "tt" and not ghost.is_empty():
+		var g := ghost_at(clock)
+		if g != Vector3.INF:
+			game.TankScript.draw_hull(self, Color(0.75, 0.9, 1.0, 0.35), "plain", "", 0.0, 5.0, {}, Transform2D(g.z, Vector2(g.x, g.y)))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			draw_string(ThemeDB.fallback_font, Vector2(g.x - 40, g.y - 34), tr("рекорд"), HORIZONTAL_ALIGNMENT_CENTER, 80, 13, Color(0.8, 0.95, 1.0, 0.6))
 	# чекпоинты: следующий для меня — ярко
 	var me := multiplayer.get_unique_id()
 	var mine: int = next_cp.get(me, -1)
