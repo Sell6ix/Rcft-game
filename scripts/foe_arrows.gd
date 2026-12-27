@@ -31,24 +31,35 @@ func hidden_foes() -> Array:
 	return out.slice(0, MAX)
 
 
-func _draw() -> void:
+## Где у края рисовать стрелку на врага, который на экране был бы в точке p.
+func spot(p: Vector2) -> Vector2:
 	var c := size / 2.0
 	var half := c - INSET
+	var d := p - c
+	var k: float = minf(half.x / maxf(absf(d.x), 0.01), half.y / maxf(absf(d.y), 0.01))
+	var tip: Vector2 = c + d * k
+	var map: Rect2 = game.minimap.get_rect().grow(16.0) if game.minimap.visible else Rect2()
+	if map.has_point(tip):   # под миникартой не видно: сдвинуть вдоль края
+		if absf(d.x) * half.y > absf(d.y) * half.x:
+			tip.y = map.end.y
+		else:
+			tip.x = map.end.x
+	if game.touch != null:   # телефон: из-под стиков и кнопок — ближе к центру экрана
+		for i in 60:
+			if not game.touch.covers(tip):
+				break
+			tip = tip.lerp(c, 0.04)
+	return tip
+
+
+func _draw() -> void:
+	var c := size / 2.0
 	var taken: Array = []
-	var map := Rect2()
-	if game.minimap.visible:
-		map = game.minimap.get_rect().grow(16.0)
 	for f in hidden_foes():
 		var d: Vector2 = f[0] - c
-		var k: float = minf(half.x / maxf(absf(d.x), 0.01), half.y / maxf(absf(d.y), 0.01))
 		var dir := d.normalized()
 		var r := 19.0 if f[2] else 12.0
-		var tip: Vector2 = c + d * k
-		if map.has_point(tip):   # под миникартой не видно: сдвинуть вдоль края
-			if absf(d.x) * half.y > absf(d.y) * half.x:
-				tip.y = map.end.y
-			else:
-				tip.x = map.end.x
+		var tip := spot(f[0])
 		if taken.any(func(q) -> bool: return q.distance_to(tip) < 26.0):
 			continue   # несколько врагов в одной стороне — хватит одной стрелки
 		taken.append(tip)

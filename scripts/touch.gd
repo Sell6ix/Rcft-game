@@ -148,6 +148,19 @@ func _aim_home() -> Vector2:
 	return Vector2(size.x - 150, size.y - 150)
 
 
+## Закрыто ли место стиком, кнопкой или пальцем (координаты HUD).
+func covers(p: Vector2, pad := 20.0) -> bool:
+	if not in_battle():
+		return false
+	for c in [_move_home(), _aim_home()]:
+		if p.distance_to(c) < _r() + pad:
+			return true
+	for b in _btns.values():
+		if p.distance_to(b[0]) < b[1] + pad:
+			return true
+	return _fingers.values().any(func(f): return f.has("at") and p.distance_to(f["at"]) < 60.0 + pad)
+
+
 # ---------- Касания ----------
 
 func _local(p: Vector2) -> Vector2:
