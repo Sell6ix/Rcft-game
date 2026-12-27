@@ -1574,5 +1574,6 @@
  "Цена: %d": "Price: %d",
  "Не хватает жетонов: %d. Их дают матчи, задания дня и достижения.": "Tokens missing: %d. Matches, daily quests and achievements give them.",
  "Купить за %d": "Buy for %d",
- "После покупки останется жетонов: %d": "Tokens left after buying: %d"
+ "После покупки останется жетонов: %d": "Tokens left after buying: %d",
+ "Неоновая": "Neon"
 }

@@ -18,6 +18,14 @@ const THEMES := [
 		"far": Color("3f3f74"), "near": Color("2e3560"), "grass": Color("4f8f7a"), "soil": Color("6d5470"), "rock": Color("4d4f70")},
 ]
 
+## «Неон»: те же места ночью, под своим светом. Чего здесь нет, берётся из THEMES.
+const NEON := [
+	{"sky_top": Color("0d0d2e"), "sky_low": Color("3a2a7a"), "sun": Color("ff6bd6"), "cloud": Color("2c2a66"), "far": Color("2a2768"), "near": Color("1d1b4e"), "grass": Color("5affa8"), "soil": Color("2b2760"), "rock": Color("4a46a0"), "leaf": Color("5affa8")},
+	{"sky_top": Color("1c0a2a"), "sky_low": Color("7a2a5e"), "sun": Color("ffc04a"), "cloud": Color("4a1f56"), "far": Color("4c1f58"), "near": Color("33143f"), "grass": Color("ff9a4a"), "soil": Color("4a2148"), "rock": Color("7a3a6a"), "leaf": Color("ff9a4a")},
+	{"sky_top": Color("071a2e"), "sky_low": Color("1f5a86"), "sun": Color("bff4ff"), "cloud": Color("1c4266"), "far": Color("1b3f66"), "near": Color("122a48"), "grass": Color("6be4ff"), "soil": Color("1f3b5e"), "rock": Color("3f6f9a"), "leaf": Color("bff4ff")},
+	{"sky_top": Color("08081f"), "sky_low": Color("2a1f5e"), "sun": Color("d8c8ff"), "cloud": Color("221f52"), "far": Color("241f58"), "near": Color("17143c"), "grass": Color("c77dff"), "soil": Color("2c1f52"), "rock": Color("5a4a94"), "leaf": Color("c77dff")},
+]
+
 var mode: Node
 var dirty := false
 var theme := 0
@@ -40,6 +48,11 @@ var _fires: Array = []             # {pts, t}
 var _marks: Array = []
 var _vis := Rect2()
 var _time := 0.0
+
+
+## Цвета места в текущем стиле графики.
+func look() -> Dictionary:
+	return THEMES[theme] if Art.style != "neon" else THEMES[theme].merged(NEON[theme % NEON.size()], true).merged({"stars": 1.0}, true)
 
 
 func _ready() -> void:
@@ -108,7 +121,7 @@ func _layout() -> void:
 	_vis = Rect2(c - vs / 2.0, vs).grow(24.0)
 	_vis.position = (_vis.position / 2.0).floor() * 2.0
 	_vis.size = (_vis.size / 2.0).ceil() * 2.0
-	var th: Dictionary = THEMES[theme]
+	var th: Dictionary = look()
 	var pix := Art.style == "pixel"
 	# чёткость текстуры по экрану, а в пиксельном стиле — крупный пиксель в 2 единицы мира
 	var k := 0.5 if pix else clampf(get_viewport().get_screen_transform().get_scale().x * mode.ZOOM, 0.8, 2.0)
@@ -185,7 +198,7 @@ func _process(delta: float) -> void:
 		for side in [-1.0, 1.0]:
 			var x: float = f["p"].x + side * f["t"] * 620.0
 			if f["t"] * 620.0 < f["r"] and x > 0.0 and x < Sim.W:
-				_bit("clod", Vector2(x, Sim.ground(mode.h, x) - 3.0), Vector2(side * 60.0, randf_range(-260, -150)), randf_range(3, 6), THEMES[theme]["soil"], 0.9)
+				_bit("clod", Vector2(x, Sim.ground(mode.h, x) - 3.0), Vector2(side * 60.0, randf_range(-260, -150)), randf_range(3, 6), look()["soil"], 0.9)
 	_quakes = _quakes.filter(func(f): return f["t"] < 0.6)
 	_blow(delta)
 	_trails(delta)
@@ -225,7 +238,7 @@ func boom(p: Vector2, r: float, kind: String) -> void:
 	g.spawn_fx(p, r, Color.WHITE, 0.22, false)
 	g.shake(clampf(r * 0.13, 2.0, 13.0))
 	Sfx.play("boom", p, -8.0 + r * 0.08)
-	var soil: Color = THEMES[theme]["soil"]
+	var soil: Color = look()["soil"]
 	for i in int(r * (0.12 if Profile.fx_low else 0.28)):
 		var a := randf_range(-PI * 0.92, -PI * 0.08)
 		_bit("clod", p + Vector2.from_angle(a) * r * 0.4, Vector2.from_angle(a) * randf_range(120, 380), randf_range(2.5, 6.0),
@@ -239,8 +252,8 @@ func dust(p: Vector2, r: float) -> void:
 	Sfx.play("crate", p, 0.0)
 	for i in 16:
 		var x := p.x + randf_range(-r, r)
-		_bit("clod", Vector2(x, Sim.ground(mode.h, x) - 4.0), Vector2(randf_range(-60, 60), randf_range(-190, -60)), randf_range(2.5, 6.0), THEMES[theme]["soil"], 1.2)
-		smoke(Vector2(x, Sim.ground(mode.h, x) - 6.0), randf_range(8, 15), Color(THEMES[theme]["soil"].lightened(0.35), 0.6))
+		_bit("clod", Vector2(x, Sim.ground(mode.h, x) - 4.0), Vector2(randf_range(-60, 60), randf_range(-190, -60)), randf_range(2.5, 6.0), look()["soil"], 1.2)
+		smoke(Vector2(x, Sim.ground(mode.h, x) - 6.0), randf_range(8, 15), Color(look()["soil"].lightened(0.35), 0.6))
 
 
 func fire(pts: PackedVector2Array) -> void:
@@ -285,7 +298,7 @@ func heal(p: Vector2) -> void:
 func thud_at(p: Vector2) -> void:
 	Sfx.play("ram", p, -4.0)
 	for i in 6:
-		smoke(p + Vector2(randf_range(-26, 26), 0), randf_range(6, 11), Color(THEMES[theme]["soil"].lightened(0.3), 0.6))
+		smoke(p + Vector2(randf_range(-26, 26), 0), randf_range(6, 11), Color(look()["soil"].lightened(0.3), 0.6))
 
 
 func pop(p: Vector2) -> void:
@@ -296,7 +309,7 @@ func pop(p: Vector2) -> void:
 func dig(p: Vector2) -> void:
 	Sfx.play("crate", p, -6.0)
 	for i in 6:
-		_bit("clod", p, Vector2(randf_range(-90, 90), randf_range(-190, -80)), randf_range(2, 4.5), THEMES[theme]["soil"], 1.0)
+		_bit("clod", p, Vector2(randf_range(-90, 90), randf_range(-190, -80)), randf_range(2, 4.5), look()["soil"], 1.0)
 
 
 func mark(p: Vector2) -> void:
@@ -376,7 +389,7 @@ func _draw_flag(at: Vector2, ph: float) -> void:
 	var poly := up.duplicate()
 	low.reverse()
 	poly.append_array(low)
-	var col: Color = THEMES[theme]["flag"]
+	var col: Color = look()["flag"]
 	low.reverse()
 	for j in 8:
 		var tone := col.lightened(0.16) if j % 4 < 2 else col.darkened(0.12)
@@ -388,7 +401,7 @@ func _draw_flag(at: Vector2, ph: float) -> void:
 
 
 func _draw_air() -> void:
-	var c: Color = THEMES[theme]["leaf"]
+	var c: Color = look()["leaf"]
 	var dir := signf(_gust)
 	var k := clampf(absf(_gust) / 10.0, 0.0, 1.0)
 	for a in _air:

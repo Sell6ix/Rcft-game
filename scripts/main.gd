@@ -1063,9 +1063,10 @@ func _build_world() -> void:
 
 
 func _draw() -> void:
-	draw_rect(world_rect.grow(2000), Color("0c0e13"))
+	draw_rect(world_rect.grow(2000), Color("0c0e13") if Art.style != "neon" else Color("0a0a20"))
 	if Art.enabled():
-		Art.draw_floor(self, world_rect)
+		var no: int = maxi(0, (arena.round_no if mode == "arena" else round_num) - 1)   # каждый раунд — другая земля
+		Art.draw_ground(self, world_rect, posmod(no, 3), hash(world_rect.size) + no * 7919)
 		return
 	draw_rect(world_rect, Color("161a22"))
 	var grid := Color(1, 1, 1, 0.04)
@@ -1413,6 +1414,8 @@ func spawn_fx(pos: Vector2, radius: float, color: Color, duration: float, filled
 			fx.anim = "fx_explosion"
 			fx.anim_k = radius * 1.7 / 64.0
 			fx.duration = maxf(duration, 0.5)
+			fx.radius = radius
+			tracks.scorch(pos, radius)
 		else:
 			fx.anim = "fx_spark"
 			fx.anim_k = radius * 2.5 / 24.0

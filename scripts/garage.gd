@@ -5,7 +5,7 @@ const Look := preload("res://scripts/look.gd")
 const UiTheme := preload("res://scripts/ui_theme.gd")
 const TileScript := preload("res://scripts/garage_tile.gd")
 const DrawScript := preload("res://scripts/garage_draw.gd")
-const STYLES := [["cartoon", "Мультяшная"], ["pixel", "Пиксельная"], ["classic", "Простая"]]
+const STYLES := [["cartoon", "Мультяшная"], ["pixel", "Пиксельная"], ["neon", "Неоновая"], ["classic", "Простая"]]
 ## Вкладка → разделы: [заголовок, ключ]. skin, emblem и exhaust берутся из списков профиля, остальное из look.gd.
 const TABS := [
 	["Цвета", []],

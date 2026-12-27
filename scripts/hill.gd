@@ -224,19 +224,19 @@ func _draw() -> void:
 		return
 	var c := WORLD.get_center()
 	var now := Time.get_ticks_msec() / 1000.0
-	var col := Color("cfd6e4")
+	var col := Art.tone("cfd6e4")
 	if holder >= 0:
 		col = _team_col(holder)
 	elif holder == CONTESTED:
-		col = Color("ff5a4a")
+		col = Art.tone("ff5a4a")
 	# насыпь: тень и три ступени, светлее к вершине
 	draw_circle(c + Vector2(8, 10), R + 8.0, Color(0, 0, 0, 0.35))
-	draw_circle(c, R + 8.0, Color("2a2119"))
-	draw_circle(c, R + 3.0, Color("8a6b45"))
+	draw_circle(c, R + 8.0, Art.tone("2a2119"))
+	draw_circle(c, R + 3.0, Art.tone("8a6b45"))
 	draw_circle(c + Vector2(3, 4), R * 0.74 + 3.0, Color(0, 0, 0, 0.25))
-	draw_circle(c, R * 0.74, Color("9d7c52"))
+	draw_circle(c, R * 0.74, Art.tone("9d7c52"))
 	draw_circle(c + Vector2(3, 4), R * 0.45 + 3.0, Color(0, 0, 0, 0.22))
-	draw_circle(c, R * 0.45, Color("b39163"))
+	draw_circle(c, R * 0.45, Art.tone("b39163"))
 	draw_circle(c, R, Color(col, 0.16 if holder == NOBODY else 0.3))
 	if holder == CONTESTED:
 		# спорная гора: штриховка, чтобы состояние читалось и без цвета
@@ -245,7 +245,7 @@ func _draw() -> void:
 			var h := sqrt(maxf(0.0, R * R - x * x))
 			if absf(x) < R:
 				draw_line(c + Vector2(x, -h), c + Vector2(x, h), Color(1, 0.35, 0.28, 0.35), 5.0)
-	draw_arc(c, R + 3.0, 0, TAU, 64, Color("2a2119"), 9.0)
+	draw_arc(c, R + 3.0, 0, TAU, 64, Art.tone("2a2119"), 9.0)
 	draw_arc(c, R + 3.0, 0, TAU, 64, col, 5.0)
 	# шкала очков: у каждой команды своя дуга вокруг горы
 	var tids: Array = game.team_ids()
@@ -267,9 +267,9 @@ func _draw() -> void:
 	for p in crown:
 		sh.append(p + Vector2(3, 4))
 	draw_colored_polygon(sh, Color(0, 0, 0, 0.3))
-	draw_colored_polygon(crown, col if holder >= 0 else Color("ffd84a"))
+	draw_colored_polygon(crown, col if holder >= 0 else Art.tone("ffd84a"))
 	crown.append(crown[0])
-	draw_polyline(crown, Color("2a2119"), 4.0)
+	draw_polyline(crown, Art.tone("2a2119"), 4.0)
 	if holder == CONTESTED:
 		var f := ThemeDB.fallback_font
 		var tx := tr("СПОРНО")
