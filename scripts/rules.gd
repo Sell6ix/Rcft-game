@@ -12,6 +12,7 @@ const LIMITS := {
 	"time": ["Длина матча", [3, 5, 10, 15, 20, 0]],       # минуты
 	"waves": ["Сколько волн", [5, 10, 15, 20, 30, 0]],
 	"laps": ["Кругов в заезде", [1, 2, 3, 5, 8]],
+	"tracks": ["Трасс в Гран-при", [3, 4, 5, 8]],
 	"pts": ["Очков за раунд", [10, 20, 30, 50]],
 	"turn": ["Время на ход, с", [10, 15, 20, 30, 45]],
 	"picks": ["Карточек на выбор", [3, 5]],
@@ -27,7 +28,7 @@ const GROUPS := {
 	"coop": {"limits": {"waves": 0, "picks": PICKS}, "hp": true, "cards": COMMON + ["wagon", "class", "syn", "rare"]},
 	"poly": {"limits": {"time": 10}, "hp": true, "cards": []},
 	"siege": {"limits": {"wins": 3}, "hp": true, "cards": COMMON + ["syn"]},
-	"race": {"limits": {"wins": 3, "laps": 2}, "hp": false, "cards": ["race"]},
+	"race": {"limits": {"wins": 3, "laps": 2, "tracks": 4}, "hp": false, "cards": ["race"]},
 	"football": {"limits": {"wins": 5, "picks": PICKS}, "hp": true, "cards": COMMON + ["syn", "rare"]},   # побед = голов
 	"hill": {"limits": {"wins": 3, "pts": 20, "picks": PICKS}, "hp": true, "cards": COMMON + ["syn", "rare"]},
 	"cannon": {"limits": {"wins": 3, "turn": 15}, "hp": true, "cards": ["cannon"]},
@@ -130,6 +131,8 @@ static func limits_for(group: String) -> Dictionary:
 func shown_limits(group: String, rounds: bool) -> Array:
 	if group == "ffa":
 		return ["wins", "picks"] if rounds else ["time", "picks"]
+	if group == "race" and game != null:
+		return [["tracks", "laps"], ["wins", "laps"], []][clampi(game.race_kind, 0, 2)]   # на время — всегда 3 круга
 	return GROUPS.get(group, {}).get("limits", {}).keys()
 
 
@@ -378,7 +381,7 @@ func refresh_tiles(set: Dictionary, mode_idx: int) -> void:
 			set["caps"][key].text = limit_caption(g, key)
 			_set_tile(set["btns"][key], limit_text(key, v), v != int(info["limits"][key]))
 	set["tiles"]["hp"].visible = info.get("hp", false)
-	set["tiles"]["cards"].visible = has_cards
+	set["tiles"]["cards"].visible = has_cards and not (g == "race" and game.race_kind == 2)   # на время карточек нет
 	var n := off_in(g, Profile.rules["off"]).size()
 	_set_tile(set["btns"]["hp"], str(hp_for(g)), hp_for(g) != 100)
 	_set_tile(set["btns"]["cards"], tr("все") if n == 0 else tr("выключено: %d") % n, n > 0)
