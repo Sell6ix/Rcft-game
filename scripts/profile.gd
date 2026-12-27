@@ -74,6 +74,7 @@ const EMBLEMS := [["none", "Нет"], ["star", "Звезда"], ["bolt", "Мол
 const EXHAUSTS := [["fire", "Огонь"], ["blue", "Плазма"], ["green", "Кислота"], ["purple", "Фиолет"], ["rainbow", "Радуга"], ["pink", "Розовый"], ["white", "Пар"], ["smoke", "Копоть"]]
 const LOOK_SLOTS := 3
 const Look := preload("res://scripts/look.gd")
+const ShopItems := preload("res://scripts/shop_items.gd")
 
 var nickname := ""
 var color := "ff8a3d"
@@ -82,6 +83,9 @@ var cos: Dictionary = {}    # второй и третий цвет, детал�
 var looks: Array = []        # комплекты гаража: [{color, skin, cos}], текущий обновляется при сохранении
 var look_slot := 0
 var xp := 0
+var tokens := ShopItems.START   # жетоны магазина
+var owned: Array = []          # купленное: «ключ/деталь» из shop_items.gd
+var granted: Array = []        # выдано извне (например, дополнение Steam); в файл не пишется
 var gfx_style := "cartoon"   # cartoon | pixel | classic
 var music_on := true
 # настройки
@@ -133,6 +137,8 @@ func _ready() -> void:
 		looks = cfg.get_value("p", "looks", [])
 		look_slot = clampi(int(cfg.get_value("p", "look_slot", 0)), 0, LOOK_SLOTS - 1)
 		xp = cfg.get_value("p", "xp", 0)
+		tokens = maxi(0, int(cfg.get_value("shop", "tokens", ShopItems.START + mini(xp, ShopItems.OLD_XP_MAX))))
+		owned = cfg.get_value("shop", "owned", [])
 		gfx_style = cfg.get_value("p", "gfx_style", gfx_style)
 		music_on = cfg.get_value("p", "music_on", music_on)
 		vol_master = cfg.get_value("s", "vol_master", vol_master)
@@ -168,6 +174,7 @@ func _ready() -> void:
 		last_result = cfg.get_value("n", "last_result", {})
 		last_match = cfg.get_value("n", "last_match", {})
 	cos = Look.clean(cos)
+	_strip_unowned()
 	if uid == "":
 		uid = Crypto.new().generate_random_bytes(16).hex_encode()
 		if nickname != "":
@@ -209,6 +216,8 @@ func save() -> void:
 	cfg.set_value("p", "looks", looks)
 	cfg.set_value("p", "look_slot", look_slot)
 	cfg.set_value("p", "xp", xp)
+	cfg.set_value("shop", "tokens", tokens)
+	cfg.set_value("shop", "owned", owned)
 	cfg.set_value("p", "gfx_style", gfx_style)
 	cfg.set_value("p", "music_on", music_on)
 	cfg.set_value("s", "vol_master", vol_master)
@@ -247,6 +256,57 @@ func is_unlocked(id: String) -> bool:
 		if UNLOCKS[lvl].has(id):
 			return level() >= lvl
 	return true
+
+
+## Деталь можно надеть: уровень открыт, и она бесплатная или куплена. id повторяются в разных разделах, поэтому нужен ключ.
+func can_use(key: String, id: String) -> bool:
+	return is_unlocked(id) and owns(key + "/" + id)
+
+
+func owns(item: String) -> bool:
+	return not ShopItems.ITEMS.has(item) or owned.has(item) or granted.has(item)
+
+
+func buy(item: String) -> bool:
+	if owns(item) or tokens < int(ShopItems.ITEMS[item]):
+		return false
+	tokens -= int(ShopItems.ITEMS[item])
+	owned.append(item)
+	save()
+	return true
+
+
+func wears(key: String, id: String) -> bool:
+	return (skin if key == "skin" else str(cos[key])) == id
+
+
+func wear(key: String, id: String) -> void:
+	if key == "skin":
+		skin = id
+	else:
+		cos[key] = id
+	save()
+
+
+## Текущий вид с одной заменённой деталью: {color, skin, cos}.
+func look_with(key: String, id: String) -> Dictionary:
+	var l := {"color": color, "skin": skin, "cos": cos.duplicate()}
+	if key == "skin":
+		l["skin"] = id
+	else:
+		l["cos"][key] = id
+		if key == "emblem":
+			l["cos"]["deco"] = "none"   # украшение закрыло бы эмблему
+	return l
+
+
+## Некупленное (правленый файл, комплект с чужими деталями) заменяется обычным.
+func _strip_unowned() -> void:
+	if not owns("skin/" + skin):
+		skin = "plain"
+	for key in cos:
+		if not owns("%s/%s" % [key, cos[key]]):
+			cos[key] = "none" if key == "emblem" else str(Look.SLOTS[key][0][0])
 
 
 func unlock_level(id: String) -> int:
@@ -330,3 +390,4 @@ func set_look(l: Dictionary) -> void:
 	color = str(l.get("color", color))
 	skin = str(l.get("skin", skin))
 	cos = Look.clean(l.get("cos", {}))
+	_strip_unowned()

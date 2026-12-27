@@ -6,6 +6,7 @@ const Look := preload("res://scripts/look.gd")
 const LookFx := preload("res://scripts/look_fx.gd")
 const Pal := preload("res://scripts/look_pal.gd")
 const LookWin := preload("res://scripts/look_win.gd")
+const TokenTag := preload("res://scripts/token_tag.gd")
 const SIZE := Vector2(104, 96)
 
 var _key := ""
@@ -35,6 +36,14 @@ func setup(key: String, id: String, title: String, selected: bool) -> void:
 	add_child(l)
 	if not open:
 		tooltip_text = title
+	var item := key + "/" + id
+	if open and Profile.ShopItems.ITEMS.has(item) and not Profile.owns(item):
+		var tag: Control = TokenTag.new()
+		tag.setup(Profile.ShopItems.ITEMS[item], 13, true)
+		tag.position = Vector2(SIZE.x - tag.size.x - 4, 4)
+		tag.z_index = 1
+		add_child(tag)
+
 	if key == "win" and id == "king":
 		var win: Node2D = LookWin.new()
 		win.start(id, Color(Profile.color), 0.8)

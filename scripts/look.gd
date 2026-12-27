@@ -98,18 +98,18 @@ static func own_tex(s: String) -> Texture2D:
 
 ## Случайный вид из того, что открыто: {color, skin, cos}.
 static func random_look() -> Dictionary:
-	var pick := func(list: Array) -> String:
-		var open: Array = list.filter(func(e): return Profile.is_unlocked(e[0]))
+	var pick := func(list: Array, key: String) -> String:
+		var open: Array = list.filter(func(e): return Profile.can_use(key, e[0]))
 		return open[randi() % open.size()][0]
 	var cos := {"num": randi() % (NUMBER_MAX + 1) if randf() < 0.3 else -1}
 	for slot in SLOTS:
-		cos[slot] = pick.call(SLOTS[slot])
+		cos[slot] = pick.call(SLOTS[slot], slot)
 	cos["own"] = Profile.cos.get("own", "")   # свой рисунок случайный вид не стирает
 	cos["accent"] = Profile.ACCENTS[randi() % Profile.ACCENTS.size()]
 	cos["accent2"] = Profile.ACCENTS[randi() % Profile.ACCENTS.size()]
-	cos["emblem"] = pick.call(Profile.EMBLEMS.filter(func(e): return e[0] != "own" or cos["own"] != ""))
-	cos["exhaust"] = pick.call(Profile.EXHAUSTS)
-	return {"color": Profile.COLORS[randi() % Profile.COLORS.size()], "skin": pick.call(Profile.SKINS.map(func(s): return [s["id"]])), "cos": cos}
+	cos["emblem"] = pick.call(Profile.EMBLEMS.filter(func(e): return e[0] != "own" or cos["own"] != ""), "emblem")
+	cos["exhaust"] = pick.call(Profile.EXHAUSTS, "exhaust")
+	return {"color": Profile.COLORS[randi() % Profile.COLORS.size()], "skin": pick.call(Profile.SKINS.map(func(s): return [s["id"]]), "skin"), "cos": cos}
 
 
 static func accent(paint: Color, cos: Dictionary) -> Color:

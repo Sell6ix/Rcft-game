@@ -192,14 +192,6 @@ func _graphics() -> void:
 		refresh()))
 
 
-func _items(key: String) -> Array:
-	match key:
-		"skin": return Profile.SKINS.map(func(s): return [s["id"], s["name"]])
-		"emblem": return Profile.EMBLEMS
-		"exhaust": return Profile.EXHAUSTS
-	return Look.SLOTS[key]
-
-
 func _tiles(title: String, key: String) -> void:
 	var l := UiTheme.section(title, 17)
 	rows.add_child(l)
@@ -207,11 +199,14 @@ func _tiles(title: String, key: String) -> void:
 	flow.add_theme_constant_override("h_separation", 8)
 	flow.add_theme_constant_override("v_separation", 8)
 	rows.add_child(flow)
-	for e in _items(key):
+	for e in Profile.ShopItems.list(key):
 		var id: String = e[0]
 		var b: Button = TileScript.new()
 		b.setup(key, id, e[1], (Profile.skin if key == "skin" else str(Profile.cos[key])) == id)
 		b.pressed.connect(func() -> void:
+			if not Profile.owns(key + "/" + id):
+				game.shop.open(key + "/" + id)
+				return
 			if key == "skin":
 				Profile.skin = id
 				Profile.save()
@@ -231,6 +226,8 @@ func randomize_look() -> void:
 
 
 func _info() -> void:
+	game.garage_tokens.amount = Profile.tokens
+	game.garage_tokens.refresh()
 	var locked: Array = []
 	var lvls: Array = Profile.UNLOCKS.keys()
 	lvls.sort()

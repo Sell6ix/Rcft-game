@@ -30,6 +30,8 @@ const ArenaScript := preload("res://scripts/arena.gd")
 const MinimapScript := preload("res://scripts/minimap.gd")
 const PreviewScript := preload("res://scripts/garage_preview.gd")
 const GarageScript := preload("res://scripts/garage.gd")
+const ShopScript := preload("res://scripts/shop.gd")
+const TokenTag := preload("res://scripts/token_tag.gd")
 const LookScript := preload("res://scripts/look.gd")
 const LookWinScript := preload("res://scripts/look_win.gd")
 const WinnersScript := preload("res://scripts/winners.gd")
@@ -253,6 +255,10 @@ var setup_play_btn: Button
 var menu_modes: Control       # он же в главном меню
 const SKILL_NAMES := ["лёгкие", "обычные", "сложные"]
 var garage_info: Label
+var garage_tokens: Control     # жетоны в углу картинки с танком
+var shop: Node
+var shop_btn: Button
+var _shop_tag: Control
 var garage: Node
 var look_demo := false
 var garage_rows: VBoxContainer
@@ -275,6 +281,9 @@ func _ready() -> void:
 	rng.randomize()
 	_setup_input()
 	Sfx.apply_volumes()
+	shop = ShopScript.new()
+	shop.game = self
+	add_child(shop)
 	progress = ProgressScript.new()
 	progress.name = "Progress"
 	progress.game = self
@@ -854,6 +863,17 @@ func _handle_cmdline() -> void:
 					rpc_match_over(0))
 		elif a.begins_with("--garage-tab="):
 			garage.tab = clampi(int(a.substr(13)), 0, GarageScript.TABS.size() - 1)
+		elif a == "--shop-test":
+			var sht: Node = load("res://scripts/shop_tests.gd").new()
+			sht.game = self
+			add_child(sht)
+			sht.call_deferred("run")
+		elif a == "--open-shop" or a.begins_with("--open-shop="):   # отладка: магазин, можно сразу с деталью: --open-shop=pal/ufo
+			shop.call_deferred("open", a.get_slice("=", 1) if "=" in a else "")
+		elif a.begins_with("--tokens="):
+			Profile.persist = false
+			Profile.tokens = int(a.substr(9))
+			refresh_shop_btn()
 		elif a == "--open-garage":
 			call_deferred("_show_garage")
 		elif a == "--setup-click-test":
@@ -4223,7 +4243,7 @@ func _match_result(won: bool, amount: int, rated: bool = true) -> String:
 	Profile.last_result = {"id": rules.match_id, "xp": maxi(had, amount)}
 	if autotest:
 		print("[autotest] RESULT match=%d again=%s won=%s matches=%d wins=%d" % [rules.match_id, again, won, int(Profile.stats.get("match", 0)), int(Profile.stats.get("win", 0))])
-	return _award_xp(maxi(0, amount - had))
+	return _award_xp(maxi(0, amount - had), shop.match_tokens(maxi(0, amount - had)))
 
 
 ## Кнопки экрана итогов. key и reached — предел режима и сколько уже набрано.
@@ -4320,16 +4340,18 @@ var last_xp := ""   # строка опыта за последний матч: 
 
 
 ## Опыт профиля за матч. Возвращает строку для экрана итогов.
-func _award_xp(amount: int) -> String:
+func _award_xp(amount: int, tokens := 0) -> String:
 	var opened: Array = Profile.add_xp(amount)
 	var txt := tr("\n\n+%d опыта · уровень профиля %d") % [amount, Profile.level()]
+	if tokens > 0:
+		txt += tr(" · жетоны: +%d") % tokens
 	if opened.size() > 0:
 		txt += "\nОткрыто: " + ", ".join(opened)
 	last_xp = txt.strip_edges()
 	if opened.size() > 0:
 		profiles[multiplayer.get_unique_id()] = Profile.public_info()
 	if autotest:
-		print("[autotest] profile +%d xp, level %d, opened %s" % [amount, Profile.level(), opened])
+		print("[autotest] profile +%d xp, +%d tokens, level %d, opened %s" % [amount, tokens, Profile.level(), opened])
 	return txt
 
 
@@ -5300,7 +5322,7 @@ func _show_menu(msg: String) -> void:
 ## Окна меню (гараж, редактор, настройки…) — закрыть: игрока позвали в лобби или матч уже начался.
 func close_windows() -> void:
 	var fp: Control = progress._fpanel
-	for w in [garage_panel, editor, market, setup_panel, ip_panel, settings_panel, bugreport, progress.panel, fp, tour._setup, rules._win]:
+	for w in [garage_panel, shop.panel, editor, market, setup_panel, ip_panel, settings_panel, bugreport, progress.panel, fp, tour._setup, rules._win]:
 		if w != null:
 			w.visible = false
 	if is_instance_valid(offer_panel):
@@ -5782,6 +5804,15 @@ func _build_ui() -> void:
 	mk.custom_minimum_size = Vector2(160, 38)
 	mk.add_theme_font_size_override("font_size", 16)
 	mid.add_child(mk)
+	shop_btn = _bar_button("Магазин", 180, Color(0.42, 0.26, 0.1), func() -> void: shop.open())
+	shop_btn.custom_minimum_size = Vector2(180, 38)
+	shop_btn.add_theme_font_size_override("font_size", 16)
+	shop_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_shop_tag = TokenTag.new()
+	_shop_tag.setup(Profile.tokens, 16)
+	shop_btn.add_child(_shop_tag)
+	mid.add_child(shop_btn)
+	refresh_shop_btn()
 	mutator_btn = _bar_button("", 320, Color(0.34, 0.16, 0.36), func() -> void:
 		Profile.mutator_on = not Profile.mutator_on
 		Profile.save()
@@ -5911,6 +5942,10 @@ func _build_ui() -> void:
 	prev.custom_minimum_size = Vector2(300, 240)
 	prev.clip_contents = true
 	gleft.add_child(prev)
+	garage_tokens = TokenTag.new()
+	garage_tokens.setup(Profile.tokens, 18, true)
+	garage_tokens.position = Vector2(8, 8)
+	prev.add_child(garage_tokens)
 	garage = GarageScript.new()
 	garage.game = self
 	garage.preview = prev
@@ -5918,9 +5953,14 @@ func _build_ui() -> void:
 	garage.slot_row = HBoxContainer.new()
 	garage.slot_row.add_theme_constant_override("separation", 6)
 	gleft.add_child(garage.slot_row)
-	var grnd := _bar_button("Случайный вид", 300, Color(0.16, 0.34, 0.4), garage.randomize_look)
-	grnd.custom_minimum_size.y = 40
-	gleft.add_child(grnd)
+	var grow := HBoxContainer.new()
+	grow.add_theme_constant_override("separation", 6)
+	gleft.add_child(grow)
+	for gb in [_bar_button("Случайный вид", 147, Color(0.16, 0.34, 0.4), garage.randomize_look), _bar_button("Магазин", 147, Color(0.42, 0.26, 0.1), func() -> void: shop.open())]:
+		gb.custom_minimum_size.y = 40
+		gb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		gb.add_theme_font_size_override("font_size", 16)
+		grow.add_child(gb)
 	var nick := LineEdit.new()
 	nick.text = Profile.nickname
 	nick.max_length = 20
@@ -5944,7 +5984,8 @@ func _build_ui() -> void:
 	var gback := _bar_button("Назад", 300, Color(0.2, 0.24, 0.3), func() -> void:
 		garage_panel.visible = false
 		menu_panel.visible = true
-		_refresh_profile_label())
+		_refresh_profile_label()
+		refresh_shop_btn())
 	gback.custom_minimum_size.y = 46
 	gleft.add_child(gback)
 	var grightp := PanelContainer.new()
@@ -6490,7 +6531,16 @@ func _force_pad() -> void:
 	pad_nav._set_pad(true)
 
 
+func refresh_shop_btn() -> void:
+	if shop_btn == null:
+		return
+	_shop_tag.amount = Profile.tokens
+	_shop_tag.refresh()
+	_shop_tag.position = Vector2(shop_btn.custom_minimum_size.x - _shop_tag.size.x - 12, 7)
+
+
 func refresh_progress_btn() -> void:
+	refresh_shop_btn()
 	if progress_btn:
 		progress_btn.text = tr("Задания дня %d/3 · достижения") % progress.quests_done()
 	_refresh_mutator_btns()

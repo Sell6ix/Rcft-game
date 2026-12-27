@@ -226,6 +226,15 @@ func test_menus() -> void:
 	ok("цвет сменился, подсветка осталась рядом", Profile.color != before and nav().focus == game.garage_rows.get_child(0).get_child(1).get_child(3))
 	await btn(JOY_BUTTON_B)
 	ok("B из гаража", m.visible and not game.garage_panel.visible)
+	# магазин: примерить, купить, выйти
+	Profile.tokens = 1000
+	await press(game.shop_btn)
+	await screen("магазин")
+	await press(game.shop._tiles["skin/web"])
+	await press(game.shop._buy)
+	ok("куплено и надето с геймпада", Profile.owned.has("skin/web") and Profile.skin == "web" and Profile.tokens == 900)
+	await btn(JOY_BUTTON_B)
+	ok("B из магазина", m.visible and not game.shop.panel.visible)
 	# задания, друзья, рынок, отчёт, IP, редактор
 	await press(game.progress_btn)
 	await screen("задания")

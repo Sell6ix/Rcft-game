@@ -58,6 +58,7 @@ func run() -> void:
 	# комплекты
 	var before := {"color": Profile.color, "skin": Profile.skin, "cos": Profile.cos.duplicate()}
 	var slot := Profile.look_slot
+	Profile.granted = ["deco/duck", "skin/web"]
 	Profile.set_look({"color": "ff5ad1", "skin": "camo", "cos": {"deco": "duck"}})
 	Profile.use_look((slot + 1) % Profile.LOOK_SLOTS)
 	Profile.set_look({"color": "3dd6ff", "skin": "web", "cos": {"deco": "horns"}})
@@ -67,6 +68,7 @@ func run() -> void:
 	ok("второй комплект не потерян", Profile.skin == "web" and Profile.cos["deco"] == "horns")
 	Profile.use_look(slot)
 	Profile.set_look(before)
+	Profile.granted = []
 	# холст: мазок мышью, зеркало, отмена, рисунок попал в профиль
 	var keep: Dictionary = Profile.cos.duplicate()
 	Profile.cos.merge({"own": "", "emblem": "none"}, true)
