@@ -29,10 +29,9 @@ const HP_BASE := 0.62
 const HP_STEP := 0.055
 const DMG_BASE := 0.27
 const DMG_STEP := 0.01
-# С середины второго акта враги крепнут быстрее: к этому времени у танка набирается сборка.
-const LATE_ROW := 3
-const LATE_HP := 0.09
-const LATE_DMG := 0.04
+# Со второго акта враги крепнут быстрее: к этому времени у танка набирается сборка.
+const LATE_HP := 0.08
+const LATE_DMG := 0.035
 const BOSS_HP := 1.25
 const BOSS_HP_ACT := 0.2          # и за каждый следующий акт
 const BOSS_DMG := 0.6
@@ -765,7 +764,7 @@ func _enemy(type: String, hp_k := 1.0) -> Array:
 	var d := power()
 	var size := team().size()
 	var s := Cards.base_stats()
-	var late := maxf(0.0, d - TrekMap.depth(2, LATE_ROW))
+	var late := maxf(0.0, d - TrekMap.depth(2, 0))
 	s["max_hp"] *= (HP_BASE + HP_STEP * d + LATE_HP * late) / Cards.hp_k * hp_k
 	s["damage"] *= DMG_BASE + DMG_STEP * d + LATE_DMG * late
 	if size == 1:
