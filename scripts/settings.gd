@@ -141,6 +141,9 @@ func _ready() -> void:
 	grid2.add_theme_constant_override("h_separation", 10)
 	grid2.add_theme_constant_override("v_separation", 8)
 	gfx.add_child(grid2)
+	gb.call(grid2, "style", func() -> void:
+		var ids: Array = game.GarageScript.STYLES.map(func(e): return e[0])
+		game.set_gfx_style(ids[(ids.find(Profile.gfx_style) + 1) % ids.size()]))
 	gb.call(grid2, "fx", func() -> void: Profile.fx_low = not Profile.fx_low)
 	gb.call(grid2, "shake", func() -> void: Profile.shake_on = not Profile.shake_on)
 	gb.call(grid2, "killcam", func() -> void: Profile.killcam_on = not Profile.killcam_on)
@@ -268,6 +271,10 @@ func _refresh() -> void:
 	_gfx["lang"].auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_gfx["fps"].text = tr("Лимит FPS: %s") % (tr("нет") if Profile.fps_cap == 0 else str(Profile.fps_cap))
 	_gfx["vsync"].text = tr("Верт. синхр.: %s") % on.call(Profile.vsync)
+	for st in game.GarageScript.STYLES:
+		if st[0] == Profile.gfx_style:
+			_gfx["style"].text = tr("Графика: %s") % tr(st[1]).to_lower()
+	_gfx["style"].disabled = game.phase != game.Phase.MENU   # посреди боя карта осталась бы в старом стиле
 	_gfx["fx"].text = tr("Эффекты: %s") % (tr("простые") if Profile.fx_low else tr("полные"))
 	_gfx["shake"].text = tr("Тряска экрана: %s") % on.call(Profile.shake_on)
 	_gfx["showfps"].text = tr("Счётчик FPS: %s") % on.call(Profile.show_fps)

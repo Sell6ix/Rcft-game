@@ -3912,6 +3912,702 @@
     48.0
    ],
    "scale": 1.0
+  },
+  "hull_b_wedge": {
+   "files": {
+    "base": "hull_b_wedge.png",
+    "paint": "hull_b_wedge_paint.png",
+    "shadow": "hull_b_wedge_shadow.png"
+   },
+   "size_px": [
+    168,
+    150
+   ],
+   "pivot_px": [
+    84,
+    75
+   ],
+   "scale": 0.33333
+  },
+  "hull_b_heavy": {
+   "files": {
+    "base": "hull_b_heavy.png",
+    "paint": "hull_b_heavy_paint.png",
+    "shadow": "hull_b_heavy_shadow.png"
+   },
+   "size_px": [
+    168,
+    150
+   ],
+   "pivot_px": [
+    84,
+    75
+   ],
+   "scale": 0.33333
+  },
+  "hull_b_buggy": {
+   "files": {
+    "base": "hull_b_buggy.png",
+    "paint": "hull_b_buggy_paint.png",
+    "shadow": "hull_b_buggy_shadow.png"
+   },
+   "size_px": [
+    168,
+    150
+   ],
+   "pivot_px": [
+    84,
+    75
+   ],
+   "scale": 0.33333
+  },
+  "hull_b_hover": {
+   "files": {
+    "base": "hull_b_hover.png",
+    "paint": "hull_b_hover_paint.png",
+    "shadow": "hull_b_hover_shadow.png"
+   },
+   "size_px": [
+    168,
+    150
+   ],
+   "pivot_px": [
+    84,
+    75
+   ],
+   "scale": 0.33333
+  },
+  "hull_b_crawler": {
+   "files": {
+    "base": "hull_b_crawler.png",
+    "paint": "hull_b_crawler_paint.png",
+    "shadow": "hull_b_crawler_shadow.png"
+   },
+   "size_px": [
+    168,
+    150
+   ],
+   "pivot_px": [
+    84,
+    75
+   ],
+   "scale": 0.33333
+  },
+  "hull_b_retro": {
+   "files": {
+    "base": "hull_b_retro.png",
+    "paint": "hull_b_retro_paint.png",
+    "shadow": "hull_b_retro_shadow.png"
+   },
+   "size_px": [
+    168,
+    150
+   ],
+   "pivot_px": [
+    84,
+    75
+   ],
+   "scale": 0.33333
+  },
+  "turret_b_dome": {
+   "files": {
+    "base": "turret_b_dome.png",
+    "paint": "turret_b_dome_paint.png",
+    "shadow": "turret_b_dome_shadow.png"
+   },
+   "size_px": [
+    183,
+    96
+   ],
+   "pivot_px": [
+    57,
+    48
+   ],
+   "scale": 0.33333
+  },
+  "turret_b_block": {
+   "files": {
+    "base": "turret_b_block.png",
+    "paint": "turret_b_block_paint.png",
+    "shadow": "turret_b_block_shadow.png"
+   },
+   "size_px": [
+    183,
+    96
+   ],
+   "pivot_px": [
+    57,
+    48
+   ],
+   "scale": 0.33333
+  },
+  "turret_b_stealth": {
+   "files": {
+    "base": "turret_b_stealth.png",
+    "paint": "turret_b_stealth_paint.png",
+    "shadow": "turret_b_stealth_shadow.png"
+   },
+   "size_px": [
+    183,
+    96
+   ],
+   "pivot_px": [
+    57,
+    48
+   ],
+   "scale": 0.33333
+  },
+  "turret_b_ring": {
+   "files": {
+    "base": "turret_b_ring.png",
+    "paint": "turret_b_ring_paint.png",
+    "shadow": "turret_b_ring_shadow.png"
+   },
+   "size_px": [
+    183,
+    96
+   ],
+   "pivot_px": [
+    57,
+    48
+   ],
+   "scale": 0.33333
+  },
+  "turret_b_claw": {
+   "files": {
+    "base": "turret_b_claw.png",
+    "paint": "turret_b_claw_paint.png",
+    "shadow": "turret_b_claw_shadow.png"
+   },
+   "size_px": [
+    183,
+    96
+   ],
+   "pivot_px": [
+    57,
+    48
+   ],
+   "scale": 0.33333
+  },
+  "deco_ears": {
+   "files": {
+    "base": "deco_ears.png",
+    "paint": "deco_ears_paint.png",
+    "shadow": "deco_ears_shadow.png"
+   },
+   "size_px": [
+    126,
+    102
+   ],
+   "pivot_px": [
+    66,
+    51
+   ],
+   "scale": 0.33333
+  },
+  "deco_horns": {
+   "files": {
+    "base": "deco_horns.png",
+    "shadow": "deco_horns_shadow.png"
+   },
+   "size_px": [
+    126,
+    102
+   ],
+   "pivot_px": [
+    66,
+    51
+   ],
+   "scale": 0.33333
+  },
+  "deco_bow": {
+   "files": {
+    "base": "deco_bow.png",
+    "paint": "deco_bow_paint.png",
+    "shadow": "deco_bow_shadow.png"
+   },
+   "size_px": [
+    126,
+    102
+   ],
+   "pivot_px": [
+    66,
+    51
+   ],
+   "scale": 0.33333
+  },
+  "deco_tophat": {
+   "files": {
+    "base": "deco_tophat.png",
+    "paint": "deco_tophat_paint.png",
+    "shadow": "deco_tophat_shadow.png"
+   },
+   "size_px": [
+    126,
+    102
+   ],
+   "pivot_px": [
+    66,
+    51
+   ],
+   "scale": 0.33333
+  },
+  "deco_mohawk": {
+   "files": {
+    "base": "deco_mohawk.png",
+    "paint": "deco_mohawk_paint.png",
+    "shadow": "deco_mohawk_shadow.png"
+   },
+   "size_px": [
+    126,
+    102
+   ],
+   "pivot_px": [
+    66,
+    51
+   ],
+   "scale": 0.33333
+  },
+  "deco_santa": {
+   "files": {
+    "base": "deco_santa.png",
+    "shadow": "deco_santa_shadow.png"
+   },
+   "size_px": [
+    126,
+    102
+   ],
+   "pivot_px": [
+    66,
+    51
+   ],
+   "scale": 0.33333
+  },
+  "deco_halo": {
+   "files": {
+    "base": "deco_halo.png",
+    "shadow": "deco_halo_shadow.png"
+   },
+   "size_px": [
+    126,
+    102
+   ],
+   "pivot_px": [
+    66,
+    51
+   ],
+   "scale": 0.33333
+  },
+  "deco_duck": {
+   "files": {
+    "base": "deco_duck.png",
+    "shadow": "deco_duck_shadow.png"
+   },
+   "size_px": [
+    126,
+    102
+   ],
+   "pivot_px": [
+    66,
+    51
+   ],
+   "scale": 0.33333
+  },
+  "deco_flower": {
+   "files": {
+    "base": "deco_flower.png",
+    "paint": "deco_flower_paint.png",
+    "shadow": "deco_flower_shadow.png"
+   },
+   "size_px": [
+    126,
+    102
+   ],
+   "pivot_px": [
+    66,
+    51
+   ],
+   "scale": 0.33333
+  },
+  "deco_goggles": {
+   "files": {
+    "base": "deco_goggles.png",
+    "shadow": "deco_goggles_shadow.png"
+   },
+   "size_px": [
+    126,
+    102
+   ],
+   "pivot_px": [
+    66,
+    51
+   ],
+   "scale": 0.33333
+  },
+  "deco_propeller": {
+   "files": {
+    "base": "deco_propeller.png",
+    "paint": "deco_propeller_paint.png",
+    "shadow": "deco_propeller_shadow.png"
+   },
+   "size_px": [
+    126,
+    102
+   ],
+   "pivot_px": [
+    66,
+    51
+   ],
+   "scale": 0.33333
+  },
+  "deco_siren": {
+   "files": {
+    "base": "deco_siren.png",
+    "shadow": "deco_siren_shadow.png"
+   },
+   "size_px": [
+    126,
+    102
+   ],
+   "pivot_px": [
+    66,
+    51
+   ],
+   "scale": 0.33333
+  },
+  "rear_fox": {
+   "files": {
+    "base": "rear_fox.png",
+    "shadow": "rear_fox_shadow.png"
+   },
+   "size_px": [
+    108,
+    108
+   ],
+   "pivot_px": [
+    132,
+    54
+   ],
+   "scale": 0.33333
+  },
+  "rear_spare": {
+   "files": {
+    "base": "rear_spare.png",
+    "shadow": "rear_spare_shadow.png"
+   },
+   "size_px": [
+    108,
+    108
+   ],
+   "pivot_px": [
+    132,
+    54
+   ],
+   "scale": 0.33333
+  },
+  "rear_drums": {
+   "files": {
+    "base": "rear_drums.png",
+    "paint": "rear_drums_paint.png",
+    "shadow": "rear_drums_shadow.png"
+   },
+   "size_px": [
+    108,
+    108
+   ],
+   "pivot_px": [
+    132,
+    54
+   ],
+   "scale": 0.33333
+  },
+  "rear_rockets": {
+   "files": {
+    "base": "rear_rockets.png",
+    "shadow": "rear_rockets_shadow.png"
+   },
+   "size_px": [
+    108,
+    108
+   ],
+   "pivot_px": [
+    132,
+    54
+   ],
+   "scale": 0.33333
+  },
+  "rear_chest": {
+   "files": {
+    "base": "rear_chest.png",
+    "shadow": "rear_chest_shadow.png"
+   },
+   "size_px": [
+    108,
+    108
+   ],
+   "pivot_px": [
+    132,
+    54
+   ],
+   "scale": 0.33333
+  },
+  "rear_cape": {
+   "files": {
+    "base": "rear_cape.png",
+    "paint": "rear_cape_paint.png",
+    "shadow": "rear_cape_shadow.png"
+   },
+   "size_px": [
+    108,
+    108
+   ],
+   "pivot_px": [
+    132,
+    54
+   ],
+   "scale": 0.33333
+  },
+  "decal_shark": {
+   "files": {
+    "base": "decal_shark.png"
+   },
+   "size_px": [
+    162,
+    144
+   ],
+   "pivot_px": [
+    78,
+    72
+   ],
+   "scale": 0.33333
+  },
+  "decal_eyes": {
+   "files": {
+    "base": "decal_eyes.png"
+   },
+   "size_px": [
+    162,
+    144
+   ],
+   "pivot_px": [
+    78,
+    72
+   ],
+   "scale": 0.33333
+  },
+  "decal_angry": {
+   "files": {
+    "base": "decal_angry.png"
+   },
+   "size_px": [
+    162,
+    144
+   ],
+   "pivot_px": [
+    78,
+    72
+   ],
+   "scale": 0.33333
+  },
+  "decal_marks": {
+   "files": {
+    "base": "decal_marks.png"
+   },
+   "size_px": [
+    162,
+    144
+   ],
+   "pivot_px": [
+    78,
+    72
+   ],
+   "scale": 0.33333
+  },
+  "decal_cross": {
+   "files": {
+    "base": "decal_cross.png"
+   },
+   "size_px": [
+    162,
+    144
+   ],
+   "pivot_px": [
+    78,
+    72
+   ],
+   "scale": 0.33333
+  },
+  "decal_patch": {
+   "files": {
+    "base": "decal_patch.png",
+    "paint": "decal_patch_paint.png"
+   },
+   "size_px": [
+    162,
+    144
+   ],
+   "pivot_px": [
+    78,
+    72
+   ],
+   "scale": 0.33333
+  },
+  "decal_splat": {
+   "files": {
+    "base": "decal_splat.png",
+    "paint": "decal_splat_paint.png"
+   },
+   "size_px": [
+    162,
+    144
+   ],
+   "pivot_px": [
+    78,
+    72
+   ],
+   "scale": 0.33333
+  },
+  "decal_nose": {
+   "files": {
+    "base": "decal_nose.png"
+   },
+   "size_px": [
+    162,
+    144
+   ],
+   "pivot_px": [
+    78,
+    72
+   ],
+   "scale": 0.33333
+  },
+  "decal_arrows": {
+   "files": {
+    "base": "decal_arrows.png",
+    "paint": "decal_arrows_paint.png"
+   },
+   "size_px": [
+    162,
+    144
+   ],
+   "pivot_px": [
+    78,
+    72
+   ],
+   "scale": 0.33333
+  },
+  "decal_paws": {
+   "files": {
+    "base": "decal_paws.png"
+   },
+   "size_px": [
+    162,
+    144
+   ],
+   "pivot_px": [
+    78,
+    72
+   ],
+   "scale": 0.33333
+  },
+  "muz_rings": {
+   "files": {
+    "base": "muz_rings.png"
+   },
+   "size_px": [
+    102,
+    60
+   ],
+   "pivot_px": [
+    -21,
+    30
+   ],
+   "scale": 0.33333
+  },
+  "muz_candy": {
+   "files": {
+    "base": "muz_candy.png"
+   },
+   "size_px": [
+    102,
+    60
+   ],
+   "pivot_px": [
+    -21,
+    30
+   ],
+   "scale": 0.33333
+  },
+  "muz_gold": {
+   "files": {
+    "base": "muz_gold.png"
+   },
+   "size_px": [
+    102,
+    60
+   ],
+   "pivot_px": [
+    -21,
+    30
+   ],
+   "scale": 0.33333
+  },
+  "muz_hot": {
+   "files": {
+    "base": "muz_hot.png"
+   },
+   "size_px": [
+    102,
+    60
+   ],
+   "pivot_px": [
+    -21,
+    30
+   ],
+   "scale": 0.33333
+  },
+  "muz_bow": {
+   "files": {
+    "base": "muz_bow.png",
+    "paint": "muz_bow_paint.png"
+   },
+   "size_px": [
+    102,
+    60
+   ],
+   "pivot_px": [
+    -21,
+    30
+   ],
+   "scale": 0.33333
+  },
+  "muz_pencil": {
+   "files": {
+    "base": "muz_pencil.png"
+   },
+   "size_px": [
+    102,
+    60
+   ],
+   "pivot_px": [
+    -21,
+    30
+   ],
+   "scale": 0.33333
+  },
+  "muz_fang": {
+   "files": {
+    "base": "muz_fang.png"
+   },
+   "size_px": [
+    102,
+    60
+   ],
+   "pivot_px": [
+    -21,
+    30
+   ],
+   "scale": 0.33333
   }
  },
  "pixel": {
@@ -8026,6 +8722,702 @@
    ],
    "scale": 3.0,
    "note": "показывать x3 nearest"
+  },
+  "hull_b_wedge": {
+   "files": {
+    "base": "hull_b_wedge.png",
+    "paint": "hull_b_wedge_paint.png",
+    "shadow": "hull_b_wedge_shadow.png"
+   },
+   "size_px": [
+    56,
+    50
+   ],
+   "pivot_px": [
+    28,
+    25
+   ],
+   "scale": 1
+  },
+  "hull_b_heavy": {
+   "files": {
+    "base": "hull_b_heavy.png",
+    "paint": "hull_b_heavy_paint.png",
+    "shadow": "hull_b_heavy_shadow.png"
+   },
+   "size_px": [
+    56,
+    50
+   ],
+   "pivot_px": [
+    28,
+    25
+   ],
+   "scale": 1
+  },
+  "hull_b_buggy": {
+   "files": {
+    "base": "hull_b_buggy.png",
+    "paint": "hull_b_buggy_paint.png",
+    "shadow": "hull_b_buggy_shadow.png"
+   },
+   "size_px": [
+    56,
+    50
+   ],
+   "pivot_px": [
+    28,
+    25
+   ],
+   "scale": 1
+  },
+  "hull_b_hover": {
+   "files": {
+    "base": "hull_b_hover.png",
+    "paint": "hull_b_hover_paint.png",
+    "shadow": "hull_b_hover_shadow.png"
+   },
+   "size_px": [
+    56,
+    50
+   ],
+   "pivot_px": [
+    28,
+    25
+   ],
+   "scale": 1
+  },
+  "hull_b_crawler": {
+   "files": {
+    "base": "hull_b_crawler.png",
+    "paint": "hull_b_crawler_paint.png",
+    "shadow": "hull_b_crawler_shadow.png"
+   },
+   "size_px": [
+    56,
+    50
+   ],
+   "pivot_px": [
+    28,
+    25
+   ],
+   "scale": 1
+  },
+  "hull_b_retro": {
+   "files": {
+    "base": "hull_b_retro.png",
+    "paint": "hull_b_retro_paint.png",
+    "shadow": "hull_b_retro_shadow.png"
+   },
+   "size_px": [
+    56,
+    50
+   ],
+   "pivot_px": [
+    28,
+    25
+   ],
+   "scale": 1
+  },
+  "turret_b_dome": {
+   "files": {
+    "base": "turret_b_dome.png",
+    "paint": "turret_b_dome_paint.png",
+    "shadow": "turret_b_dome_shadow.png"
+   },
+   "size_px": [
+    61,
+    32
+   ],
+   "pivot_px": [
+    19,
+    16
+   ],
+   "scale": 1
+  },
+  "turret_b_block": {
+   "files": {
+    "base": "turret_b_block.png",
+    "paint": "turret_b_block_paint.png",
+    "shadow": "turret_b_block_shadow.png"
+   },
+   "size_px": [
+    61,
+    32
+   ],
+   "pivot_px": [
+    19,
+    16
+   ],
+   "scale": 1
+  },
+  "turret_b_stealth": {
+   "files": {
+    "base": "turret_b_stealth.png",
+    "paint": "turret_b_stealth_paint.png",
+    "shadow": "turret_b_stealth_shadow.png"
+   },
+   "size_px": [
+    61,
+    32
+   ],
+   "pivot_px": [
+    19,
+    16
+   ],
+   "scale": 1
+  },
+  "turret_b_ring": {
+   "files": {
+    "base": "turret_b_ring.png",
+    "paint": "turret_b_ring_paint.png",
+    "shadow": "turret_b_ring_shadow.png"
+   },
+   "size_px": [
+    61,
+    32
+   ],
+   "pivot_px": [
+    19,
+    16
+   ],
+   "scale": 1
+  },
+  "turret_b_claw": {
+   "files": {
+    "base": "turret_b_claw.png",
+    "paint": "turret_b_claw_paint.png",
+    "shadow": "turret_b_claw_shadow.png"
+   },
+   "size_px": [
+    61,
+    32
+   ],
+   "pivot_px": [
+    19,
+    16
+   ],
+   "scale": 1
+  },
+  "deco_ears": {
+   "files": {
+    "base": "deco_ears.png",
+    "paint": "deco_ears_paint.png",
+    "shadow": "deco_ears_shadow.png"
+   },
+   "size_px": [
+    42,
+    34
+   ],
+   "pivot_px": [
+    22,
+    17
+   ],
+   "scale": 1
+  },
+  "deco_horns": {
+   "files": {
+    "base": "deco_horns.png",
+    "shadow": "deco_horns_shadow.png"
+   },
+   "size_px": [
+    42,
+    34
+   ],
+   "pivot_px": [
+    22,
+    17
+   ],
+   "scale": 1
+  },
+  "deco_bow": {
+   "files": {
+    "base": "deco_bow.png",
+    "paint": "deco_bow_paint.png",
+    "shadow": "deco_bow_shadow.png"
+   },
+   "size_px": [
+    42,
+    34
+   ],
+   "pivot_px": [
+    22,
+    17
+   ],
+   "scale": 1
+  },
+  "deco_tophat": {
+   "files": {
+    "base": "deco_tophat.png",
+    "paint": "deco_tophat_paint.png",
+    "shadow": "deco_tophat_shadow.png"
+   },
+   "size_px": [
+    42,
+    34
+   ],
+   "pivot_px": [
+    22,
+    17
+   ],
+   "scale": 1
+  },
+  "deco_mohawk": {
+   "files": {
+    "base": "deco_mohawk.png",
+    "paint": "deco_mohawk_paint.png",
+    "shadow": "deco_mohawk_shadow.png"
+   },
+   "size_px": [
+    42,
+    34
+   ],
+   "pivot_px": [
+    22,
+    17
+   ],
+   "scale": 1
+  },
+  "deco_santa": {
+   "files": {
+    "base": "deco_santa.png",
+    "shadow": "deco_santa_shadow.png"
+   },
+   "size_px": [
+    42,
+    34
+   ],
+   "pivot_px": [
+    22,
+    17
+   ],
+   "scale": 1
+  },
+  "deco_halo": {
+   "files": {
+    "base": "deco_halo.png",
+    "shadow": "deco_halo_shadow.png"
+   },
+   "size_px": [
+    42,
+    34
+   ],
+   "pivot_px": [
+    22,
+    17
+   ],
+   "scale": 1
+  },
+  "deco_duck": {
+   "files": {
+    "base": "deco_duck.png",
+    "shadow": "deco_duck_shadow.png"
+   },
+   "size_px": [
+    42,
+    34
+   ],
+   "pivot_px": [
+    22,
+    17
+   ],
+   "scale": 1
+  },
+  "deco_flower": {
+   "files": {
+    "base": "deco_flower.png",
+    "paint": "deco_flower_paint.png",
+    "shadow": "deco_flower_shadow.png"
+   },
+   "size_px": [
+    42,
+    34
+   ],
+   "pivot_px": [
+    22,
+    17
+   ],
+   "scale": 1
+  },
+  "deco_goggles": {
+   "files": {
+    "base": "deco_goggles.png",
+    "shadow": "deco_goggles_shadow.png"
+   },
+   "size_px": [
+    42,
+    34
+   ],
+   "pivot_px": [
+    22,
+    17
+   ],
+   "scale": 1
+  },
+  "deco_propeller": {
+   "files": {
+    "base": "deco_propeller.png",
+    "paint": "deco_propeller_paint.png",
+    "shadow": "deco_propeller_shadow.png"
+   },
+   "size_px": [
+    42,
+    34
+   ],
+   "pivot_px": [
+    22,
+    17
+   ],
+   "scale": 1
+  },
+  "deco_siren": {
+   "files": {
+    "base": "deco_siren.png",
+    "shadow": "deco_siren_shadow.png"
+   },
+   "size_px": [
+    42,
+    34
+   ],
+   "pivot_px": [
+    22,
+    17
+   ],
+   "scale": 1
+  },
+  "rear_fox": {
+   "files": {
+    "base": "rear_fox.png",
+    "shadow": "rear_fox_shadow.png"
+   },
+   "size_px": [
+    36,
+    36
+   ],
+   "pivot_px": [
+    44,
+    18
+   ],
+   "scale": 1
+  },
+  "rear_spare": {
+   "files": {
+    "base": "rear_spare.png",
+    "shadow": "rear_spare_shadow.png"
+   },
+   "size_px": [
+    36,
+    36
+   ],
+   "pivot_px": [
+    44,
+    18
+   ],
+   "scale": 1
+  },
+  "rear_drums": {
+   "files": {
+    "base": "rear_drums.png",
+    "paint": "rear_drums_paint.png",
+    "shadow": "rear_drums_shadow.png"
+   },
+   "size_px": [
+    36,
+    36
+   ],
+   "pivot_px": [
+    44,
+    18
+   ],
+   "scale": 1
+  },
+  "rear_rockets": {
+   "files": {
+    "base": "rear_rockets.png",
+    "shadow": "rear_rockets_shadow.png"
+   },
+   "size_px": [
+    36,
+    36
+   ],
+   "pivot_px": [
+    44,
+    18
+   ],
+   "scale": 1
+  },
+  "rear_chest": {
+   "files": {
+    "base": "rear_chest.png",
+    "shadow": "rear_chest_shadow.png"
+   },
+   "size_px": [
+    36,
+    36
+   ],
+   "pivot_px": [
+    44,
+    18
+   ],
+   "scale": 1
+  },
+  "rear_cape": {
+   "files": {
+    "base": "rear_cape.png",
+    "paint": "rear_cape_paint.png",
+    "shadow": "rear_cape_shadow.png"
+   },
+   "size_px": [
+    36,
+    36
+   ],
+   "pivot_px": [
+    44,
+    18
+   ],
+   "scale": 1
+  },
+  "decal_shark": {
+   "files": {
+    "base": "decal_shark.png"
+   },
+   "size_px": [
+    54,
+    48
+   ],
+   "pivot_px": [
+    26,
+    24
+   ],
+   "scale": 1
+  },
+  "decal_eyes": {
+   "files": {
+    "base": "decal_eyes.png"
+   },
+   "size_px": [
+    54,
+    48
+   ],
+   "pivot_px": [
+    26,
+    24
+   ],
+   "scale": 1
+  },
+  "decal_angry": {
+   "files": {
+    "base": "decal_angry.png"
+   },
+   "size_px": [
+    54,
+    48
+   ],
+   "pivot_px": [
+    26,
+    24
+   ],
+   "scale": 1
+  },
+  "decal_marks": {
+   "files": {
+    "base": "decal_marks.png"
+   },
+   "size_px": [
+    54,
+    48
+   ],
+   "pivot_px": [
+    26,
+    24
+   ],
+   "scale": 1
+  },
+  "decal_cross": {
+   "files": {
+    "base": "decal_cross.png"
+   },
+   "size_px": [
+    54,
+    48
+   ],
+   "pivot_px": [
+    26,
+    24
+   ],
+   "scale": 1
+  },
+  "decal_patch": {
+   "files": {
+    "base": "decal_patch.png",
+    "paint": "decal_patch_paint.png"
+   },
+   "size_px": [
+    54,
+    48
+   ],
+   "pivot_px": [
+    26,
+    24
+   ],
+   "scale": 1
+  },
+  "decal_splat": {
+   "files": {
+    "base": "decal_splat.png",
+    "paint": "decal_splat_paint.png"
+   },
+   "size_px": [
+    54,
+    48
+   ],
+   "pivot_px": [
+    26,
+    24
+   ],
+   "scale": 1
+  },
+  "decal_nose": {
+   "files": {
+    "base": "decal_nose.png"
+   },
+   "size_px": [
+    54,
+    48
+   ],
+   "pivot_px": [
+    26,
+    24
+   ],
+   "scale": 1
+  },
+  "decal_arrows": {
+   "files": {
+    "base": "decal_arrows.png",
+    "paint": "decal_arrows_paint.png"
+   },
+   "size_px": [
+    54,
+    48
+   ],
+   "pivot_px": [
+    26,
+    24
+   ],
+   "scale": 1
+  },
+  "decal_paws": {
+   "files": {
+    "base": "decal_paws.png"
+   },
+   "size_px": [
+    54,
+    48
+   ],
+   "pivot_px": [
+    26,
+    24
+   ],
+   "scale": 1
+  },
+  "muz_rings": {
+   "files": {
+    "base": "muz_rings.png"
+   },
+   "size_px": [
+    34,
+    20
+   ],
+   "pivot_px": [
+    -7,
+    10
+   ],
+   "scale": 1
+  },
+  "muz_candy": {
+   "files": {
+    "base": "muz_candy.png"
+   },
+   "size_px": [
+    34,
+    20
+   ],
+   "pivot_px": [
+    -7,
+    10
+   ],
+   "scale": 1
+  },
+  "muz_gold": {
+   "files": {
+    "base": "muz_gold.png"
+   },
+   "size_px": [
+    34,
+    20
+   ],
+   "pivot_px": [
+    -7,
+    10
+   ],
+   "scale": 1
+  },
+  "muz_hot": {
+   "files": {
+    "base": "muz_hot.png"
+   },
+   "size_px": [
+    34,
+    20
+   ],
+   "pivot_px": [
+    -7,
+    10
+   ],
+   "scale": 1
+  },
+  "muz_bow": {
+   "files": {
+    "base": "muz_bow.png",
+    "paint": "muz_bow_paint.png"
+   },
+   "size_px": [
+    34,
+    20
+   ],
+   "pivot_px": [
+    -7,
+    10
+   ],
+   "scale": 1
+  },
+  "muz_pencil": {
+   "files": {
+    "base": "muz_pencil.png"
+   },
+   "size_px": [
+    34,
+    20
+   ],
+   "pivot_px": [
+    -7,
+    10
+   ],
+   "scale": 1
+  },
+  "muz_fang": {
+   "files": {
+    "base": "muz_fang.png"
+   },
+   "size_px": [
+    34,
+    20
+   ],
+   "pivot_px": [
+    -7,
+    10
+   ],
+   "scale": 1
   }
  }
 }

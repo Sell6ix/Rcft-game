@@ -29,6 +29,9 @@ const BARREL_RADIUS := 95.0
 const ArenaScript := preload("res://scripts/arena.gd")
 const MinimapScript := preload("res://scripts/minimap.gd")
 const PreviewScript := preload("res://scripts/garage_preview.gd")
+const GarageScript := preload("res://scripts/garage.gd")
+const LookScript := preload("res://scripts/look.gd")
+const LookFxScript := preload("res://scripts/look_fx.gd")
 const ModeMenuScript := preload("res://scripts/mode_menu.gd")
 ## Режимы для карточек меню: название, описание, иконка, цвет, запуск с ботами, запуск в лобби.
 const MENU_MODES := [
@@ -246,9 +249,8 @@ var setup_play_btn: Button
 var menu_modes: Control       # он же в главном меню
 const SKILL_NAMES := ["лёгкие", "обычные", "сложные"]
 var garage_info: Label
-var garage_skins: HBoxContainer
-var garage_colors: HBoxContainer
-var garage_settings: HBoxContainer
+var garage: Node
+var look_demo := false
 var garage_rows: VBoxContainer
 var profile_label: Label
 var over_label: Label
@@ -773,10 +775,7 @@ func _handle_cmdline() -> void:
 		elif a == "--cos-demo":
 			Profile.persist = false
 			Profile.skin = "tiger"
-			Profile.accent = "1c1f26"
-			Profile.emblem = "star"
-			Profile.pennant = true
-			Profile.exhaust = "blue"
+			Profile.cos.merge({"accent": "1c1f26", "emblem": "star", "rear": "pennant", "exhaust": "blue"}, true)
 		elif a == "--score-open":
 			scoreboard.pinned = true
 		elif a.begins_with("--score-cards="):
@@ -835,6 +834,15 @@ func _handle_cmdline() -> void:
 		elif a == "--offer-tutorial":
 			Profile.persist = false
 			get_tree().create_timer(0.6).timeout.connect(_offer_tutorial)
+		elif a == "--look-test":
+			var lkt: Node = load("res://scripts/look_tests.gd").new()
+			lkt.game = self
+			add_child(lkt)
+			lkt.call_deferred("run")
+		elif a == "--look-demo":   # отладка: у всех танков, и у ботов, случайный вид
+			look_demo = true
+		elif a.begins_with("--garage-tab="):
+			garage.tab = clampi(int(a.substr(13)), 0, GarageScript.TABS.size() - 1)
 		elif a == "--open-garage":
 			call_deferred("_show_garage")
 		elif a == "--setup-click-test":
@@ -1327,6 +1335,20 @@ func can_act() -> bool:
 	return phase == Phase.FIGHT
 
 
+## Своя вспышка (flash) или свой взрыв (boom) танка из гаража.
+func _spawn_look_fx(id: int, key: String, pos: Vector2, angle := 0.0) -> void:
+	if Profile.fx_low or not tanks.has(id):
+		return
+	var t: Node2D = tanks[id]
+	var kind := str(t.cos.get(key, "std"))
+	if kind == "std":
+		return
+	var fx: Node2D = LookFxScript.new()
+	fx.position = pos
+	fx.start(kind, t.color, key == "boom", angle, t.size_k)
+	fx_layer.add_child(fx)
+
+
 func spawn_fx(pos: Vector2, radius: float, color: Color, duration: float, filled: bool) -> void:
 	if Profile.fx_low and radius < 20.0 and duration < 0.3:
 		return  # упрощённые эффекты: без мелких вспышек
@@ -1406,6 +1428,10 @@ func spawn_tank(id: int, pos: Vector2, rot: float) -> void:
 	t.display_name = names.get(id, "") if (mode == "arena" or players.size() > 2 or not is_bot(id)) else ""
 	t.skin = profiles.get(id, {}).get("skin", "plain")
 	t.cos = profiles.get(id, {}).get("cos", {})
+	if look_demo:
+		var rl: Dictionary = LookScript.random_look()
+		t.skin = rl["skin"]
+		t.cos = rl["cos"]
 	tank_layer.add_child(t)
 	tanks[id] = t
 
@@ -2551,6 +2577,8 @@ func rpc_spawn_shot(owner_id: int, pos: Vector2, angle: float, shot_id: int, wag
 	else:
 		spawn_fx(pos, 10.0 if wagon < 0 else 6.0, Color(1, 0.95, 0.7), 0.08, true)
 	spawn_fx(pos, 14.0 if wagon < 0 else 8.0, color, 0.15, false)
+	if wagon < 0:
+		_spawn_look_fx(owner_id, "flash", pos, angle)
 	var snd := "wagon"
 	if wagon < 0:
 		match str(s.get("class", "")):
@@ -3708,6 +3736,7 @@ func rpc_tank_died(id: int, attacker: int = 0) -> void:
 	t.hp = 0
 	spawn_fx(t.position, 60.0 * t.size_k, t.color, 0.5, true)
 	spawn_fx(t.position, 90.0 * t.size_k, Color.WHITE, 0.4, false)
+	_spawn_look_fx(id, "boom", t.position)
 	Sfx.play("death", t.position, 2.0)
 	shake(14.0 if id == multiplayer.get_unique_id() else 9.0, t.position)
 
@@ -4380,14 +4409,14 @@ func _lobby_accept(sender: int, info: Dictionary) -> void:
 	if quick_queue.has(sender):
 		var qn := str(info.get("name", "Игрок")).substr(0, 24)
 		quick_profiles[sender] = {"name": qn, "color": str(info.get("color", "ffffff")), "skin": str(info.get("skin", "plain")),
-			"cards": info.get("cards", []), "classes": info.get("classes", []), "ver": ver, "cos": _clean_cos(info.get("cos", {})),
+			"cards": info.get("cards", []), "classes": info.get("classes", []), "ver": ver, "cos": LookScript.clean(info.get("cos", {})),
 			"rt": clampi(int(info.get("rt", 1000)), 100, 4000), "st": _clean_st(info.get("st", {}))}
 		return
 	if names.has(sender):
 		var n := str(info.get("name", "Игрок")).substr(0, 24)
 		names[sender] = n
 		profiles[sender] = {"name": n, "color": str(info.get("color", "ffffff")), "skin": str(info.get("skin", "plain")),
-			"cards": info.get("cards", []), "classes": info.get("classes", []), "ver": ver, "cos": _clean_cos(info.get("cos", {})),
+			"cards": info.get("cards", []), "classes": info.get("classes", []), "ver": ver, "cos": LookScript.clean(info.get("cos", {})),
 			"rt": clampi(int(info.get("rt", 1000)), 100, 4000), "st": _clean_st(info.get("st", {}))}
 		rpc_lobby.rpc(names, profiles)
 
@@ -5837,8 +5866,19 @@ func _build_ui() -> void:
 	gleft.add_theme_constant_override("separation", 10)
 	gleftp.add_child(gleft)
 	var prev: Control = PreviewScript.new()
-	prev.custom_minimum_size = Vector2(300, 220)
+	prev.custom_minimum_size = Vector2(300, 240)
+	prev.clip_contents = true
 	gleft.add_child(prev)
+	garage = GarageScript.new()
+	garage.game = self
+	garage.preview = prev
+	add_child(garage)
+	garage.slot_row = HBoxContainer.new()
+	garage.slot_row.add_theme_constant_override("separation", 6)
+	gleft.add_child(garage.slot_row)
+	var grnd := _bar_button("Случайный вид", 300, Color(0.16, 0.34, 0.4), garage.randomize_look)
+	grnd.custom_minimum_size.y = 40
+	gleft.add_child(grnd)
 	var nick := LineEdit.new()
 	nick.text = Profile.nickname
 	nick.max_length = 20
@@ -5869,13 +5909,22 @@ func _build_ui() -> void:
 	grightp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grightp.add_theme_stylebox_override("panel", UiTheme.box(Color(UiTheme.BG, 0.94), Color(1, 1, 1, 0.12), 14, 1, 18, 14))
 	gcols.add_child(grightp)
+	var gright := VBoxContainer.new()
+	gright.add_theme_constant_override("separation", 12)
+	grightp.add_child(gright)
+	garage.tab_bar = HFlowContainer.new()
+	garage.tab_bar.add_theme_constant_override("h_separation", 4)
+	gright.add_child(garage.tab_bar)
+	var gscroll := ScrollContainer.new()
+	gscroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	gscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	gright.add_child(gscroll)
 	garage_rows = VBoxContainer.new()
-	garage_rows.custom_minimum_size = Vector2(820, 0)
+	garage_rows.custom_minimum_size = Vector2(800, 0)
+	garage_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	garage_rows.add_theme_constant_override("separation", 12)
-	grightp.add_child(garage_rows)
-	garage_colors = HBoxContainer.new()
-	garage_skins = HBoxContainer.new()
-	garage_settings = HBoxContainer.new()
+	gscroll.add_child(garage_rows)
+	garage.rows = garage_rows
 	garage_panel.visible = false
 
 	# --- лобби: слева игроки и кнопки лобби, справа выбор режима и его настройки ---
@@ -6470,132 +6519,15 @@ func _refresh_profile_label() -> void:
 
 
 func _show_garage() -> void:
-	for c in garage_rows.get_children():
-		garage_rows.remove_child(c)
-		c.queue_free()
-	# основной и второй цвет
-	var crow := _garage_row("Цвет")
-	for hex in Profile.COLORS:
-		crow.add_child(_swatch(hex, hex == Profile.color, func() -> void:
-			Profile.color = hex
-			Profile.save()
-			_show_garage()))
-	var arow := _garage_row("Второй цвет")
-	arow.add_child(_garage_btn("Авто", Profile.accent == "", true, func() -> void:
-		Profile.accent = ""
-		Profile.save()
-		_show_garage()))
-	for hex in Profile.COLORS + ["1c1f26", "8a6a3a"]:
-		arow.add_child(_swatch(hex, hex == Profile.accent, func() -> void:
-			Profile.accent = hex
-			Profile.save()
-			_show_garage()))
-	var srow := _garage_row("Раскраска")
-	for sk in Profile.SKINS:
-		var sid: String = sk["id"]
-		srow.add_child(_garage_item(sid, sk["name"], Profile.skin == sid, func() -> void:
-			Profile.skin = sid
-			Profile.save()
-			_show_garage()))
-	var erow := _garage_row("Эмблема")
-	for e in Profile.EMBLEMS:
-		var eid: String = e[0]
-		erow.add_child(_garage_item(eid, e[1], Profile.emblem == eid, func() -> void:
-			Profile.emblem = eid
-			Profile.save()
-			_show_garage()))
-	var xrow := _garage_row("Выхлоп")
-	for e in Profile.EXHAUSTS:
-		var xid: String = e[0]
-		xrow.add_child(_garage_item(xid, e[1], Profile.exhaust == xid, func() -> void:
-			Profile.exhaust = xid
-			Profile.save()
-			_show_garage()))
-	xrow.add_child(_garage_btn("Вымпел: " + ("есть" if Profile.pennant else "нет"), Profile.pennant, true, func() -> void:
-		Profile.pennant = not Profile.pennant
-		Profile.save()
-		_show_garage()))
-	var grow := _garage_row("Графика")
-	for pair in [["cartoon", "Мультяшная"], ["pixel", "Пиксельная"], ["classic", "Простая"]]:
-		var st_id: String = pair[0]
-		grow.add_child(_garage_btn(pair[1], Profile.gfx_style == st_id, true, func() -> void:
-			Profile.gfx_style = st_id
-			Profile.save()
-			Art.set_style(st_id)
-			set_world(DUEL_RECT, LAYOUTS[0]["walls"])
-			_show_garage()))
-	grow.add_child(_garage_btn("Музыка: вкл" if Profile.music_on else "Музыка: выкл", Profile.music_on, true, func() -> void:
-		Profile.music_on = not Profile.music_on
-		Profile.save()
-		Sfx.play_music("menu")
-		_show_garage()))
-	var locked: Array = []
-	var lvls: Array = Profile.UNLOCKS.keys()
-	lvls.sort()
-	for lvl in lvls:
-		if Profile.level() < lvl:
-			for id in Profile.UNLOCKS[lvl]:
-				locked.append(tr("ур. %d — %s") % [lvl, Profile.display_name(id)])
-	var more: int = locked.size() - 4
-	garage_info.text = tr("Уровень профиля %d · опыт %d. Опыт дают любые матчи.\n%s") % [Profile.level(), Profile.xp,
-		("Впереди: " + "; ".join(locked.slice(0, 4)) + (tr(" и ещё %d") % more if more > 0 else "")) if locked.size() > 0 else tr("Всё открыто!")]
-	garage_panel.visible = true
-	menu_panel.visible = false
+	garage.open()
 
 
-func _garage_row(title: String) -> HFlowContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	var l := Label.new()
-	l.text = title
-	l.custom_minimum_size = Vector2(130, 34)
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	l.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	l.add_theme_font_size_override("font_size", 16)
-	l.add_theme_color_override("font_color", UiTheme.MUTED)
-	row.add_child(l)
-	var flow := HFlowContainer.new()
-	flow.custom_minimum_size = Vector2(700, 0)
-	flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	flow.add_theme_constant_override("h_separation", 6)
-	flow.add_theme_constant_override("v_separation", 6)
-	row.add_child(flow)
-	garage_rows.add_child(row)
-	return flow
-
-
-func _swatch(hex: String, selected: bool, cb: Callable) -> Button:
-	var b := Button.new()
-	b.custom_minimum_size = Vector2(32, 32)
-	b.focus_mode = Control.FOCUS_NONE
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(hex)
-	sb.set_corner_radius_all(6)
-	if selected:
-		sb.set_border_width_all(3)
-		sb.border_color = Color.WHITE
-	for st_name in ["normal", "hover", "pressed"]:
-		b.add_theme_stylebox_override(st_name, sb)
-	b.pressed.connect(cb)
-	return b
-
-
-func _garage_btn(text: String, selected: bool, open: bool, cb: Callable) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.focus_mode = Control.FOCUS_NONE
-	b.toggle_mode = true
-	b.button_pressed = selected
-	b.disabled = not open
-	b.custom_minimum_size = Vector2(0, 32)
-	b.pressed.connect(cb)
-	return b
-
-
-## Кнопка вещи, которая может быть закрыта до уровня профиля.
-func _garage_item(id: String, title: String, selected: bool, cb: Callable) -> Button:
-	var open := Profile.is_unlocked(id)
-	return _garage_btn(title if open else tr("%s (ур. %d)") % [title, Profile.unlock_level(id)], selected, open, cb)
+func set_gfx_style(id: String) -> void:
+	Profile.gfx_style = id
+	Profile.save()
+	Art.set_style(id)
+	if phase == Phase.MENU:
+		set_world(DUEL_RECT, LAYOUTS[0]["walls"])
 
 
 func _rematch() -> void:
@@ -6839,22 +6771,6 @@ func _poison_test() -> void:
 	check.call("после сброса урона нет", tanks[c].hp >= float(tanks[c].st["max_hp"]) - 0.1)
 	print("[poison] DONE fails=%d" % fails[0])
 	get_tree().quit()
-
-
-## Внешний вид от клиента: только известные значения.
-func _clean_cos(c: Variant) -> Dictionary:
-	if not (c is Dictionary):
-		return {}
-	var acc := str(c.get("accent", ""))
-	if acc != "" and not acc.is_valid_html_color():
-		acc = ""
-	var em := str(c.get("emblem", "none"))
-	if not Profile.EMBLEMS.any(func(e): return e[0] == em):
-		em = "none"
-	var ex := str(c.get("exhaust", "fire"))
-	if not Profile.EXHAUSTS.any(func(e): return e[0] == ex):
-		ex = "fire"
-	return {"accent": acc, "emblem": em, "exhaust": ex, "pennant": bool(c.get("pennant", false))}
 
 
 ## Экран итогов матча (данные от хоста в recap.data).

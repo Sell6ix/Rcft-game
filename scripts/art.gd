@@ -56,7 +56,51 @@ func _part(part: String) -> Array:
 
 
 func info(part: String) -> Dictionary:
-	return manifest.get(style, {}).get(part, {})
+	return manifest.get(_style_of(part), {}).get(part, {})
+
+
+## Украшения танка в «простой» графике берём из мультяшной: своих картинок у неё нет.
+func _style_of(part: String) -> String:
+	if style == "classic" and part.get_slice("_", 0) in ["rear", "decal", "deco"]:
+		return "cartoon"
+	return style
+
+
+## Маска раскраски (240×192, поле корпуса 80×64 игровых px, центр посередине). idx: 0 — второй цвет, 1 — третий.
+func pattern(skin: String, idx: int) -> Texture2D:
+	var key := "pattern/%s/%d" % [skin, idx]
+	if not _cache.has(key):
+		var path := "res://art/patterns/%s_%s.png" % [skin, "ab"[idx]]
+		_cache[key] = load(path) if ResourceLoader.exists(path) else null
+	return _cache[key]
+
+
+## Раскраска для конкретного корпуса: слой краски, оставленный только там, где рисунок.
+## Поэтому узор не вылезает на гусеницы и контуры и сохраняет светотень — в любом стиле.
+func skin_tex(part: String, skin: String, idx: int) -> Texture2D:
+	var key := "skin/%s/%s/%d" % [part, skin, idx]
+	if _cache.has(key):
+		return _cache[key]
+	_cache[key] = null
+	var pat := pattern(skin, idx)
+	var pt := tex(part, "paint")
+	if pat == null or pt == null:
+		return null
+	var src := pt.get_image()
+	var m := pat.get_image()
+	for im in [src, m]:
+		if im.is_compressed():
+			im.decompress()
+		im.convert(Image.FORMAT_RGBA8)
+	var game_size := Vector2(src.get_size()) * scale_of(part)
+	var from := (Vector2(40, 32) - pivot(part) * scale_of(part)) * 3.0
+	var mask := Image.create(int(round(game_size.x * 3.0)), int(round(game_size.y * 3.0)), false, Image.FORMAT_RGBA8)
+	mask.blit_rect(m, Rect2i(Vector2i(from.round()), mask.get_size()), Vector2i.ZERO)
+	mask.resize(src.get_width(), src.get_height(), Image.INTERPOLATE_NEAREST)
+	var out := Image.create(src.get_width(), src.get_height(), false, Image.FORMAT_RGBA8)
+	out.blit_rect_mask(src, mask, Rect2i(Vector2i.ZERO, src.get_size()), Vector2i.ZERO)
+	_cache[key] = ImageTexture.create_from_image(out)
+	return _cache[key]
 
 
 ## layer: base | paint | shadow
@@ -67,7 +111,7 @@ func tex(part: String, layer: String = "base") -> Texture2D:
 	var t: Texture2D = null
 	var file: String = info(part).get("files", {}).get(layer, "")
 	if file != "":
-		var path := "%s/%s/%s" % [ROOT, style, file]
+		var path := "%s/%s/%s" % [ROOT, _style_of(part), file]
 		if ResourceLoader.exists(path):
 			t = load(path)
 	_cache[key] = t

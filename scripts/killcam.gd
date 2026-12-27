@@ -271,21 +271,8 @@ func _draw_tank(ci: CanvasItem, pos: Vector2, rot: float, tur: float, dead: bool
 		ci.draw_set_transform(pos, 0.0, Vector2.ONE)
 		ci.draw_arc(Vector2.ZERO, 34.0 * k, 0, TAU, 32, Color(1, 0.3, 0.25, 0.9), 3.0)
 	if Art.enabled():
-		var hp_part := Art.part_or("hull_" + cls.trim_prefix("cls_"), "hull") if cls != "" else "hull"
-		var mod := Color(0.35, 0.35, 0.35) if dead else Color.WHITE
-		Art.draw_part(ci, hp_part, pos, rot, k, paint, 0.0, true, mod)
-		if skin != "plain" and skin != "gold" and not dead:
-			ci.draw_set_transform(pos, rot, Vector2(k, k))
-			var c := paint
-			c.a = 0.55
-			var acc: Color = game.TankScript.accent_of(paint, cos)
-			acc.a = 0.7
-			game.TankScript._draw_skin(ci, c, skin, acc)
-		var tp := Art.part_or("turret_" + cls.trim_prefix("cls_"), "turret") if cls != "" else "turret"
-		Art.draw_part(ci, tp, pos, tur, k, paint, 0.0, true, mod)
-		if not dead and str(cos.get("emblem", "none")) != "none":
-			ci.draw_set_transform(pos, tur, Vector2(k, k))
-			game.TankScript.draw_emblem(ci, str(cos["emblem"]), game.TankScript.accent_of(paint, cos).lightened(0.1))
+		if skin == "gold":
+			paint = Color("e6b422")
+		game.TankScript.Look.draw_tank(ci, pos, rot, tur, 0.0, k, paint, skin, cos, dead, game.TankScript.class_parts(cls))
 	else:
-		ci.draw_set_transform(pos, rot, Vector2(k, k))
-		game.TankScript.draw_hull(ci, paint, skin, cls, tur - rot, float(inf["bs"]), cos)
+		game.TankScript.draw_hull(ci, paint, skin, cls, tur - rot, float(inf["bs"]), cos, Transform2D(rot, Vector2(k, k), 0.0, pos))

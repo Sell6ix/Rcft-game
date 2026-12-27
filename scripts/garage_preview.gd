@@ -1,15 +1,47 @@
 extends Control
-## Крутящийся танк в гараже.
+## Живой танк в гараже: крутит башней, а выбранный эффект сразу показывает.
 
-const TankScript := preload("res://scripts/tank.gd")
+const Tile := preload("res://scripts/garage_tile.gd")
+const Look := preload("res://scripts/look.gd")
+const LookFx := preload("res://scripts/look_fx.gd")
+const K := 2.7
 var t := 0.0
+var _exhaust := 0.0      # сколько ещё показывать выхлоп
+var _rot := 0.0
+var _tur := 0.0
 
 
 func _process(delta: float) -> void:
 	t += delta
+	_exhaust -= delta
+	_rot = -PI / 2 + sin(t * 0.8) * 0.5
+	_tur = _rot + sin(t * 1.3) * 0.8
 	queue_redraw()
 
 
+## Показать только что выбранный эффект.
+func demo(key: String) -> void:
+	if key == "exhaust":
+		_exhaust = 1.5
+	if key not in ["flash", "boom"] or Profile.cos[key] == "std":
+		return
+	var fx: Node2D = LookFx.new()
+	add_child(fx)
+	fx.position = size / 2 + (Vector2.from_angle(_tur) * 40.0 * K if key == "flash" else Vector2.ZERO)
+	fx.start(Profile.cos[key], Color(Profile.color), key == "boom", _tur, 1.0 if key == "boom" else 2.0)
+
+
 func _draw() -> void:
-	draw_set_transform(size / 2, -PI / 2 + sin(t * 0.8) * 0.5, Vector2(3.2, 3.2))
-	TankScript.draw_hull(self, Color(Profile.color), Profile.skin, "", sin(t * 1.3) * 0.8, 5.0, Profile.cosmetics())
+	# пол — тот же, что в бою
+	var r := Rect2(Vector2.ZERO, size)
+	if Art.enabled():
+		Art.draw_floor(self, r)
+		draw_rect(r, Color(0, 0, 0, 0.12))
+	else:
+		draw_rect(r, Color("161a22"))
+	if _exhaust > 0.0:
+		var c := Look.exhaust_color(Profile.cos["exhaust"])
+		for side in [-14.0, 14.0]:
+			for i in 3:
+				draw_circle(size / 2 + Vector2(-24.0 - i * 6.0, side).rotated(_rot) * K, (5.0 - i + randf() * 2.0) * K, Color(c, c.a * (1.0 - i * 0.3)))
+	Tile.draw_look(self, size / 2, K, _rot, _tur, Color(Profile.color), Profile.skin, Profile.cos)

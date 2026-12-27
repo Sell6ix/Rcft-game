@@ -2,7 +2,7 @@ extends Node
 
 ## Версия игры: у всех игроков в лобби должна совпадать (иначе хост не пустит).
 ## Повышать при каждой новой сборке: X.Y.Z — Y для новых режимов/механик, Z для правок.
-const GAME_VERSION := "0.22.0"
+const GAME_VERSION := "0.23.0"
 const BUILD_DATE := "27.12.2026"
 var sent_version := GAME_VERSION   # отладка: --fake-version=X
 
@@ -20,7 +20,9 @@ func version_text() -> String:
 
 const PATH := "user://profile.cfg"
 const XP_PER_LEVEL := 100
-const COLORS := ["ff8a3d", "3dd6ff", "a3ff6b", "ff5ad1", "ffe066", "c9a0ff", "ff6b6b", "9ad0c2", "f2f2f2", "4a7bff"]
+const COLORS := ["ff8a3d", "3dd6ff", "a3ff6b", "ff5ad1", "ffe066", "c9a0ff", "ff6b6b", "9ad0c2", "f2f2f2", "4a7bff",
+	"e0353f", "ffb020", "3fbf4f", "12b5a6", "8a4dff", "ffb3d1", "c98f5a", "b7c94a", "7fb2e6", "8f96a8"]
+const ACCENTS := COLORS + ["1c1f26", "8a6a3a", "1f3a6e", "1f5a3a", "6e1f3a", "fff3c4"]
 ## что открывается на каком уровне профиля
 # Карточки открыты все сразу (Иван: «одни и те же попадаются»); уровень открывает классы и раскраски.
 const UNLOCKS := {
@@ -48,19 +50,37 @@ const SKINS := [
 	{"id": "arctic", "name": "Арктика"},
 	{"id": "racing", "name": "Гоночная"},
 	{"id": "split", "name": "Пополам"},
+	{"id": "plaid", "name": "Клетка"},
+	{"id": "scales", "name": "Чешуя"},
+	{"id": "waves", "name": "Волны"},
+	{"id": "tris", "name": "Треугольники"},
+	{"id": "stars", "name": "Звёзды"},
+	{"id": "hearts", "name": "Сердечки"},
+	{"id": "web", "name": "Паутина"},
+	{"id": "dazzle", "name": "Осколки"},
+	{"id": "topo", "name": "Карта высот"},
+	{"id": "circuit", "name": "Микросхема"},
+	{"id": "cow", "name": "Корова"},
+	{"id": "leopard", "name": "Леопард"},
+	{"id": "splash", "name": "Брызги"},
+	{"id": "gradient", "name": "Переход"},
+	{"id": "lightning", "name": "Разряд"},
+	{"id": "brick", "name": "Кирпич"},
 ]
 ## Эмблема на башне, цвет выхлопа, вымпел — рисуются вторым цветом.
 const EMBLEMS := [["none", "Нет"], ["star", "Звезда"], ["bolt", "Молния"], ["heart", "Сердце"], ["skull", "Череп"],
-	["crown", "Корона"], ["paw", "Лапа"], ["target", "Мишень"], ["wing", "Крылья"]]
-const EXHAUSTS := [["fire", "Огонь"], ["blue", "Плазма"], ["green", "Кислота"], ["purple", "Фиолет"], ["rainbow", "Радуга"]]
+	["crown", "Корона"], ["paw", "Лапа"], ["target", "Мишень"], ["wing", "Крылья"],
+	["moon", "Луна"], ["radiation", "Радиация"], ["diamond", "Алмаз"], ["smile", "Смайлик"], ["clover", "Клевер"], ["chevron", "Шевроны"]]
+const EXHAUSTS := [["fire", "Огонь"], ["blue", "Плазма"], ["green", "Кислота"], ["purple", "Фиолет"], ["rainbow", "Радуга"], ["pink", "Розовый"], ["white", "Пар"], ["smoke", "Копоть"]]
+const LOOK_SLOTS := 3
+const Look := preload("res://scripts/look.gd")
 
 var nickname := ""
 var color := "ff8a3d"
 var skin := "plain"
-var accent := ""            # второй цвет ("" — авто: темнее основного)
-var emblem := "none"
-var exhaust := "fire"
-var pennant := false
+var cos: Dictionary = {}    # второй и третий цвет, детали, наклейки, эффекты — ключи см. look.gd
+var looks: Array = []        # комплекты гаража: [{color, skin, cos}], текущий обновляется при сохранении
+var look_slot := 0
 var xp := 0
 var gfx_style := "cartoon"   # cartoon | pixel | classic
 var music_on := true
@@ -107,10 +127,11 @@ func _ready() -> void:
 		nickname = cfg.get_value("p", "nickname", "")
 		color = cfg.get_value("p", "color", color)
 		skin = cfg.get_value("p", "skin", skin)
-		accent = cfg.get_value("p", "accent", accent)
-		emblem = cfg.get_value("p", "emblem", emblem)
-		exhaust = cfg.get_value("p", "exhaust", exhaust)
-		pennant = cfg.get_value("p", "pennant", pennant)
+		# до 0.23.0 второй цвет, эмблема, выхлоп и вымпел лежали отдельно
+		cos = cfg.get_value("p", "cos", {"accent": cfg.get_value("p", "accent", ""), "emblem": cfg.get_value("p", "emblem", "none"),
+			"exhaust": cfg.get_value("p", "exhaust", "fire"), "rear": "pennant" if cfg.get_value("p", "pennant", false) else "none"})
+		looks = cfg.get_value("p", "looks", [])
+		look_slot = clampi(int(cfg.get_value("p", "look_slot", 0)), 0, LOOK_SLOTS - 1)
 		xp = cfg.get_value("p", "xp", 0)
 		gfx_style = cfg.get_value("p", "gfx_style", gfx_style)
 		music_on = cfg.get_value("p", "music_on", music_on)
@@ -146,6 +167,7 @@ func _ready() -> void:
 		uid = str(cfg.get_value("n", "uid", ""))
 		last_result = cfg.get_value("n", "last_result", {})
 		last_match = cfg.get_value("n", "last_match", {})
+	cos = Look.clean(cos)
 	if uid == "":
 		uid = Crypto.new().generate_random_bytes(16).hex_encode()
 		if nickname != "":
@@ -182,10 +204,10 @@ func save() -> void:
 	cfg.set_value("p", "nickname", nickname)
 	cfg.set_value("p", "color", color)
 	cfg.set_value("p", "skin", skin)
-	cfg.set_value("p", "accent", accent)
-	cfg.set_value("p", "emblem", emblem)
-	cfg.set_value("p", "exhaust", exhaust)
-	cfg.set_value("p", "pennant", pennant)
+	_store_look()
+	cfg.set_value("p", "cos", cos)
+	cfg.set_value("p", "looks", looks)
+	cfg.set_value("p", "look_slot", look_slot)
 	cfg.set_value("p", "xp", xp)
 	cfg.set_value("p", "gfx_style", gfx_style)
 	cfg.set_value("p", "music_on", music_on)
@@ -265,10 +287,10 @@ func add_xp(amount: int) -> Array:
 func display_name(id: String) -> String:
 	for s in SKINS:
 		if s["id"] == id:
-			return tr("раскраска «%s»") % s["name"]
+			return tr("раскраска «%s»") % tr(s["name"])
 	for e in EMBLEMS + EXHAUSTS:
 		if e[0] == id:
-			return "«%s»" % e[1]
+			return "«%s»" % tr(e[1])
 	var c: Dictionary = Cards.get_card(id)
 	if c.is_empty():
 		return id
@@ -283,4 +305,25 @@ func public_info() -> Dictionary:
 
 ## Внешний вид для других игроков (передаётся в лобби).
 func cosmetics() -> Dictionary:
-	return {"accent": accent, "emblem": emblem, "exhaust": exhaust, "pennant": pennant}
+	return cos.duplicate()
+
+
+func _store_look() -> void:
+	while looks.size() < LOOK_SLOTS:
+		looks.append({})
+	looks[look_slot] = {"color": color, "skin": skin, "cos": cos.duplicate()}
+
+
+## Другой комплект; пустой начинается с текущего вида.
+func use_look(i: int) -> void:
+	_store_look()
+	look_slot = i
+	if not looks[i].is_empty():
+		set_look(looks[i])
+	save()
+
+
+func set_look(l: Dictionary) -> void:
+	color = str(l.get("color", color))
+	skin = str(l.get("skin", skin))
+	cos = Look.clean(l.get("cos", {}))
