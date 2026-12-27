@@ -98,19 +98,22 @@ func _ready() -> void:
 
 ## Две кнопки в правом верхнем углу лобби.
 func _build_lobby() -> void:
-	var row := HBoxContainer.new()
-	row.anchor_left = 1.0
-	row.anchor_right = 1.0
-	row.offset_right = -20
-	row.offset_top = 16
-	row.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	row.add_theme_constant_override("separation", 8)
-	game.lobby_panel.add_child(row)
+	var row: HBoxContainer = game.lobby_tools
+	if row == null:
+		row = HBoxContainer.new()
+		row.anchor_left = 1.0
+		row.anchor_right = 1.0
+		row.offset_right = -20
+		row.offset_top = 16
+		row.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		row.add_theme_constant_override("separation", 8)
+		game.lobby_panel.add_child(row)
 	lobby_btn = game._bar_button("", 130, Color(0.36, 0.28, 0.12), func() -> void: open_wheel(true))
 	mute_btn = game._bar_button("Заглушить…", 130, Color(0.2, 0.24, 0.3), func() -> void: game.open_settings("Фразы"))
 	mute_btn.tooltip_text = "Чьи фразы и смайлики не показывать"
 	for b in [lobby_btn, mute_btn]:
-		b.custom_minimum_size.y = 38
+		b.custom_minimum_size = Vector2(138, 40)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.add_theme_font_size_override("font_size", 16)
 		row.add_child(b)
 	refresh_lobby()
@@ -519,23 +522,11 @@ func _shell_near(r: Rect2) -> bool:
 
 ## Где в списке лобби написано имя игрока (INF — не нашли).
 func _name_spot(id: int) -> Vector2:
-	var l: Label = game.lobby_label
-	if not l.is_visible_in_tree():
+	var row: Control = game.lobby_player_rows.get(id)
+	if row == null or not is_instance_valid(row) or not row.is_visible_in_tree():
 		return Vector2.INF
-	var ids: Array = game.names.keys()
-	ids.sort()
-	var from := 0
-	for i in ids:
-		var nm := str(game.names[i])
-		var at := l.text.find(("★ " if i == 1 else "• ") + nm, from)
-		if at < 0:
-			return Vector2.INF
-		if i == id:
-			var a := l.get_character_bounds(at)
-			var b := l.get_character_bounds(at + 1 + nm.length())
-			return l.get_global_transform_with_canvas() * Vector2((a.position.x + b.end.x) / 2.0, a.position.y)
-		from = at + 2 + nm.length()
-	return Vector2.INF
+	# пузырь над серединой строки игрока в левой колонке лобби
+	return row.get_global_transform_with_canvas() * Vector2(row.size.x * 0.5, 4.0)
 
 
 func _color_of(id: int) -> Color:

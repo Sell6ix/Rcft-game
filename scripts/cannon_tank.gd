@@ -3,6 +3,7 @@ extends "res://scripts/tank.gd"
 ## таблица, итоги и возврат в матч; движением и стрельбой управляет cannon.gd.
 ## position — центр корпуса, земля под ним на BODY_UP ниже.
 
+const Side := preload("res://scripts/look_side.gd")
 const Sim := preload("res://scripts/cannon_sim.gd")
 
 const K := 1.2              # спрайт нарисован под танк чуть меньше
@@ -17,6 +18,7 @@ var _smoke := 0.0
 func _ready() -> void:
 	radius = Sim.BODY
 	_shown_hp = hp
+	_add_pal()
 
 
 func _physics_process(delta: float) -> void:
@@ -38,6 +40,12 @@ func _process(delta: float) -> void:
 			_smoke = 0.22
 			game.cannon.view.smoke(position + Vector2(randf_range(-8, 8), -14), 7.0, Color(0.25, 0.24, 0.28, 0.6))
 	queue_redraw()
+
+
+## Земля под точкой x — для спутника.
+func ground_at(x: float) -> float:
+	var h: PackedInt32Array = game.cannon.h
+	return position.y + Sim.BODY_UP if h.is_empty() else Sim.ground(h, x)
 
 
 func kick() -> void:
@@ -77,17 +85,26 @@ func _draw() -> void:
 	var pivot := foot + Vector2(0, -Sim.BARREL_UP).rotated(_tilt)
 	if dead:
 		a = _tilt + (0.35 if cos(a) >= 0.0 else PI - 0.35)
+	var pose := win_pose()
+	foot.y -= absf(sin(pose.x * 2.0)) * 14.0      # сбоку танк не крутится, а подпрыгивает
+	pivot.y -= absf(sin(pose.x * 2.0)) * 14.0
+	a += pose.y
 	pivot -= Vector2.from_angle(a) * _kick * _kick * 7.0
 	if Art.has_part("side_hull"):
-		_side("side_barrel", pivot, a, cos(a) < 0.0, paint, mod)
-		_side("side_hull", foot, _tilt, cos(a) < 0.0, paint, mod)
+		Side.draw(self, foot, _tilt, pivot, a, K, paint, skin, cos, mod, dead)
 	else:
+		if not dead:
+			Look.draw_glow(self, foot, _tilt, Vector2(1.15, 0.5) * K, paint, cos)
+			if str(cos.get("rear", "none")) not in ["none", "pennant", "balloon"]:
+				Side._part(self, "srear_" + str(cos["rear"]), foot, _tilt, Vector2(-K if cos(a) < 0.0 else K, K), Look.accent(paint, cos), mod)
 		draw_line(pivot, pivot + Vector2.from_angle(a) * Sim.BARREL_LEN, Color("9aa0ae"), 7.0)
 		draw_set_transform(foot, _tilt)
 		draw_rect(Rect2(-27, -14, 54, 14), Color("4a4854"))
 		draw_rect(Rect2(-25, -23, 50, 11), paint * mod)
 		draw_circle(Vector2(0, -23), 14.0, paint * mod)
 		draw_set_transform(Vector2.ZERO)
+		if not dead:
+			Side.extras(self, foot, _tilt, K, cos(a) < 0.0, paint, Look.accent(paint, cos), cos, mod)
 	if dead:
 		return
 	if game.cannon.stuck.has(peer_id):
@@ -105,24 +122,6 @@ func _draw_goo(foot: Vector2) -> void:
 			draw_circle(Vector2(x, -3.0 - (i % 2) * 3.0), r + (2.0 if pass_i == 0 else 0.0), Color("14121c") if pass_i == 0 else Color("5fd6a0"))
 	for i in 3:
 		draw_circle(Vector2(-22.0 + i * 20.0, -8.0), 2.2, Color(1, 1, 1, 0.65))
-	draw_set_transform(Vector2.ZERO)
-
-
-## Спрайт; если танк смотрит влево — отражённый.
-func _side(part: String, at: Vector2, rot: float, flip: bool, paint: Color, mod: Color) -> void:
-	var s := Art.scale_of(part) * K
-	var sc := Vector2(s, s)
-	if flip:
-		if part == "side_barrel":
-			sc.y = -s
-		else:
-			sc.x = -s
-	var pv := Art.pivot(part)
-	draw_set_transform(at, rot, sc)
-	draw_texture(Art.tex(part), -pv, mod)
-	var pt := Art.tex(part, "paint")
-	if pt:
-		draw_texture(pt, -pv, paint * mod)
 	draw_set_transform(Vector2.ZERO)
 
 

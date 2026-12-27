@@ -657,14 +657,14 @@ func _draw() -> void:
 	var f := FIELD
 	var c := f.get_center()
 	# бетонный бортик вокруг поля
-	draw_rect(WORLD, Color("3a4150"))
-	draw_rect(WORLD.grow(-6), Color("4d5668"))
+	draw_rect(WORLD, Art.tone("3a4150"))
+	draw_rect(WORLD.grow(-6), Art.tone("4d5668"))
 	# газон полосами
 	var n := 14
 	var w := f.size.x / n
 	var outline := PackedVector2Array([f.position + Vector2(CUT, 0), Vector2(f.end.x - CUT, f.position.y), Vector2(f.end.x, f.position.y + CUT),
 		Vector2(f.end.x, f.end.y - CUT), Vector2(f.end.x - CUT, f.end.y), Vector2(f.position.x + CUT, f.end.y), Vector2(f.position.x, f.end.y - CUT), Vector2(f.position.x, f.position.y + CUT)])
-	draw_colored_polygon(outline, Color("3f8a45"))
+	draw_colored_polygon(outline, Art.tone("3f8a45"))
 	for i in range(1, n, 2):
 		var x0 := f.position.x + i * w
 		var y0 := _edge_y(x0)
@@ -674,7 +674,7 @@ func _draw() -> void:
 			# излом среза внутри полосы
 			var kx := f.position.x + CUT if y1 == 0.0 else f.end.x - CUT
 			pts = PackedVector2Array([Vector2(x0, f.position.y + y0), Vector2(kx, f.position.y), Vector2(x0 + w, f.position.y + y1), Vector2(x0 + w, f.end.y - y1), Vector2(kx, f.end.y), Vector2(x0, f.end.y - y0)])
-		draw_colored_polygon(pts, Color("48974e"))
+		draw_colored_polygon(pts, Art.tone("48974e"))
 	# тень бортика падает на газон
 	draw_colored_polygon(PackedVector2Array([outline[7], outline[0], outline[1], outline[1] + Vector2(0, 11), outline[0] + Vector2(6, 11), outline[7] + Vector2(9, 5)]), Color(0, 0, 0, 0.28))
 	var white := Color(1, 1, 1, 0.75)
@@ -693,7 +693,7 @@ func _draw() -> void:
 		# ворота: тёмное дно, сетка, рама цвета команды
 		var net := Rect2(minf(g.x, g.x - s * NET), g.y - MOUTH, NET, MOUTH * 2.0)
 		draw_rect(Rect2(net.position + Vector2(7, 9), net.size), Color(0, 0, 0, 0.35))
-		draw_rect(net, Color("1d2430"))
+		draw_rect(net, Art.tone("1d2430"))
 		var nc := Color(1, 1, 1, 0.33)
 		if _goal_t >= 0.0 and _goal_side == side:
 			nc = Color(1, 1, 1, 0.35 + 0.6 * absf(sin(_goal_t * 9.0)) * clampf(1.6 - _goal_t, 0.0, 1.0))
@@ -707,14 +707,14 @@ func _draw() -> void:
 			k += 13.0
 		var back := g.x - s * NET
 		var frame := PackedVector2Array([Vector2(g.x, g.y - MOUTH), Vector2(back, g.y - MOUTH), Vector2(back, g.y + MOUTH), Vector2(g.x, g.y + MOUTH)])
-		draw_polyline(frame, Color("14181f"), 12.0)
+		draw_polyline(frame, Art.tone("14181f"), 12.0)
 		draw_polyline(frame, col, 7.0)
 		draw_line(Vector2(g.x, g.y - MOUTH), Vector2(g.x, g.y + MOUTH), Color(1, 1, 1, 0.9), 5.0)
 		for ps in [-1.0, 1.0]:
 			var post := g + Vector2(0, ps * MOUTH)
 			draw_circle(post + Vector2(3, 4), POST_R + 2.0, Color(0, 0, 0, 0.35))
-			draw_circle(post, POST_R + 2.0, Color("14181f"))
-			draw_circle(post, POST_R, Color("f4f4f4"))
+			draw_circle(post, POST_R + 2.0, Art.tone("14181f"))
+			draw_circle(post, POST_R, Art.tone("f4f4f4"))
 	var line := outline.duplicate()
 	line.append(outline[0])
 	# боковые линии рисуем без проёма ворот
@@ -724,10 +724,10 @@ func _draw() -> void:
 		if absf(a.x - b.x) < 1.0:
 			var y_top := minf(a.y, b.y)
 			var y_bot := maxf(a.y, b.y)
-			draw_line(Vector2(a.x, y_top), Vector2(a.x, c.y - MOUTH - 11.0), Color("232935"), 8.0)
-			draw_line(Vector2(a.x, c.y + MOUTH + 11.0), Vector2(a.x, y_bot), Color("232935"), 8.0)
+			draw_line(Vector2(a.x, y_top), Vector2(a.x, c.y - MOUTH - 11.0), Art.tone("232935"), 8.0)
+			draw_line(Vector2(a.x, c.y + MOUTH + 11.0), Vector2(a.x, y_bot), Art.tone("232935"), 8.0)
 		else:
-			draw_line(a, b, Color("232935"), 8.0)
+			draw_line(a, b, Art.tone("232935"), 8.0)
 
 
 ## На сколько срез угла опускает край поля при данном x.

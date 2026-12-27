@@ -16,7 +16,7 @@ const START_DUEL: Array[StringName] = [&"rpc_duel_init", &"rpc_start_round"]
 const START_ARENA: Array[StringName] = [&"rpc_arena_start"]
 const TANK_FIELDS := ["hp", "shield_left", "ammo", "reload_left", "cooldown_left", "turret_angle", "dead", "protect_left",
 	"overdrive_left", "ability_cd", "block_left", "slow_left", "slow_amt", "nitro_left", "spin_left", "adren_left",
-	"burn_left", "poison_left", "poison_pending", "reflect_left", "phoenix_used", "stamina", "wagons_lost"]
+	"burn_left", "poison_left", "poison_pending", "reflect_left", "phoenix_used", "phoenix_left", "stamina", "wagons_lost"]
 ## Что копируем из узлов игры как есть.
 const STATE := {
 	"main": ["round_num", "names", "profiles", "players", "teams", "wins", "stats", "cards_taken", "takeover"],
@@ -28,7 +28,7 @@ const STATE := {
 	"race": ["next_cp", "lap", "held", "boxes_on", "drones", "mines"],
 	"football": ["clock", "respawn_at", "bpos", "bvel", "last_touch"],
 	"hill": ["clock", "respawn_at", "score", "holder"],
-	"cannon": ["clock", "wind", "turn_no", "active", "ready_ids", "left", "aim", "ammo", "start_x", "script_now", "play_t", "ev_i", "stage", "bombs", "stuck", "h"],
+	"cannon": ["clock", "wind", "turn_no", "active", "ready_ids", "left", "aim", "ammo", "start_x", "script_now", "play_t", "ev_i", "stage", "bombs", "domes", "stuck", "h"],
 	"zone": ["clock"],
 	"live": ["clock"],  # живая карта: стены и порталы целиком зависят от этих часов
 }

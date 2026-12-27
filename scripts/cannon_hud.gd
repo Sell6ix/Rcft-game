@@ -16,6 +16,7 @@ var _hover := ""
 var _panel := Rect2()
 var _cells: Dictionary = {}        # снаряд → Rect2
 var _fire := Rect2()
+var _cell := CELL                  # клетка: сужается, если с карточками снарядов набралось слишком много
 
 
 func _ready() -> void:
@@ -49,13 +50,14 @@ func kinds() -> Array:
 
 func _layout() -> void:
 	var list := kinds()
-	var w := 14.0 + SIDE + list.size() * (CELL + GAP) + 8.0 + FIRE_W + 12.0
+	_cell = clampf((size.x - 24.0 - SIDE - FIRE_W - 34.0) / maxf(1.0, list.size()) - GAP, 34.0, CELL)
+	var w := 14.0 + SIDE + list.size() * (_cell + GAP) + 8.0 + FIRE_W + 12.0
 	_panel = Rect2((size.x - w) / 2.0, size.y - H - 8.0, w, H)
 	_cells.clear()
 	var x := _panel.position.x + 14.0 + SIDE
 	for k in list:
-		_cells[k] = Rect2(x, _panel.position.y + 9.0, CELL, CELL + 4.0)
-		x += CELL + GAP
+		_cells[k] = Rect2(x, _panel.position.y + 9.0, _cell, CELL + 4.0)
+		x += _cell + GAP
 	_fire = Rect2(x + 8.0, _panel.position.y + 9.0, FIRE_W, H - 18.0)
 	_hit.position = _panel.position
 	_hit.size = _panel.size
@@ -153,12 +155,12 @@ func _draw_cell(k: String, r: Rect2, sel: bool, no: int) -> void:
 	var mod := Color(1, 1, 1, 0.25) if off else Color.WHITE
 	var part := "shell_" + k
 	if Art.has_part(part):
-		Art.draw_part(self, part, r.position + Vector2(CELL / 2.0, 25.0), -0.5, 1.75, Color.WHITE, 0.0, false, mod)
+		Art.draw_part(self, part, r.position + Vector2(_cell / 2.0, 25.0), -0.5, 1.75, Color.WHITE, 0.0, false, mod)
 	else:
-		draw_circle(r.position + Vector2(CELL / 2.0, 25.0), 12.0, col * mod)
-	if no <= 9 and not mode.game.ControlsScript.pad:
-		_text(r.position + Vector2(5, 14), str(no), 11, Color(1, 1, 1, 0.45))
-	_text(r.position + Vector2(0, 52), "∞" if n < 0 else str(n), 15, Color(1, 1, 1, 0.35 if off else 0.95), CELL - 5.0, HORIZONTAL_ALIGNMENT_RIGHT, 4)
+		draw_circle(r.position + Vector2(_cell / 2.0, 25.0), 12.0, col * mod)
+	if no <= 10 and not mode.game.ControlsScript.pad:
+		_text(r.position + Vector2(5, 14), str(no % 10), 11, Color(1, 1, 1, 0.45))
+	_text(r.position + Vector2(0, 52), "∞" if n < 0 else str(n), 15, Color(1, 1, 1, 0.35 if off else 0.95), _cell - 5.0, HORIZONTAL_ALIGNMENT_RIGHT, 4)
 
 
 func _draw_top() -> void:

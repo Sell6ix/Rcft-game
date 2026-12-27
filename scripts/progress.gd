@@ -166,8 +166,9 @@ func event(kind: String, amount: int = 1) -> void:
 		q["progress"] = mini(int(d[3]), int(q["progress"]) + amount)
 		if int(q["progress"]) >= int(d[3]):
 			q["done"] = true
+			Profile.tokens += int(d[4])
 			Profile.add_xp(int(d[4]))
-			_toast(tr("Задание выполнено: %s  (+%d опыта)") % [quest_text(q), int(d[4])])
+			_toast(tr("Задание выполнено: %s  (+%d опыта и жетонов)") % [quest_text(q), int(d[4])])
 	_check_achievements()
 	_save_soon()
 
@@ -314,9 +315,10 @@ func _check_achievements() -> void:
 			continue
 		if int(Profile.stats.get(a[3], 0)) >= int(a[4]):
 			Profile.achievements.append(a[0])
+			Profile.tokens += ACH_XP
 			Profile.add_xp(ACH_XP)
 			Net.steam_achievement(a[0])
-			_toast(tr("Достижение: «%s»  (+%d опыта)") % [tr(a[1]), ACH_XP])
+			_toast(tr("Достижение: «%s»  (+%d опыта и жетонов)") % [tr(a[1]), ACH_XP])
 
 
 func _toast(t: String) -> void:
@@ -523,7 +525,7 @@ func _refresh() -> void:
 		if d.is_empty():
 			continue
 		var l := Label.new()
-		l.text = tr("%s %s\n   %d / %d   · награда %d опыта") % ["✓" if q["done"] else "•", quest_text(q), int(q["progress"]), int(d[3]), int(d[4])]
+		l.text = tr("%s %s\n   %d / %d   · награда: %d опыта и жетонов") % ["✓" if q["done"] else "•", quest_text(q), int(q["progress"]), int(d[3]), int(d[4])]
 		l.add_theme_font_size_override("font_size", 16)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.modulate = Color(0.6, 1, 0.6) if q["done"] else Color.WHITE

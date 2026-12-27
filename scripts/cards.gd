@@ -77,7 +77,7 @@ const BASE_STATS := {
 	"sticky": 0.0,         # снаряд прилипает и взрывается через секунду (доля урона)
 	"last_shot": 1.0,      # множитель урона последнего снаряда в магазине
 	"charge": 0.0,         # удержание выстрела: прибавка к урону при полном заряде
-	"phoenix": 0,          # раз за раунд возрождение на месте
+	"phoenix": 0,          # раз за жизнь возрождение на месте
 	"fire_trail": 0,       # на разгоне за танком горит полоса
 	"toxblast": 0,         # огонь подрывает отравленную вами цель
 	"shatter": 0,          # по замедленным: больше урона и осколки
@@ -173,7 +173,7 @@ const CARDS := [
 	{"id": "ab_pulse", "name": "Импульс", "desc": "СПОСОБНОСТЬ (ПКМ / E)\nотталкивает и замедляет\nврагов рядом на 2 с\nперезарядка 10 с", "color": Color("b48aff")},
 	{"id": "ab_volley", "name": "Круговой залп", "desc": "СПОСОБНОСТЬ (ПКМ / E)\n12 снарядов во все\nстороны, перезарядка 6 с", "color": Color("ffd36b")},
 	{"id": "ab_overdrive", "name": "Форсаж", "desc": "СПОСОБНОСТЬ (ПКМ / E)\n4 с: стрельба ×2,\nскорость +20%\nперезарядка 15 с", "color": Color("ff7040")},
-	{"id": "ab_shield", "name": "Силовой щит", "desc": "СПОСОБНОСТЬ (ПКМ / E)\n2.5 с полной\nнеуязвимости\nперезарядка 8 с", "color": Color("4ad6ff")},
+	{"id": "ab_shield", "name": "Силовой щит", "desc": "СПОСОБНОСТЬ (ПКМ / E)\n2 с полной\nнеуязвимости\nперезарядка 8 с", "color": Color("4ad6ff")},
 	{"id": "ab_rocket", "name": "Ракета", "desc": "СПОСОБНОСТЬ (ПКМ / E)\nсамонаводящаяся ракета:\n×1.6 урона и взрыв\nперезарядка 9 с", "color": Color("ff5a5a")},
 	{"id": "ab_aura", "name": "Полевой ремонт", "desc": "СПОСОБНОСТЬ (ПКМ / E)\nлечит себя и союзников\nрядом на 30\nперезарядка 12 с", "color": Color("9dff9d")},
 	{"id": "plate", "name": "Броневая плита", "desc": "+45 здоровья\n−20% скорости\n−10% поворота", "color": Color("8c8c8c")},
@@ -205,10 +205,10 @@ const CARDS := [
 	{"id": "sticky", "name": "Липкая бомба", "desc": "снаряд прилипает и\nвзрывается через 1 с\nурон ×1.4 по площади\n−рикошеты", "color": Color("e87a5a")},
 	{"id": "lastshot", "name": "Последний патрон", "desc": "последний снаряд\nв магазине бьёт ×2.5\n(магазин от 2)", "color": Color("ffc93a")},
 	{"id": "charge", "name": "Заряд", "desc": "держите выстрел:\nполный заряд — урон ×2.5\nбыстрый клик — обычный", "color": Color("6ad0ff")},
-	{"id": "ab_mirror", "name": "Отражатель", "desc": "СПОСОБНОСТЬ (ПКМ / E)\n1 с отбивает снаряды\nобратно во врага\nперезарядка 9 с", "color": Color("c0f0ff")},
+	{"id": "ab_mirror", "name": "Отражатель", "desc": "СПОСОБНОСТЬ (ПКМ / E)\n1 с отбивает снаряды\nобратно во врага\nперезарядка 11 с", "color": Color("c0f0ff")},
 	{"id": "ab_wall", "name": "Стена", "desc": "СПОСОБНОСТЬ (ПКМ / E)\nукрытие впереди на 6 с,\nснаряды отскакивают\nперезарядка 8 с", "color": Color("b8a888")},
 	{"id": "ab_blink", "name": "Телепорт", "desc": "СПОСОБНОСТЬ (ПКМ / E)\nпрыжок по прицелу,\nдаже сквозь стену\nперезарядка 4 с", "color": Color("d08aff")},
-	{"id": "phoenix", "name": "Феникс", "desc": "раз за раунд оживаете\nпосле гибели с 30%\nздоровья\n−30 здоровья", "color": Color("ff9a3a")},
+	{"id": "phoenix", "rare": true, "name": "Феникс", "desc": "раз за жизнь оживаете\nс половиной здоровья\n−50 здоровья", "color": Color("ff9a3a")},
 	{"id": "firetrail", "name": "Огненный след", "desc": "1 с хода без остановки —\nразгон: +20% скорости,\nза танком горит полоса", "color": Color("ff6a3a")},
 	{"id": "rc_tank", "race": true, "name": "Большой баллон", "desc": "ГОНКИ\nнитро длится\nвдвое дольше", "color": Color("ff9a3d")},
 	{"id": "rc_pockets", "race": true, "name": "Второй отсек", "desc": "ГОНКИ\nможно везти\nдва предмета", "color": Color("c9a0ff")},
@@ -235,14 +235,14 @@ const CARDS := [
 	{"id": "cn_repair", "cannon": true, "name": "Ремонт на ходу", "desc": "+8 здоровья в начале\nкаждого своего хода", "color": Color("7affc4")},
 	{"id": "cn_twice", "cannon": true, "name": "Дуплет", "desc": "«Болванка» стреляет\nдважды: второй снаряд\nвдогонку, 60% урона", "color": Color("e8c07a")},
 	{"id": "cn_last", "cannon": true, "name": "Последнее слово", "desc": "при гибели танк\nвзрывается: 45 урона\nвсем рядом", "color": Color("ff4d6d")},
-	{"id": "rr_titan", "rare": true, "name": "Колосс", "desc": "+75 здоровья\n−10% скорости", "color": Color("ff9d5c")},
-	{"id": "rr_storm", "rare": true, "name": "Стальной дождь", "desc": "+3 снаряда за выстрел\n−40% урона", "color": Color("8fd0ff")},
-	{"id": "rr_gauss", "rare": true, "name": "Гаусс-пушка", "desc": "+50% урона\n+60% скорости снаряда\nпробивает танки насквозь", "color": Color("7af0e0")},
-	{"id": "rr_leech", "rare": true, "name": "Кровопийца", "desc": "лечит 60% нанесённого\nурона\n+25 здоровья", "color": Color("ff5a7a")},
-	{"id": "rr_ricochet", "rare": true, "name": "Вечный рикошет", "desc": "+5 рикошетов, +40% урона\n+25% урона за каждый\nсвои снаряды не ранят", "color": Color("b6ff5a")},
-	{"id": "rr_reactor", "rare": true, "name": "Реактор", "desc": "способность (ПКМ)\nв 2.5 раза чаще\n+20 здоровья", "color": Color("ffe45a")},
-	{"id": "rr_aegis", "rare": true, "name": "Эгида", "desc": "+2 щита\nщиты возвращаются\nчерез 12 с", "color": Color("6fb8ff")},
-	{"id": "rr_nuke", "rare": true, "name": "Боеголовка", "desc": "огромный взрыв\n+40% урона\n−20% темпа перезарядки", "color": Color("ff7a4a")},
+	{"id": "rr_titan", "rare": true, "name": "Колосс", "desc": "+55 здоровья\n−10% скорости", "color": Color("ff9d5c")},
+	{"id": "rr_storm", "rare": true, "name": "Стальной дождь", "desc": "+3 снаряда за выстрел\n−55% урона", "color": Color("8fd0ff")},
+	{"id": "rr_gauss", "rare": true, "name": "Гаусс-пушка", "desc": "+25% урона\n+45% скорости снаряда\nпробивает танки насквозь", "color": Color("7af0e0")},
+	{"id": "rr_leech", "rare": true, "name": "Кровопийца", "desc": "лечит 45% нанесённого\nурона\n+20 здоровья", "color": Color("ff5a7a")},
+	{"id": "rr_ricochet", "rare": true, "name": "Вечный рикошет", "desc": "+5 рикошетов, +25% урона\n+20% урона за каждый\nсвои снаряды не ранят", "color": Color("b6ff5a")},
+	{"id": "rr_reactor", "rare": true, "name": "Реактор", "desc": "способность (ПКМ)\nв 2 раза чаще\n+20 здоровья", "color": Color("ffe45a")},
+	{"id": "rr_aegis", "rare": true, "name": "Эгида", "desc": "+1 щит\nщиты возвращаются\nчерез 14 с", "color": Color("6fb8ff")},
+	{"id": "rr_nuke", "rare": true, "name": "Боеголовка", "desc": "огромный взрыв\n+25% урона\n−20% темпа перезарядки", "color": Color("ff7a4a")},
 	{"id": "homing", "name": "Самонаведение", "desc": "Снаряды доворачивают\nк противнику\n−25% урона", "color": Color("a3ff6b")},
 ]
 
@@ -384,11 +384,12 @@ func available_synergies(owned: Array) -> Array:
 	return out
 
 
+const RARE_MAX := 1          # одна на игрока: две редкие вместе выигрывали 80–90% боёв
 const RARE_CHANCE := 0.07   # на одно место: из 5 карточек редкая есть примерно в трети случаев
 
 
 func is_rare(id: String) -> bool:
-	return id.begins_with("rr_")
+	return id.begins_with("rr_") or id == "phoenix"   # вторая жизнь сильнее любой обычной карточки
 
 
 ## Синергия, до которой игроку не хватает только этой карточки: [синергия, вторая карточка пары] или [].
@@ -417,7 +418,7 @@ const FOOTBALL_DESC := {
 	"spring": "+45% к удару\nснарядом по мячу",
 	"bouncer": "+45% к удару\nснарядом по мячу\n+5% урона",
 	"frag": "+30% к удару\nснарядом по мячу",
-	"rr_ricochet": "+100% к удару\nснарядом по мячу\n+40% урона",
+	"rr_ricochet": "+95% к удару\nснарядом по мячу\n+25% урона",
 	"syn_boomerang": "+15% к удару по мячу\nсильнее самонаведение",
 	"syn_cluster": "+30% к удару\nснарядом по мячу",
 	"syn_pinball": "+40% к удару\nснарядом по мячу",
@@ -482,7 +483,7 @@ func random_options(count: int, rng: RandomNumberGenerator, owned: Array = [], p
 	var syn := available_synergies(owned)
 	if syn.size() > 0 and rng.randf() < 0.7:
 		out.append(syn[rng.randi_range(0, syn.size() - 1)])
-	if rng.randf() < 1.0 - pow(1.0 - rare, count - out.size()):
+	if owned.filter(is_rare).size() < RARE_MAX and rng.randf() < 1.0 - pow(1.0 - rare, count - out.size()):
 		var rares: Array = CARDS.map(func(c): return c["id"]).filter(func(x): return is_rare(x) and not owned.has(x) and not off.has(x))
 		if not rares.is_empty():
 			out.append(rares[rng.randi_range(0, rares.size() - 1)])
@@ -519,10 +520,20 @@ const ABILITIES := {
 	"shield": ["Силовой щит", 8.0],
 	"rocket": ["Ракета", 9.0],
 	"aura": ["Полевой ремонт", 12.0],
-	"mirror": ["Отражатель", 9.0],
+	"mirror": ["Отражатель", 11.0],
 	"wall": ["Стена", 8.0],
 	"blink": ["Телепорт", 4.0],
 }
+
+
+## Чаще этого способность не включить, сколько бы карточек её ни ускоряло. Без предела «Тактик» и «Реактор»
+## делали «Силовой щит» вечным, а «Импульс» не давал уехать.
+const ABILITY_MIN_CD := {"shield": 6.0, "mirror": 4.0, "block": 2.5, "pulse": 6.0, "repair": 7.0, "aura": 6.0, "wall": 4.0}
+
+
+func ability_cooldown(s: Dictionary, kind: String) -> float:
+	var base := float(ABILITIES.get(kind, ["", 5.0])[1])
+	return maxf(base * float(s.get("ab_cd_mult", 1.0)), float(ABILITY_MIN_CD.get(kind, 1.5)))
 
 
 func apply(s: Dictionary, card_id: String) -> void:
@@ -587,7 +598,7 @@ func apply(s: Dictionary, card_id: String) -> void:
 			s["charge"] = 1.5
 		"phoenix":
 			s["phoenix"] = 1
-			s["max_hp"] = minf(s["max_hp"], maxf(30.0, float(s["max_hp"]) - 30.0))
+			s["max_hp"] = minf(s["max_hp"], maxf(30.0, float(s["max_hp"]) - 50.0))
 		"firetrail":
 			s["fire_trail"] = 1
 		"syn_toxblast":
@@ -863,32 +874,32 @@ func apply(s: Dictionary, card_id: String) -> void:
 		"cn_last":
 			s["cn_last"] += 45.0
 		"rr_titan":
-			s["max_hp"] += 75.0
+			s["max_hp"] += 55.0
 			s["speed"] *= 0.9
 		"rr_storm":
 			s["shots"] += 3
-			s["damage"] *= 0.6
+			s["damage"] *= 0.45
 		"rr_gauss":
-			s["damage"] *= 1.5
-			s["bullet_speed"] *= 1.6
+			s["damage"] *= 1.25
+			s["bullet_speed"] *= 1.45
 			s["pierce"] = maxi(1, int(s["pierce"]))
 		"rr_leech":
-			s["lifesteal"] += 0.6
-			s["max_hp"] += 25.0
+			s["lifesteal"] += 0.45
+			s["max_hp"] += 20.0
 		"rr_ricochet":
 			s["bounces"] += 5
-			s["bounce_dmg"] += 0.25
-			s["damage"] *= 1.4
+			s["bounce_dmg"] += 0.2
+			s["damage"] *= 1.25
 			s["no_self"] = 1
 		"rr_reactor":
-			s["ab_cd_mult"] *= 0.4
+			s["ab_cd_mult"] *= 0.5
 			s["max_hp"] += 20.0
 		"rr_aegis":
-			s["shield"] += 2
-			s["shield_regen"] = _faster_regen(s, 12.0)
+			s["shield"] += 1
+			s["shield_regen"] = _faster_regen(s, 14.0)
 		"rr_nuke":
-			s["explode"] += 130.0
-			s["damage"] *= 1.4
+			s["explode"] += 110.0
+			s["damage"] *= 1.25
 			s["reload"] *= 1.25
 		"homing":
 			s["homing"] += 0.55

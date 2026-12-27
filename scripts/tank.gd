@@ -3,6 +3,8 @@ extends CharacterBody2D
 ## Танками ботов управляет хост.
 ## В режиме «Арена» танк растёт с уровнем и тянет за собой вагоны-турели.
 
+const Look := preload("res://scripts/look.gd")
+const PalScript := preload("res://scripts/look_pal.gd")
 const BASE_RADIUS := 18.0
 const WAGON_SPACING := 30.0
 const WAGON_COOLDOWN := 1.6
@@ -14,6 +16,7 @@ var display_name := ""
 var marker := -1            # значок-фигура для режима дальтоников (game.team_marker)
 var skin := "plain"
 var cos: Dictionary = {}     # второй цвет, эмблема, выхлоп, вымпел (из профиля)
+var win_fx: Node2D           # идёт анимация победы (look_win.gd)
 var color := Color.WHITE
 var st: Dictionary = {}
 var hp := 100.0
@@ -35,13 +38,28 @@ var slow_amt := 0.0
 var nitro_left := 0.0        # «Гонки»: нитро
 var spin_left := 0.0         # «Гонки»: оглушён (крутится)
 var _slide := Vector2.ZERO   # скольжение на льду
+# «Гонки»: разгон, занос с мини-турбо, поток за соперником, прыжок с трамплина
+var race_speed := 0.0        # скорость вдоль корпуса: разгоняется и тормозит, а не появляется сразу
+var drifting := false
+var drift_t := 0.0           # сколько копится занос (уровень мини-турбо)
+var drift_dir := 0.0
+var drafting := false        # едем в потоке за соперником
+var draft_t := 0.0
+var _draft_ready := false
+var air_left := 0.0          # в воздухе после трамплина
+var air_total := 0.0
+var _air_vel := Vector2.ZERO
+const DRIFT_LV := [0.55, 1.2, 2.0]          # секунды заноса до уровней мини-турбо
+const DRIFT_BOOST := [0.0, 0.45, 0.8, 1.2]  # секунды нитро за уровень
+const DRIFT_COL := [Color(1, 1, 1, 0.5), Color("5ec8ff"), Color("ffa23a"), Color("d27aff")]
 var adren_left := 0.0        # «Адреналин»: ускорение после попадания
 var burn_left := 0.0         # горит (для отрисовки; урон считает хост)
 var poison_left := 0.0       # отравлен (для отрисовки; урон считает хост)
 var poison_pending := 0.0    # сколько здоровья яд ещё снимет
 var _poison_t := 0.0
 var reflect_left := 0.0      # «Отражатель»
-var phoenix_used := false    # «Феникс» уже сработал в этом раунде
+var phoenix_used := false    # «Феникс» уже сработал в этой жизни
+var phoenix_left := 0.0      # с: только что ожил, вокруг горят крылья
 var charge := 0.0            # «Заряд»: 0..1
 var carry := Vector2.ZERO    # скорость, с которой танк толкает движущаяся стена
 var gate_from := Vector2.INF # где был в прошлом кадре (для порталов)
@@ -116,12 +134,21 @@ func reset_state(p_stats: Dictionary, pos: Vector2, rot: float) -> void:
 	reload_left = 0.0
 	cooldown_left = 0.0
 	dead = false
+	phoenix_used = false
+	phoenix_left = 0.0
 	boosting = false
 	overdrive_left = 0.0
 	adren_left = 0.0
 	nitro_left = 0.0
 	spin_left = 0.0
 	_slide = Vector2.ZERO
+	race_speed = 0.0
+	drifting = false
+	drift_t = 0.0
+	drafting = false
+	draft_t = 0.0
+	_draft_ready = false
+	air_left = 0.0
 	slow_left = 0.0
 	burn_left = 0.0
 	set_poison(0.0, 0.0)
@@ -131,6 +158,21 @@ func reset_state(p_stats: Dictionary, pos: Vector2, rot: float) -> void:
 	_ai_goal = pos
 	trail = [pos]
 	set_growth(1.0, 0)
+
+
+## Огненные крылья сразу после оживления: пока они горят, танк неуязвим.
+func _draw_phoenix_wings() -> void:
+	var k := size_k * (1.0 + 0.08 * sin(phoenix_left * 22.0))
+	var a := clampf(phoenix_left / 0.4, 0.0, 1.0)   # к концу защиты гаснут
+	for side in [-1.0, 1.0]:
+		for layer in [[1.0, Color("d9480f")], [0.74, Color("ff9a2a")], [0.46, Color("ffe27a")]]:
+			var pts := PackedVector2Array()
+			for p in [Vector2(14, 12), Vector2(34, 16), Vector2(44, 4), Vector2(56, 0), Vector2(60, -16), Vector2(74, -26), Vector2(70, -46), Vector2(46, -36), Vector2(24, -16)]:
+				pts.append((Vector2(14, -4) + (p - Vector2(14, -4)) * float(layer[0])) * Vector2(side, 1.0) * k)
+			draw_colored_polygon(pts, Color(layer[1], 0.85 * a))
+			if layer[0] == 1.0:
+				pts.append(pts[0])
+				draw_polyline(pts, Color(0.2, 0.05, 0.0, 0.9 * a), 2.5)
 
 
 func set_poison(left: float, pending: float) -> void:
@@ -158,6 +200,12 @@ func _ready() -> void:
 	_shape.radius = radius
 	cs.shape = _shape
 	add_child(cs)
+	_add_pal()
+
+
+func _add_pal() -> void:
+	if str(cos.get("pal", "none")) != "none":
+		add_child(PalScript.new())
 
 
 func is_local() -> bool:
@@ -169,10 +217,15 @@ func is_local() -> bool:
 func _physics_process(delta: float) -> void:
 	hit_flash = maxf(0.0, hit_flash - delta)
 	protect_left = maxf(0.0, protect_left - delta)
+	phoenix_left = maxf(0.0, phoenix_left - delta)
 	overdrive_left = maxf(0.0, overdrive_left - delta)
 	adren_left = maxf(0.0, adren_left - delta)
 	nitro_left = maxf(0.0, nitro_left - delta)
 	spin_left = maxf(0.0, spin_left - delta)
+	if air_left > 0.0:
+		air_left -= delta
+		if air_left <= 0.0:
+			_land()
 	ability_cd = maxf(0.0, ability_cd - delta)
 	block_left = maxf(0.0, block_left - delta)
 	slow_left = maxf(0.0, slow_left - delta)
@@ -223,8 +276,10 @@ func _record_tracks() -> void:
 	if Profile.fx_low:
 		_last_track = position
 		return
-	game.tracks.add(_last_track + side, position + side)
-	game.tracks.add(_last_track - side, position - side)
+	var kind := str(cos.get("trail", "std"))
+	var tc := Look.accent(color, cos) if kind != "std" else Color.BLACK
+	game.tracks.add(_last_track + side, position + side, kind, tc)
+	game.tracks.add(_last_track - side, position - side, kind, tc)
 	_last_track = position
 
 
@@ -345,15 +400,10 @@ func _local_control(delta: float) -> void:
 		spd_mult *= 1.2
 	if slow_left > 0.0:
 		spd_mult *= 1.0 - slow_amt
-	rotation += turn * float(st["turn_speed"]) * delta * (1.0 - slow_amt * 0.5 if slow_left > 0.0 else 1.0)
-	velocity = Vector2.RIGHT.rotated(rotation) * fwd * float(st["speed"]) * spd_mult + push
-	if game.live.on and game.can_act():
-		velocity += game.live.belt_at(position)
-	if surf == "ice" and int(st.get("all_terrain", 0)) == 0:
-		velocity = _slide.lerp(velocity, minf(1.0, 2.2 * delta))  # лёд: танк скользит
-	_slide = velocity
-	push = push.move_toward(Vector2.ZERO, 1800.0 * delta)
-	move_and_slide()
+	if racing:
+		_race_drive(delta, fwd, turn, want_boost, spd_mult, surf)
+	else:
+		_plain_drive(delta, fwd, turn, spd_mult, surf)
 
 	cooldown_left = maxf(0.0, cooldown_left - delta)
 	if reload_left > 0.0:
@@ -399,6 +449,151 @@ func _local_control(delta: float) -> void:
 	if _sync_flip:
 		# номер = время процесса отправителя: растёт всегда, даже если танк пересоздан в новом раунде
 		game.rpc_tank_sync.rpc(peer_id, Time.get_ticks_usec(), position, rotation, turret_angle, boosting, get_real_velocity() + carry, charge)  # 30 раз в секунду
+
+
+## Обычная езда (все режимы, кроме гонок): скорость сразу, лёд — скольжение.
+func _plain_drive(delta: float, fwd: float, turn: float, spd_mult: float, surf: String) -> void:
+	rotation += turn * float(st["turn_speed"]) * delta * (1.0 - slow_amt * 0.5 if slow_left > 0.0 else 1.0)
+	velocity = Vector2.RIGHT.rotated(rotation) * fwd * float(st["speed"]) * spd_mult + push
+	if game.live.on and game.can_act():
+		velocity += game.live.belt_at(position)
+	if surf == "ice" and int(st.get("all_terrain", 0)) == 0:
+		velocity = _slide.lerp(velocity, minf(1.0, 2.2 * delta))  # лёд: танк скользит
+	_slide = velocity
+	push = push.move_toward(Vector2.ZERO, 1800.0 * delta)
+	move_and_slide()
+
+
+## «Гонки»: разгон и торможение, занос (Shift + поворот) копит мини-турбо, поток за соперником ускоряет,
+## трамплин подбрасывает над ограждениями.
+func _race_drive(delta: float, fwd: float, turn: float, want_drift: bool, spd_mult: float, surf: String) -> void:
+	if air_left > 0.0:
+		velocity = _air_vel   # в воздухе не рулим: летим, куда подбросило
+		move_and_slide()
+		return
+	var base: float = float(st["speed"]) * float(game.race.SPEED_K)
+	var top := float(st["speed"]) * spd_mult
+	# поток: держимся прямо за соперником — быстрее, а выйдя из потока — короткий рывок
+	drafting = spin_left <= 0.0 and fwd > 0.5 and _in_draft()
+	if drafting:
+		draft_t += delta
+		if draft_t > 0.5:
+			top *= 1.22
+			_draft_ready = true
+	else:
+		draft_t = 0.0
+		if _draft_ready:
+			_draft_ready = false
+			nitro_left = maxf(nitro_left, 0.55)
+			if game.autotest:
+				game.race.drafts[peer_id] = int(game.race.drafts.get(peer_id, 0)) + 1
+	var target := fwd * top
+	var acc: float = base * (2.3 if absf(target) > absf(race_speed) else 3.2)
+	race_speed = move_toward(race_speed, target, acc * delta)
+	# занос
+	var fast: bool = race_speed > base * 0.55
+	if not drifting and want_drift and fast and absf(turn) > 0.3 and spin_left <= 0.0:
+		drifting = true
+		drift_t = 0.0
+		drift_dir = signf(turn)
+	if drifting:
+		if spin_left > 0.0 or race_speed < base * 0.35:
+			drifting = false   # врезался или оглушили — турбо сгорает
+			drift_t = 0.0
+		elif not want_drift:
+			drifting = false
+			var lv := drift_level()
+			if lv > 0:
+				nitro_left = maxf(nitro_left, DRIFT_BOOST[lv] * float(st.get("nitro_k", 1.0)))
+				game.spawn_fx(position, 26.0 + 8.0 * lv, DRIFT_COL[lv], 0.25, false)
+				if not use_ai:
+					Sfx.play("boost", position, -4.0)
+				if game.autotest:
+					game.race.drifts[peer_id] = int(game.race.drifts.get(peer_id, 0)) + 1
+			drift_t = 0.0
+		elif surf != "mud":
+			# поворачиваем в сторону заноса: внутрь — копим быстрее, наружу — медленнее
+			drift_t += delta * (0.55 + 0.6 * maxf(0.0, turn * drift_dir))
+	var tk := 1.55 if drifting else 1.0
+	if drifting:
+		turn = clampf(turn + drift_dir * 0.35, -1.0, 1.0)   # в заносе танк сам подворачивает внутрь
+	rotation += turn * float(st["turn_speed"]) * tk * delta * (1.0 - slow_amt * 0.5 if slow_left > 0.0 else 1.0)
+	var want := Vector2.RIGHT.rotated(rotation) * race_speed
+	var grip := 14.0
+	if drifting:
+		grip = 3.2      # корпус смотрит в поворот, а танк ещё скользит по старой траектории
+	elif surf == "ice" and int(st.get("all_terrain", 0)) == 0:
+		grip = 2.2
+	velocity = _slide.lerp(want, minf(1.0, grip * delta)) + push
+	_slide = velocity - push
+	push = push.move_toward(Vector2.ZERO, 1800.0 * delta)
+	move_and_slide()
+	# упёрлись в ограждение — скорость теряется
+	var real := get_real_velocity().length()
+	if real < absf(race_speed) * 0.6:
+		race_speed = signf(race_speed) * (real + 20.0)
+		_slide = get_real_velocity()
+
+
+func drift_level() -> int:
+	var lv := 0
+	for i in DRIFT_LV.size():
+		if drift_t >= DRIFT_LV[i]:
+			lv = i + 1
+	return lv
+
+
+## Прямо впереди (по курсу) едет соперник в ту же сторону — мы в его потоке.
+func _in_draft() -> bool:
+	var f := Vector2.RIGHT.rotated(rotation)
+	for o in game.tanks.values():
+		if o == self or o.dead or o.air_left > 0.0:
+			continue
+		var rel: Vector2 = o.position - position
+		var ahead := rel.dot(f)
+		if ahead < 45.0 or ahead > 260.0 or absf(rel.cross(f)) > 34.0:
+			continue
+		var ov: Vector2 = o.get_real_velocity() if o.is_local() else o._target_vel
+		if ov.length() > 80.0 and ov.normalized().dot(f) > 0.6:
+			return true
+	return false
+
+
+## Трамплин: летим над ограждениями (без столкновений), танк на экране «подпрыгивает».
+func start_air(dur: float, vel: Vector2) -> void:
+	air_left = dur
+	air_total = dur
+	_air_vel = vel
+	drifting = false
+	drift_t = 0.0
+	collision_mask = 0
+	collision_layer = 0
+	if is_local():
+		race_speed = vel.length()
+		_slide = vel
+	Sfx.play("boost", position, -8.0)
+
+
+func _land() -> void:
+	air_left = 0.0
+	collision_layer = 2
+	collision_mask = 1 | 2 | game.enemy_wall_bits(peer_id)
+	if is_local():
+		# приземлились на ограждение — выталкиваем вперёд по ходу (или назад), чтобы не застрять
+		var dir := _air_vel.normalized() if _air_vel.length() > 1.0 else Vector2.RIGHT.rotated(rotation)
+		if test_move(global_transform, Vector2.ZERO):
+			for k in range(1, 16):
+				for sgn in [1.0, -1.0]:
+					var off: Vector2 = dir * sgn * k * 12.0
+					var tf := global_transform
+					tf.origin += off
+					if not test_move(tf, Vector2.ZERO):
+						position += off
+						_slide = _air_vel
+						game.spawn_fx(position, 34.0, Color(0.8, 0.75, 0.65), 0.3, false)
+						return
+	game.spawn_fx(position, 34.0, Color(0.8, 0.75, 0.65), 0.3, false)
+	Sfx.play("hit", position, -12.0)
 
 
 const CHARGE_TIME := 0.7
@@ -660,7 +855,7 @@ func _use_ability() -> void:
 		if not use_ai:
 			game.float_text(position + Vector2(0, -40), "здоровье полное", Color(0.7, 1, 0.7))
 		return  # не тратим перезарядку впустую
-	ability_cd = float(Cards.ABILITIES[kind][1]) * float(st.get("ab_cd_mult", 1.0))
+	ability_cd = Cards.ability_cooldown(st, kind)
 	if kind == "dash":
 		push += Vector2.RIGHT.rotated(rotation) * 900.0
 	game.local_ability(self, kind)
@@ -718,6 +913,44 @@ func is_blazing() -> bool:
 # ---------- Отрисовка ----------
 
 func _draw() -> void:
+	if not (game != null and game.race.on and game.mode == "duel") or dead:
+		_draw_body()
+		return
+	_draw_race_fx()
+	if air_left > 0.0 and air_total > 0.0:
+		# прыжок: тень остаётся на земле, сам танк «ближе к камере» (крупнее)
+		var h := sin(PI * clampf(1.0 - air_left / air_total, 0.0, 1.0))
+		draw_set_transform(Vector2(10, 14).rotated(-rotation) * h, 0.0, Vector2.ONE)
+		draw_circle(Vector2.ZERO, 24.0 * size_k, Color(0, 0, 0, 0.3))
+		var real_k := size_k
+		size_k = real_k * (1.0 + 0.35 * h)
+		_draw_body()
+		size_k = real_k
+		return
+	_draw_body()
+
+
+## «Гонки»: искры заноса (цвет — уровень мини-турбо) и струи потока по бокам.
+func _draw_race_fx() -> void:
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if drifting:
+		var lv := drift_level()
+		var col: Color = DRIFT_COL[lv]
+		for side in [-1.0, 1.0]:
+			var base := Vector2(-20, 14 * side) * size_k
+			draw_circle(base, 3.0 + lv, Color(col, 0.6))
+			for k in 2 + lv:
+				draw_circle(base + Vector2(randf_range(-16, -2), randf_range(-5, 5)), randf_range(1.5, 3.0), col)
+	if drafting and draft_t > 0.2:
+		var a := clampf(draft_t * 1.5, 0.0, 0.8)
+		for side in [-1.0, 1.0]:
+			for k in 3:
+				var y: float = (24.0 + k * 7.0) * side * size_k
+				var x0 := randf_range(-10, 20)
+				draw_line(Vector2(x0, y), Vector2(x0 - 34.0 - k * 6.0, y), Color(0.85, 0.95, 1.0, a * (1.0 - k * 0.25)), 2.0)
+
+
+func _draw_body() -> void:
 	var body_col := color if hit_flash <= 0.0 else Color.WHITE
 	if dead:
 		body_col = color.darkened(0.7)
@@ -739,7 +972,7 @@ func _draw() -> void:
 	else:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2(size_k, size_k))
 	if boosting and not dead:
-		var exc := exhaust_color(str(cos.get("exhaust", "fire")))
+		var exc := Look.exhaust_color(str(cos.get("exhaust", "fire")))
 		draw_circle(Vector2(-24, -14), 5.0 + randf() * 3.0, exc)
 		draw_circle(Vector2(-24, 14), 5.0 + randf() * 3.0, exc)
 		draw_circle(Vector2(-31, -14), 3.0 + randf() * 2.0, Color(exc, 0.45))
@@ -751,7 +984,8 @@ func _draw() -> void:
 			draw_line(Vector2.ZERO, Vector2.RIGHT.rotated(turret_angle - rotation) * 30.0, body_col.darkened(0.45), 7.0)
 			draw_circle(Vector2.ZERO, 11, body_col.darkened(0.45), false, 2.0)
 		else:
-			draw_hull(self, body_col, skin, st.get("class", ""), turret_angle - rotation, float(st.get("bullet_size", 5.0)), cos)
+			var pose := win_pose()
+			draw_hull(self, body_col, skin, st.get("class", ""), turret_angle - rotation + pose.y, float(st.get("bullet_size", 5.0)), {} if dead else cos, Transform2D(pose.x, Vector2(size_k, size_k), 0.0, Vector2.ZERO))
 	if dead:
 		return
 	# дальше рисуем без поворота корпуса
@@ -759,6 +993,8 @@ func _draw() -> void:
 	var top := -24.0 * size_k - 18.0
 	if protect_left > 0.0 and int(protect_left * 8.0) % 2 == 0:
 		draw_arc(Vector2.ZERO, 34.0 * size_k, 0, TAU, 32, Color(1, 1, 1, 0.7), 2.0)
+	if phoenix_left > 0.0:
+		_draw_phoenix_wings()
 	if overdrive_left > 0.0:
 		draw_arc(Vector2.ZERO, 26.0 * size_k, 0, TAU, 32, Color(1, 0.6, 0.1, 0.8), 2.0)
 	if slow_left > 0.0:
@@ -806,11 +1042,12 @@ func _draw() -> void:
 		while sx < hx - 1.0:
 			draw_line(Vector2(-w / 2 + sx, top), Vector2(-w / 2 + sx, top + 6), Color(0.05, 0.15, 0.0, 0.8), 1.5)
 			sx += 4.0
-	if int(st.get("phoenix", 0)) > 0 and not phoenix_used:
-		# перо «Феникса»: запасная жизнь ещё не потрачена
+	if int(st.get("phoenix", 0)) > 0:
+		# перо «Феникса»: горит, пока запасная жизнь есть; потрачена — остаётся серый контур
 		var fc := Vector2(w / 2 + 9, top + 2)
-		draw_colored_polygon(PackedVector2Array([fc + Vector2(-5, 5), fc + Vector2(-4, -3), fc + Vector2(-1, 0), fc + Vector2(1, -8), fc + Vector2(5, 0), fc + Vector2(4, 5)]), Color("ff7a1a"))
-		draw_circle(fc + Vector2(0, 2.5), 2.2, Color("ffe27a"))
+		draw_colored_polygon(PackedVector2Array([fc + Vector2(-5, 5), fc + Vector2(-4, -3), fc + Vector2(-1, 0), fc + Vector2(1, -8), fc + Vector2(5, 0), fc + Vector2(4, 5)]), Color("ff7a1a") if not phoenix_used else Color(0.35, 0.35, 0.38, 0.7))
+		if not phoenix_used:
+			draw_circle(fc + Vector2(0, 2.5), 2.2, Color("ffe27a"))
 	if Profile.colorblind and marker >= 0:
 		draw_marker(self, Vector2(-w / 2 - 10, top + 3), marker, color, 6.0 * Profile.ui_scale)
 	if display_name != "":
@@ -920,54 +1157,50 @@ func _draw_sprites(body_col: Color) -> void:
 			prev = wp
 	var cls: String = st.get("class", "")
 	var boss_kind: String = str(game.arena.bosses.get(peer_id, "")) if game.mode == "arena" else ""
-	var hp_part := "hull"
+	var opt := {}   # спрайты босса, класса, турели и малыша важнее своих корпуса и башни: по ним узнают противника
 	if boss_kind != "":
-		hp_part = Art.part_or("hull_boss_" + boss_kind, "hull")
+		opt = {"hull": Art.part_or("hull_boss_" + boss_kind, "hull"), "turret": Art.part_or("turret_boss_" + boss_kind, "turret")}
 	elif cls != "":
-		hp_part = Art.part_or("hull_" + cls.trim_prefix("cls_"), "hull")
-	if int(st.get("emplacement", 0)) > 0 and Art.has_part("hull_emplacement"):
-		Art.draw_part(self, "hull_emplacement", Vector2.ZERO, 0.0, size_k / 0.9, paint, rotation, true, mod)
-	elif int(st.get("mini", 0)) > 0 and Art.has_part("hull_mini"):
-		Art.draw_part(self, "hull_mini", Vector2.ZERO, 0.0, size_k / 0.7, paint, rotation, true, mod)
-	elif int(st.get("emplacement", 0)) > 0:
-		_draw_emplacement(paint)
-	else:
-		Art.draw_part(self, hp_part, Vector2.ZERO, 0.0, size_k, paint, rotation, true, mod)
-	if skin != "plain" and skin != "gold" and not dead:
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2(size_k, size_k))
-		var c := paint
-		c.a = 0.55
-		var acc0 := accent_of(paint, cos)
-		acc0.a = 0.7
-		_draw_skin(self, c, skin, acc0)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	if not dead and bool(cos.get("pennant", false)):
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2(size_k, size_k))
-		draw_pennant(self, accent_of(paint, cos))
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	var tp := "turret"
-	if boss_kind != "":
-		tp = Art.part_or("turret_boss_" + boss_kind, "turret")
-	elif cls != "":
-		tp = Art.part_or("turret_" + cls.trim_prefix("cls_"), "turret")
-	var tk := size_k
-	if int(st.get("emplacement", 0)) > 0 and Art.has_part("turret_emplacement"):
-		tp = "turret_emplacement"
-		tk = size_k / 0.9
-	elif int(st.get("mini", 0)) > 0 and Art.has_part("turret_mini"):
-		tp = "turret_mini"
-		tk = size_k / 0.7
-	Art.draw_part(self, tp, Vector2.ZERO, turret_angle - rotation, tk, paint, rotation, true, mod)
-	if not dead and str(cos.get("emblem", "none")) != "none":
-		draw_set_transform(Vector2.ZERO, turret_angle - rotation, Vector2(size_k, size_k))
-		draw_emblem(self, str(cos["emblem"]), accent_of(paint, cos).lightened(0.1))
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		opt = class_parts(cls)
+	if int(st.get("emplacement", 0)) > 0:
+		opt["plain"] = true
+		if Art.has_part("hull_emplacement"):
+			opt.merge({"hull": "hull_emplacement", "hk": 1.0 / 0.9}, true)
+		else:
+			_draw_emplacement(paint)
+		if Art.has_part("turret_emplacement"):
+			opt.merge({"turret": "turret_emplacement", "tk": 1.0 / 0.9}, true)
+	elif int(st.get("mini", 0)) > 0:
+		if Art.has_part("hull_mini"):
+			opt.merge({"hull": "hull_mini", "hk": 1.0 / 0.7}, true)
+		if Art.has_part("turret_mini"):
+			opt.merge({"turret": "turret_mini", "tk": 1.0 / 0.7}, true)
+	var pose := win_pose()
+	Look.draw_tank(self, Vector2.ZERO, pose.x, turret_angle - rotation + pose.x + pose.y, rotation, size_k, paint, skin, cos, dead, opt)
 
 
-## Единственное место, где рисуется корпус и башня танка (сюда же подключать спрайты).
-## ci — на чём рисовать, local_turret — угол башни относительно корпуса.
-static func draw_hull(ci: CanvasItem, body_col: Color, p_skin: String, cls: String, local_turret: float, bullet_size: float, p_cos: Dictionary = {}) -> void:
-	var acc := accent_of(body_col, p_cos)
+## Поворот корпуса и башни в анимации победы (только картинка).
+func win_pose() -> Vector2:
+	return win_fx.pose() if is_instance_valid(win_fx) and not dead else Vector2.ZERO
+
+
+## Спрайты класса; чего у класса нет, то остаётся своим.
+static func class_parts(cls: String) -> Dictionary:
+	var out := {}
+	var id := cls.trim_prefix("cls_")
+	if cls != "":
+		for part in ["hull", "turret"]:
+			if Art.has_part(part + "_" + id):
+				out[part] = part + "_" + id
+	return out
+
+
+## «Простая» графика: корпус и башня фигурами (спрайты — Look.draw_tank).
+## ci — на чём рисовать, xf — место танка на нём, local_turret — угол башни относительно корпуса.
+static func draw_hull(ci: CanvasItem, body_col: Color, p_skin: String, cls: String, local_turret: float, bullet_size: float, p_cos: Dictionary = {}, xf := Transform2D.IDENTITY) -> void:
+	Look.draw_glow(ci, xf.origin, xf.get_rotation(), xf.get_scale(), body_col, p_cos)
+	ci.draw_set_transform_matrix(xf)
+	var acc := Look.accent(body_col, p_cos)
 	if p_skin == "gold":
 		body_col = Color("e6b422").lerp(body_col, 0.15)
 	var tread := body_col.darkened(0.5)
@@ -977,9 +1210,8 @@ static func draw_hull(ci: CanvasItem, body_col: Color, p_skin: String, cls: Stri
 		ci.draw_line(Vector2(-18 + i * 9, -19), Vector2(-18 + i * 9, -10), tread.darkened(0.3), 1.5)
 		ci.draw_line(Vector2(-18 + i * 9, 10), Vector2(-18 + i * 9, 19), tread.darkened(0.3), 1.5)
 	ci.draw_rect(Rect2(-17, -12, 34, 24), body_col)
-	_draw_skin(ci, body_col, p_skin, acc)
-	if bool(p_cos.get("pennant", false)):
-		draw_pennant(ci, acc)
+	Look.draw_skin_flat(ci, Rect2(-17, -12, 34, 24), p_skin, body_col, p_cos)
+	Look.draw_flat_extras(ci, p_cos, acc, xf)
 	ci.draw_rect(Rect2(-17, -12, 34, 24), body_col.darkened(0.3), false, 2.0)
 	if cls == "cls_ram":
 		# клин-отвал спереди
@@ -1012,124 +1244,8 @@ static func draw_hull(ci: CanvasItem, body_col: Color, p_skin: String, cls: Stri
 		ci.draw_line(Vector2(-12, -8), Vector2(-4, -8), Color(1, 1, 1, 0.6), 2.0)
 	var em := str(p_cos.get("emblem", "none"))
 	if em != "none":
-		draw_emblem(ci, em, acc.lightened(0.1), local_turret)
-
-
-static func accent_of(body_col: Color, p_cos: Dictionary) -> Color:
-	var a := str(p_cos.get("accent", ""))
-	return Color(a) if a != "" else body_col.darkened(0.3)
-
-
-static func exhaust_color(id: String) -> Color:
-	match id:
-		"blue": return Color(0.35, 0.75, 1.0, 0.85)
-		"green": return Color(0.5, 1.0, 0.3, 0.85)
-		"purple": return Color(0.8, 0.45, 1.0, 0.85)
-		"rainbow": return Color.from_hsv(fmod(Time.get_ticks_msec() / 600.0, 1.0), 0.8, 1.0, 0.85)
-	return Color(1, 0.7, 0.2, 0.8)
-
-
-## Вымпел на антенне сзади, колышется.
-static func draw_pennant(ci: CanvasItem, c: Color) -> void:
-	var t := Time.get_ticks_msec() / 1000.0
-	var base := Vector2(-14, -9)
-	var tip := base + Vector2(-6, -16)
-	ci.draw_line(base, tip, Color(0.15, 0.15, 0.18), 1.5)
-	var wave := sin(t * 6.0) * 2.0
-	ci.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-11, 3 + wave), tip + Vector2(-1, 6)]), c)
-
-
-## Эмблема поверх башни (в координатах башни, rot — её поворот).
-static func draw_emblem(ci: CanvasItem, id: String, c: Color, rot: float = 0.0) -> void:
-	var r := func(v: Vector2) -> Vector2: return v.rotated(rot)
-	var outline := Color(0, 0, 0, 0.5)
-	match id:
-		"star":
-			var pts := PackedVector2Array()
-			for i in 10:
-				pts.append(r.call(Vector2.RIGHT.rotated(i * TAU / 10.0) * (6.5 if i % 2 == 0 else 2.8)))
-			ci.draw_colored_polygon(pts, c)
-		"bolt":
-			ci.draw_colored_polygon(PackedVector2Array([r.call(Vector2(5, -2)), r.call(Vector2(-1, -2)), r.call(Vector2(2, -7)), r.call(Vector2(-5, 2)), r.call(Vector2(1, 2)), r.call(Vector2(-2, 7))]), c)
-		"heart":
-			ci.draw_circle(r.call(Vector2(1.5, -2.2)), 2.8, c)
-			ci.draw_circle(r.call(Vector2(1.5, 2.2)), 2.8, c)
-			ci.draw_colored_polygon(PackedVector2Array([r.call(Vector2(2.5, -4.6)), r.call(Vector2(-5.5, 0)), r.call(Vector2(2.5, 4.6))]), c)
-		"skull":
-			ci.draw_circle(r.call(Vector2(1, 0)), 5.0, c)
-			ci.draw_rect(Rect2(r.call(Vector2(-5, -2.5)) - Vector2(1.5, 1.5), Vector2(3, 3)), c)
-			ci.draw_circle(r.call(Vector2(2, -2)), 1.4, outline)
-			ci.draw_circle(r.call(Vector2(2, 2)), 1.4, outline)
-		"crown":
-			ci.draw_colored_polygon(PackedVector2Array([r.call(Vector2(-4, -5)), r.call(Vector2(4, -5)), r.call(Vector2(0, -2.5)), r.call(Vector2(5, 0)), r.call(Vector2(0, 2.5)), r.call(Vector2(4, 5)), r.call(Vector2(-4, 5))]), c)
-		"paw":
-			ci.draw_circle(r.call(Vector2(-1.5, 0)), 3.2, c)
-			for p in [Vector2(3.5, -3.5), Vector2(4.5, 0), Vector2(3.5, 3.5)]:
-				ci.draw_circle(r.call(p), 1.6, c)
-		"target":
-			ci.draw_arc(Vector2.ZERO, 6.0, 0, TAU, 20, c, 1.8)
-			ci.draw_arc(Vector2.ZERO, 3.0, 0, TAU, 16, c, 1.8)
-			ci.draw_circle(Vector2.ZERO, 1.0, c)
-		"wing":
-			for sgn in [-1.0, 1.0]:
-				ci.draw_colored_polygon(PackedVector2Array([r.call(Vector2(2, 1.0 * sgn)), r.call(Vector2(-4, 8.0 * sgn)), r.call(Vector2(0, 3.0 * sgn)), r.call(Vector2(-3, 5.0 * sgn))]), c)
-
-
-static func _draw_skin(ci: CanvasItem, c: Color, p_skin: String, acc: Color = Color(0, 0, 0, 0)) -> void:
-	if acc.a == 0.0:
-		acc = c.darkened(0.3)
-	match p_skin:
-		"tiger":
-			for x in [-12, -4, 4, 12]:
-				ci.draw_colored_polygon(PackedVector2Array([Vector2(x - 2, -12), Vector2(x + 2, -12), Vector2(x - 1, 0), Vector2(x + 2, 12), Vector2(x - 2, 12), Vector2(x - 4, 0)]), acc)
-		"hex":
-			for i in 3:
-				for j in 2:
-					var cc := Vector2(-11 + i * 11 + (j % 2) * 5, -5 + j * 10)
-					var hp := PackedVector2Array()
-					for k in 7:
-						hp.append(cc + Vector2.RIGHT.rotated(k * TAU / 6.0) * 4.5)
-					ci.draw_polyline(hp, acc, 1.5)
-		"checker":
-			for i in 6:
-				for j in 4:
-					if (i + j) % 2 == 0:
-						ci.draw_rect(Rect2(-17 + i * 34.0 / 6.0, -12 + j * 6, 34.0 / 6.0, 6), acc)
-		"zigzag":
-			for y in [-6.0, 6.0]:
-				var zp := PackedVector2Array()
-				for i in 7:
-					zp.append(Vector2(-16 + i * 5.3, y + (3.0 if i % 2 == 0 else -3.0)))
-				ci.draw_polyline(zp, acc, 2.5)
-		"dots":
-			for p in [Vector2(-11, -6), Vector2(0, -6), Vector2(11, -6), Vector2(-6, 5), Vector2(6, 5), Vector2(-14, 6), Vector2(14, 6)]:
-				ci.draw_circle(p, 2.6, acc)
-		"arctic":
-			for b in [[-10, -5, 5], [4, 6, 5], [10, -5, 4], [-3, 4, 3]]:
-				ci.draw_circle(Vector2(b[0], b[1]), b[2], Color(0.95, 0.97, 1.0, 0.85))
-		"racing":
-			ci.draw_rect(Rect2(-17, -5, 34, 3), acc)
-			ci.draw_rect(Rect2(-17, 2, 34, 3), acc)
-		"split":
-			ci.draw_rect(Rect2(-17, -12, 34, 12), acc)
-		"stripes":
-			for x in [-10, 0, 10]:
-				ci.draw_rect(Rect2(x - 2, -12, 4, 24), acc)
-		"camo":
-			for b in [[-10, -6, 6], [3, 5, 5], [9, -6, 4], [-4, 6, 4], [-13, 4, 3]]:
-				ci.draw_circle(Vector2(b[0], b[1]), b[2], acc)
-			ci.draw_circle(Vector2(4, -4), 3, c.lightened(0.25))
-		"digital":
-			for i in 12:
-				var x := -17 + (i * 7) % 34
-				var y := -12 + (i * 11) % 24
-				ci.draw_rect(Rect2(x, y, 5, 5), acc if i % 2 == 0 else c.lightened(0.2))
-		"flame":
-			for i in 3:
-				var y := -8 + i * 8
-				ci.draw_colored_polygon(PackedVector2Array([Vector2(-17, y - 3), Vector2(2, y), Vector2(-17, y + 3)]), Color("ff7a2a") if i != 1 else Color("ffd84a"))
-		"gold":
-			ci.draw_rect(Rect2(-17, -2, 34, 4), c.lightened(0.35))
+		Look.draw_emblem(ci, em, Look.accent2(body_col, p_cos), local_turret, str(p_cos.get("own", "")))
+	Look.draw_flat_deco(ci, p_cos, acc, local_turret, xf)
 
 
 ## Бот-гонщик: едет по чекпоинтам, стреляет по пути, застрял — сдаёт назад.
@@ -1156,4 +1272,27 @@ func _ai_race(delta: float, enemy: Node2D, fire: bool) -> Array:
 		turn = -signf(diff) if diff != 0.0 else 1.0
 	if game.race.surface_at(position) == "ice":
 		fwd = minf(fwd, 0.7)
-	return [fwd, turn, game.race.ai_use(self, goal), false, false]
+	if game.race.ai_roller_brake(self):
+		fwd = minf(fwd, 0.15)
+	# занос в поворотах: бросок один раз на поворот (по сложности); держим, пока не выйдем на прямую
+	var bend := absf(diff)
+	if not drifting:
+		if bend > 0.5 and _ai_drift_key != ai_bend_key():
+			_ai_drift_key = ai_bend_key()
+			_ai_drift_go = randf() < AI_DRIFT[clampi(game.bot_skill, 0, 2)]
+		_ai_drift = _ai_drift_go and bend > 0.5 and _ai_drift_key == ai_bend_key()
+	else:
+		_ai_drift = bend > 0.12 and _race_reverse <= 0.0
+	if _ai_drift:
+		fwd = 1.0
+	return [fwd, turn, game.race.ai_use(self, goal), _ai_drift, false]
+
+
+const AI_DRIFT := [0.3, 0.6, 0.9]
+var _ai_drift := false
+var _ai_drift_go := false
+var _ai_drift_key := -1
+
+
+func ai_bend_key() -> int:
+	return int(game.race.ai_idx.get(peer_id, 0)) + 100 * int(game.race.lap.get(peer_id, 0))

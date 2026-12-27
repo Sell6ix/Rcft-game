@@ -18,6 +18,14 @@ const THEMES := [
 		"far": Color("3f3f74"), "near": Color("2e3560"), "grass": Color("4f8f7a"), "soil": Color("6d5470"), "rock": Color("4d4f70")},
 ]
 
+## «Неон»: те же места ночью, под своим светом. Чего здесь нет, берётся из THEMES.
+const NEON := [
+	{"sky_top": Color("0d0d2e"), "sky_low": Color("3a2a7a"), "sun": Color("ff6bd6"), "cloud": Color("2c2a66"), "far": Color("2a2768"), "near": Color("1d1b4e"), "grass": Color("5affa8"), "soil": Color("2b2760"), "rock": Color("4a46a0"), "leaf": Color("5affa8")},
+	{"sky_top": Color("1c0a2a"), "sky_low": Color("7a2a5e"), "sun": Color("ffc04a"), "cloud": Color("4a1f56"), "far": Color("4c1f58"), "near": Color("33143f"), "grass": Color("ff9a4a"), "soil": Color("4a2148"), "rock": Color("7a3a6a"), "leaf": Color("ff9a4a")},
+	{"sky_top": Color("071a2e"), "sky_low": Color("1f5a86"), "sun": Color("bff4ff"), "cloud": Color("1c4266"), "far": Color("1b3f66"), "near": Color("122a48"), "grass": Color("6be4ff"), "soil": Color("1f3b5e"), "rock": Color("3f6f9a"), "leaf": Color("bff4ff")},
+	{"sky_top": Color("08081f"), "sky_low": Color("2a1f5e"), "sun": Color("d8c8ff"), "cloud": Color("221f52"), "far": Color("241f58"), "near": Color("17143c"), "grass": Color("c77dff"), "soil": Color("2c1f52"), "rock": Color("5a4a94"), "leaf": Color("c77dff")},
+]
+
 var mode: Node
 var dirty := false
 var theme := 0
@@ -36,10 +44,16 @@ var _flags: Array = []
 var _rings: Array = []             # {p, r, t, in, c}
 var _quakes: Array = []            # {p, r, t}
 var _bits: Array = []              # частицы: {p, v, r, c, t, life, kind}
+var _bolts: Array = []             # {pts, t} — молнии
 var _fires: Array = []             # {pts, t}
 var _marks: Array = []
 var _vis := Rect2()
 var _time := 0.0
+
+
+## Цвета места в текущем стиле графики.
+func look() -> Dictionary:
+	return THEMES[theme] if Art.style != "neon" else THEMES[theme].merged(NEON[theme % NEON.size()], true).merged({"stars": 1.0}, true)
 
 
 func _ready() -> void:
@@ -80,7 +94,7 @@ func _make_vp() -> SubViewport:
 
 func clear() -> void:
 	visible = false
-	for list in [_bits, _fires, _marks, _rings, _quakes]:
+	for list in [_bits, _fires, _marks, _rings, _quakes, _bolts]:
 		list.clear()
 
 
@@ -108,7 +122,7 @@ func _layout() -> void:
 	_vis = Rect2(c - vs / 2.0, vs).grow(24.0)
 	_vis.position = (_vis.position / 2.0).floor() * 2.0
 	_vis.size = (_vis.size / 2.0).ceil() * 2.0
-	var th: Dictionary = THEMES[theme]
+	var th: Dictionary = look()
 	var pix := Art.style == "pixel"
 	# чёткость текстуры по экрану, а в пиксельном стиле — крупный пиксель в 2 единицы мира
 	var k := 0.5 if pix else clampf(get_viewport().get_screen_transform().get_scale().x * mode.ZOOM, 0.8, 2.0)
@@ -178,14 +192,15 @@ func _process(delta: float) -> void:
 	for f in _marks:
 		f[1] += delta
 	_marks = _marks.filter(func(f): return f[1] < 1.6)
-	for f in _rings + _quakes:
+	for f in _rings + _quakes + _bolts:
 		f["t"] += delta
+	_bolts = _bolts.filter(func(f): return f["t"] < 0.45)
 	_rings = _rings.filter(func(f): return f["t"] < 0.6)
 	for f in _quakes:
 		for side in [-1.0, 1.0]:
 			var x: float = f["p"].x + side * f["t"] * 620.0
 			if f["t"] * 620.0 < f["r"] and x > 0.0 and x < Sim.W:
-				_bit("clod", Vector2(x, Sim.ground(mode.h, x) - 3.0), Vector2(side * 60.0, randf_range(-260, -150)), randf_range(3, 6), THEMES[theme]["soil"], 0.9)
+				_bit("clod", Vector2(x, Sim.ground(mode.h, x) - 3.0), Vector2(side * 60.0, randf_range(-260, -150)), randf_range(3, 6), look()["soil"], 0.9)
 	_quakes = _quakes.filter(func(f): return f["t"] < 0.6)
 	_blow(delta)
 	_trails(delta)
@@ -225,7 +240,7 @@ func boom(p: Vector2, r: float, kind: String) -> void:
 	g.spawn_fx(p, r, Color.WHITE, 0.22, false)
 	g.shake(clampf(r * 0.13, 2.0, 13.0))
 	Sfx.play("boom", p, -8.0 + r * 0.08)
-	var soil: Color = THEMES[theme]["soil"]
+	var soil: Color = look()["soil"]
 	for i in int(r * (0.12 if Profile.fx_low else 0.28)):
 		var a := randf_range(-PI * 0.92, -PI * 0.08)
 		_bit("clod", p + Vector2.from_angle(a) * r * 0.4, Vector2.from_angle(a) * randf_range(120, 380), randf_range(2.5, 6.0),
@@ -239,8 +254,8 @@ func dust(p: Vector2, r: float) -> void:
 	Sfx.play("crate", p, 0.0)
 	for i in 16:
 		var x := p.x + randf_range(-r, r)
-		_bit("clod", Vector2(x, Sim.ground(mode.h, x) - 4.0), Vector2(randf_range(-60, 60), randf_range(-190, -60)), randf_range(2.5, 6.0), THEMES[theme]["soil"], 1.2)
-		smoke(Vector2(x, Sim.ground(mode.h, x) - 6.0), randf_range(8, 15), Color(THEMES[theme]["soil"].lightened(0.35), 0.6))
+		_bit("clod", Vector2(x, Sim.ground(mode.h, x) - 4.0), Vector2(randf_range(-60, 60), randf_range(-190, -60)), randf_range(2.5, 6.0), look()["soil"], 1.2)
+		smoke(Vector2(x, Sim.ground(mode.h, x) - 6.0), randf_range(8, 15), Color(look()["soil"].lightened(0.35), 0.6))
 
 
 func fire(pts: PackedVector2Array) -> void:
@@ -285,7 +300,7 @@ func heal(p: Vector2) -> void:
 func thud_at(p: Vector2) -> void:
 	Sfx.play("ram", p, -4.0)
 	for i in 6:
-		smoke(p + Vector2(randf_range(-26, 26), 0), randf_range(6, 11), Color(THEMES[theme]["soil"].lightened(0.3), 0.6))
+		smoke(p + Vector2(randf_range(-26, 26), 0), randf_range(6, 11), Color(look()["soil"].lightened(0.3), 0.6))
 
 
 func pop(p: Vector2) -> void:
@@ -293,10 +308,40 @@ func pop(p: Vector2) -> void:
 	Sfx.play("bounce", p, -2.0)
 
 
+## «Бур» прошёл ещё немного: земля осела, комья летят вверх.
+func bore(p: Vector2) -> void:
+	dirty = true
+	mode.game.shake(1.5)
+	var top := Vector2(p.x, Sim.ground(mode.h, p.x) - 3.0)
+	for i in 2:
+		_bit("clod", top, Vector2(randf_range(-70, 70), randf_range(-170, -70)), randf_range(2, 5), THEMES[theme]["soil"], 0.9)
+
+
+## Молния с неба: ломаная линия, каждый раз другая.
+func bolt(p: Vector2) -> void:
+	var pts := PackedVector2Array()
+	var y := _vis.position.y - 20.0
+	while y < p.y - 30.0:
+		pts.append(Vector2(p.x + randf_range(-26, 26), y))
+		y += randf_range(38, 70)
+	pts.append(p)
+	_bolts.append({"pts": pts, "t": 0.0})
+	Sfx.play("boom", p, -3.0)
+	mode.game.shake(9.0)
+
+
+## Снаряд пойман «Зонтом».
+func block(p: Vector2) -> void:
+	mode.game.spawn_fx(p, 26.0, _kind_col("dome"), 0.3, true)
+	Sfx.play("bounce", p, 2.0)
+	for i in 6:
+		smoke(p, randf_range(5, 9), Color(0.75, 0.93, 1.0, 0.7))
+
+
 func dig(p: Vector2) -> void:
 	Sfx.play("crate", p, -6.0)
 	for i in 6:
-		_bit("clod", p, Vector2(randf_range(-90, 90), randf_range(-190, -80)), randf_range(2, 4.5), THEMES[theme]["soil"], 1.0)
+		_bit("clod", p, Vector2(randf_range(-90, 90), randf_range(-190, -80)), randf_range(2, 4.5), look()["soil"], 1.0)
 
 
 func mark(p: Vector2) -> void:
@@ -318,6 +363,11 @@ func _trails(delta: float) -> void:
 		var at: Variant = shell_at(s, mode.play_t)
 		if at != null and Rect2(-100, -400, 1800, 1300).has_point(at):
 			var hot: bool = s["k"] in ["seeker", "drop", "needle", "napalm"]
+			if s["k"] == "far":
+				# чем дольше летит, тем жарче след: видно, что снаряд набирает силу
+				var k := Sim.far_part(int(mode.play_t - s["t"]))
+				_bit("smoke", at, Vector2(mode.wind * 2.0, -6.0), 3.5 + 8.0 * k, Color("ffe9a0").lerp(Color("ff4a1a"), k) * Color(1, 1, 1, 0.45 + 0.35 * k), 0.4 + 0.4 * k)
+				continue
 			_bit("smoke", at, Vector2(mode.wind * 2.0, -6.0), 3.6 if s["k"] in ["fan", "bomblet"] else 5.0,
 				Color(1.0, 0.72, 0.35, 0.55) if hot else Color(0.95, 0.95, 0.97, 0.5), 0.55)
 
@@ -343,6 +393,8 @@ func _draw_under() -> void:
 	for i in _flags.size():
 		var x: float = _flags[i]
 		_draw_flag(Vector2(x, Sim.ground(mode.h, x)), i * 1.7)
+	for d in mode.domes:
+		_draw_dome(d)
 	for b in mode.bombs:
 		var p := Vector2(b["x"], Sim.ground(mode.h, b["x"]) - 9.0)
 		var beat := 0.5 + 0.5 * sin(_time * (16.0 if b["left"] <= 1 else 7.0))
@@ -353,6 +405,39 @@ func _draw_under() -> void:
 		else:
 			_under.draw_circle(p, 11.0, INK)
 			_under.draw_circle(p, 9.0, _kind_col("clock"))
+
+
+## «Зонт»: прозрачный купол цвета хозяина; две дужки сверху — сколько снарядов ещё поймает.
+func _draw_dome(d: Dictionary) -> void:
+	var c := Vector2(d["x"], Sim.ground(mode.h, d["x"]))
+	var r: float = d["r"]
+	var t: Node2D = mode.game.tanks.get(d["o"])
+	var col: Color = t.color if t != null else _kind_col("dome")
+	# дуга идёт от макушки в обе стороны, пока не уйдёт в землю: на склоне купол не висит в воздухе
+	var pts := PackedVector2Array()
+	for side in [-1.0, 1.0]:
+		for i in 31:
+			var p := c + Vector2.from_angle(-PI / 2.0 + side * PI * 0.8 * i / 30.0) * r
+			if p.y > Sim.ground(mode.h, p.x) + 2.0:
+				break
+			pts.append(p)
+		if side < 0.0:
+			pts.reverse()
+	var fill := Color(col.lightened(0.45), 0.2 + 0.05 * sin(_time * 3.0))
+	for i in 26:
+		var x := c.x - r + (i + 0.5) * r / 13.0
+		var half := sqrt(maxf(0.0, r * r - (x - c.x) * (x - c.x)))
+		var low := minf(c.y + half, Sim.ground(mode.h, x))
+		if low > c.y - half:
+			_under.draw_rect(Rect2(x - r / 26.0, c.y - half, r / 13.0, low - c.y + half), fill)
+	if pts.size() > 1:
+		_under.draw_polyline(pts, INK, 7.0)
+		_under.draw_polyline(pts, col.lightened(0.3), 3.6)
+	_under.draw_arc(c, r * 0.8, PI * 1.12, PI * 1.38, 12, Color(1, 1, 1, 0.55), 4.0)
+	for i in int(d["left"]):
+		var p := c + Vector2((i - (d["left"] - 1) * 0.5) * 20.0, -r - 13.0)
+		_under.draw_circle(p, 7.0, INK)
+		_under.draw_circle(p, 4.8, col.lightened(0.3))
 
 
 ## Полотнище висит в слабый ветер и вытягивается в струну в сильный.
@@ -376,7 +461,7 @@ func _draw_flag(at: Vector2, ph: float) -> void:
 	var poly := up.duplicate()
 	low.reverse()
 	poly.append_array(low)
-	var col: Color = THEMES[theme]["flag"]
+	var col: Color = look()["flag"]
 	low.reverse()
 	for j in 8:
 		var tone := col.lightened(0.16) if j % 4 < 2 else col.darkened(0.12)
@@ -388,7 +473,7 @@ func _draw_flag(at: Vector2, ph: float) -> void:
 
 
 func _draw_air() -> void:
-	var c: Color = THEMES[theme]["leaf"]
+	var c: Color = look()["leaf"]
 	var dir := signf(_gust)
 	var k := clampf(absf(_gust) / 10.0, 0.0, 1.0)
 	for a in _air:
@@ -438,6 +523,10 @@ func _draw_over() -> void:
 		_draw_fire(f)
 	for q in _marks:
 		_draw_mark(q)
+	for b in _bolts:
+		var k: float = 1.0 - b["t"] / 0.45
+		for lay in [[15.0, Color(INK, 0.8 * k)], [9.0, Color(1.0, 0.92, 0.35, k)], [3.5, Color(1, 1, 1, k)]]:
+			_over.draw_polyline(b["pts"], lay[1], lay[0] * (0.5 + 0.5 * k))
 	if mode.stage == "fly":
 		for s in mode.script_now["shells"]:
 			_draw_shell(s)
@@ -458,7 +547,13 @@ func _draw_shell(s: Dictionary) -> void:
 	var ahead: Variant = shell_at(s, mode.play_t + 2.0)
 	var dir: Vector2 = (ahead - p) if ahead != null and ahead != p else Vector2.RIGHT
 	var part := "shell_" + str(s["k"])
-	var rot: float = mode.play_t * 0.22 if s["k"] in ["roller", "bouncer", "dirt", "cluster", "boomer", "jump", "glue", "clock"] else dir.angle()
+	var rot: float = mode.play_t * 0.22 if s["k"] in ["roller", "bouncer", "dirt", "cluster", "boomer", "jump", "glue", "clock", "swap", "iron"] else dir.angle()
+	if s["k"] == "canopy":
+		rot = clampf(dir.x * 0.06, -0.3, 0.3)         # висит на стропах, его кренит ветром
+	elif s["k"] == "spider" and dir.x < 0.0:
+		rot += PI                                      # бежит влево не вверх ногами
+	elif s["k"] == "dome" or s["k"] == "bolt":
+		rot = sin(mode.play_t * 0.2) * 0.3
 	if p.y < _vis.position.y + 20.0 and p.x > -40.0 and p.x < Sim.W + 40.0:
 		# улетел выше экрана: стрелка показывает, где он
 		var q := Vector2(p.x, _vis.position.y + 92.0)
@@ -474,7 +569,7 @@ func _draw_shell(s: Dictionary) -> void:
 
 
 func _kind_col(k: String) -> Color:
-	return Sim.KINDS.get({"bomblet": "cluster", "drop": "rain"}.get(k, k), Sim.KINDS["ball"])["col"]
+	return Sim.KINDS.get({"bomblet": "cluster", "drop": "rain", "canopy": "chute"}.get(k, k), Sim.KINDS["ball"])["col"]
 
 
 func _draw_fire(f: Dictionary) -> void:

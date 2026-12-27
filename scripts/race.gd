@@ -26,6 +26,14 @@ const LANES := [-95.0, -48.0, 0.0, 48.0, 95.0]   # полосы ботов: сд
 const BOX_SEE := 460.0        # с какого расстояния бот сворачивает к капсуле
 const PASS_SEE := 130.0       # с какого — обгоняет того, кто мешает ехать
 const MINE_GAP := 24.0       # запас сверх радиуса срабатывания
+## Трамплин: заехали по стрелке быстрее RAMP_MIN — летим AIR_T секунд над ограждениями, грязью и минами.
+const RAMP_MIN := 120.0
+const AIR_T := 0.7
+const RAMP_KICK := 1.25      # трамплин чуть разгоняет — долетаем за ограждение
+## Катящийся валун: ездит поперёк трассы туда-обратно, сбивает и оглушает. Хост решает попадание.
+const ROLLER_R := 30.0
+## Бот решает по случаю: срезать ли через трамплин (один раз на трамплин за круг) и заметит ли валун.
+const RAMP_TAKE := [0.3, 0.55, 0.8]
 
 ## Предметы: имя, цвет. Свои, без отсылок к другим играм.
 const ITEMS := {
@@ -52,7 +60,9 @@ const TRACKS := [
 		Vector2(800, 1280), Vector2(800, 1380), Vector2(800, 1480)],
 	 "pads": [[Rect2(650, 170, 100, 100), 0.0], [Rect2(1900, 1330, 100, 100), PI]],
 	 "mud": [Rect2(260, 1180, 160, 160), Rect2(2180, 260, 160, 160)],
-	 "ice": []},
+	 "ice": [],
+	 "ramps": [[Rect2(820, 130, 70, 100), 0.0, 1], [Rect2(1520, 260, 70, 110), 0.0, 3], [Rect2(1370, 1220, 70, 110), PI, 9]],
+	 "rollers": [[Vector2(2200, 1000), Vector2(2560, 1000), 3.2, 0.0]]},
 	{"name": "Шпилька", "size": Vector2(2600, 1600),
 	 "walls": [Rect2(420, 420, 630, 760), Rect2(1550, 420, 630, 760), Rect2(1050, 420, 500, 180), Rect2(1270, 800, 60, 780)],
 	 "wp": [Vector2(560, 220), Vector2(1300, 220), Vector2(2050, 220), Vector2(2390, 350), Vector2(2390, 1250),
@@ -63,7 +73,9 @@ const TRACKS := [
 		Vector2(1440, 1000), Vector2(1160, 1000)],
 	 "pads": [[Rect2(1700, 170, 100, 100), 0.0], [Rect2(550, 1330, 100, 100), PI]],
 	 "mud": [],
-	 "ice": [Rect2(1050, 600, 500, 200)]},
+	 "ice": [Rect2(1050, 600, 500, 200)],
+	 "ramps": [],
+	 "rollers": [[Vector2(40, 800), Vector2(400, 800), 3.0, 0.0], [Vector2(2200, 1050), Vector2(2560, 1050), 3.4, 1.5]]},
 	{"name": "Зигзаг", "size": Vector2(2800, 1600),
 	 "walls": [Rect2(420, 420, 1960, 760), Rect2(820, 20, 60, 230), Rect2(1380, 190, 60, 230), Rect2(1940, 20, 60, 230),
 		Rect2(1100, 1180, 60, 230), Rect2(1700, 1350, 60, 230)],
@@ -74,7 +86,10 @@ const TRACKS := [
 	 "boxes": [Vector2(2480, 800), Vector2(2580, 800), Vector2(2680, 800), Vector2(700, 1280), Vector2(700, 1380), Vector2(700, 1480)],
 	 "pads": [[Rect2(2150, 250, 100, 100), 0.0]],
 	 "mud": [],
-	 "ice": [Rect2(20, 600, 400, 500)]},
+	 "ice": [Rect2(20, 600, 400, 500)],
+	 "ramps": [[Rect2(740, 130, 70, 100), 0.0, 1], [Rect2(1300, 250, 70, 110), 0.0, 3], [Rect2(1860, 130, 70, 100), 0.0, 5],
+		[Rect2(1770, 1350, 70, 110), PI, 9], [Rect2(1170, 1250, 70, 110), PI, 11]],
+	 "rollers": [[Vector2(2400, 1050), Vector2(2760, 1050), 3.2, 0.0]]},
 	{"name": "Восьмёрка", "size": Vector2(3000, 1600),
 	 "walls": [Rect2(420, 420, 800, 760), Rect2(1780, 420, 800, 760)],
 	 "wp": [Vector2(560, 220), Vector2(1100, 220), Vector2(1400, 600), Vector2(1600, 1000), Vector2(1900, 1380),
@@ -84,7 +99,9 @@ const TRACKS := [
 	 "boxes": [Vector2(2680, 800), Vector2(2780, 800), Vector2(2880, 800), Vector2(120, 800), Vector2(220, 800), Vector2(320, 800)],
 	 "pads": [[Rect2(2100, 1330, 100, 100), 0.0], [Rect2(700, 1330, 100, 100), PI]],
 	 "mud": [],
-	 "ice": [Rect2(1300, 700, 400, 200)]},
+	 "ice": [Rect2(1300, 700, 400, 200)],
+	 "ramps": [[Rect2(1250, 420, 80, 80), 0.902, -1], [Rect2(1670, 420, 80, 80), 2.24, -1]],
+	 "rollers": [[Vector2(2600, 1000), Vector2(2960, 1000), 3.0, 0.0], [Vector2(40, 600), Vector2(400, 600), 3.0, 1.5]]},
 	{"name": "Карьер", "size": Vector2(3000, 1800),
 	 "walls": [Rect2(420, 420, 2160, 960), Rect2(865, 85, 70, 70), Rect2(1115, 265, 70, 70), Rect2(1365, 85, 70, 70),
 		Rect2(1615, 265, 70, 70), Rect2(1865, 85, 70, 70), Rect2(900, 1555, 1300, 50)],
@@ -95,7 +112,9 @@ const TRACKS := [
 	 "boxes": [Vector2(2680, 1000), Vector2(2780, 1000), Vector2(2880, 1000), Vector2(120, 1000), Vector2(220, 1000), Vector2(320, 1000)],
 	 "pads": [[Rect2(1500, 1640, 100, 100), PI]],
 	 "mud": [Rect2(900, 1380, 1300, 175)],
-	 "ice": [Rect2(2580, 600, 400, 600)]},
+	 "ice": [Rect2(2580, 600, 400, 600)],
+	 "ramps": [],
+	 "rollers": [[Vector2(40, 700), Vector2(400, 700), 3.0, 0.0], [Vector2(40, 1300), Vector2(400, 1300), 3.0, 1.5]]},
 ]
 const START_X := 430.0
 const START_Y := 220.0       # середина первой прямой (у всех трасс одинаково)
@@ -115,6 +134,14 @@ var _t0 := 0.0
 var _counter := 0
 var _used: Dictionary = {}      # автотест: id → предметы, применённые за заезд
 var _grid: Dictionary = {}      # автотест: id → место на старте
+var clock := 0.0                # время заезда у каждого (валуны ездят по нему одинаково у всех)
+var _ramp_roll: Dictionary = {} # бот → {"номер трамплина:круг": срезает?}
+var _my_place := 0
+var _place_t := 0.0
+var jumps: Dictionary = {}      # автотест: id → прыжков
+var drifts: Dictionary = {}     # автотест: id → мини-турбо
+var drafts: Dictionary = {}     # автотест: id → рывков из потока
+var roller_hits := 0            # автотест
 
 
 func wins_needed() -> int:
@@ -159,6 +186,13 @@ func build_round(rnum: int, p_track: int) -> void:
 	_lane.clear()
 	_used.clear()
 	_tail.clear()
+	_ramp_roll.clear()
+	jumps.clear()
+	drifts.clear()
+	drafts.clear()
+	roller_hits = 0
+	clock = 0.0
+	_my_place = 0
 	boxes_on.clear()
 	for b in t["boxes"]:
 		boxes_on.append(true)
@@ -187,6 +221,10 @@ func _start_pos(i: int, n: int) -> Vector2:
 func _physics_process(delta: float) -> void:
 	if not on or game.mode != "duel":
 		return
+	if game.phase == game.Phase.FIGHT:
+		clock += delta
+	_check_ramps()
+	_place_feedback(delta)
 	# дроны летят у всех одинаково (за целью), попадание решает хост
 	for k in drones.keys():
 		var d: Dictionary = drones[k]
@@ -250,10 +288,11 @@ func _physics_process(delta: float) -> void:
 		elif tg.position.distance_to(d["pos"]) < 34.0:
 			rpc_drone_end.rpc(k, d["pos"])
 			_host_stun(d["target"], 1.3, d["owner"])
+	_host_rollers()
 	for k in mines.keys():
 		var m: Dictionary = mines[k]
 		for id in game.tanks:
-			if id == m["owner"] or game.tanks[id].dead:
+			if id == m["owner"] or game.tanks[id].dead or game.tanks[id].air_left > 0.0:
 				continue
 			if game.tanks[id].position.distance_to(m["pos"]) < MINE_R:
 				if game.autotest:
@@ -474,11 +513,87 @@ func _host_finish(id: int) -> void:
 		for i in st.size():
 			print("[racestat] ", JSON.stringify({"track": track, "place": i, "grid": _grid.get(st[i], -1), "cards": game.cards_taken.get(st[i], []), "used": _used.get(st[i], [])}))
 		print(tr("[race] %s финиш %d за %.1f с  %s") % [cur()["name"], id, _t0, " ".join(info)])
+		print("[racefun] %s jumps=%s drifts=%s drafts=%s rollers=%d" % [cur()["name"], jumps, drifts, drafts, roller_hits])
 	game.rpc_float.rpc(game.tanks[id].position + Vector2(0, -40), "ФИНИШ!", Color(1, 0.9, 0.3))
 	game.progress.give(id, "race_win")
 	if _tail.get(id, false):
 		game.progress.give(id, "race_tail")
 	game._host_finish_round(int(game.teams[id]))
+
+
+func ramps() -> Array:
+	return cur().get("ramps", [])
+
+
+func rollers() -> Array:
+	return cur().get("rollers", [])
+
+
+func roller_pos(i: int, at: float = -1.0) -> Vector2:
+	var r: Array = rollers()[i]
+	var tt := clock if at < 0.0 else at
+	return (r[0] as Vector2).lerp(r[1], 0.5 - 0.5 * cos(TAU * tt / float(r[2]) + float(r[3])))
+
+
+## Прыжки считает каждый у себя для всех танков: чужой танк в воздухе тоже должен выглядеть летящим.
+func _check_ramps() -> void:
+	for id in game.tanks:
+		var t: Node2D = game.tanks[id]
+		if t.dead or t.air_left > 0.0:
+			continue
+		var v: Vector2 = t.get_real_velocity() if t.is_local() else t._target_vel
+		for ri in ramps().size():
+			var rp: Array = ramps()[ri]
+			if not (rp[0] as Rect2).has_point(t.position):
+				continue
+			var dir := Vector2.RIGHT.rotated(float(rp[1]))
+			if v.dot(dir) < RAMP_MIN:
+				continue
+			t.start_air(AIR_T, dir * maxf(v.dot(dir), 150.0) * RAMP_KICK)
+			if t.is_local() and game.ai_driven(id) and int(rp[2]) >= 0:
+				ai_idx[id] = (int(rp[2]) + 1) % wps().size()   # бот срезал: точку объезда пропускаем
+			if game.autotest:
+				jumps[id] = int(jumps.get(id, 0)) + 1
+			break
+
+
+func _host_rollers() -> void:
+	for ri in rollers().size():
+		var p := roller_pos(ri)
+		var r: Array = rollers()[ri]
+		var along: Vector2 = ((r[1] as Vector2) - (r[0] as Vector2)).normalized()
+		for id in game.tanks:
+			var t: Node2D = game.tanks[id]
+			if t.dead or t.air_left > 0.0 or t.protect_left > 0.0:
+				continue
+			if t.position.distance_to(p) < ROLLER_R + t.radius:
+				var side: Vector2 = along if (t.position - p).dot(along) >= 0.0 else -along
+				game.rpc_status.rpc(id, 0.0, 0.0, 0.0, side * 600.0)
+				_host_stun(id, 1.0, 0)
+				if game.autotest:
+					roller_hits += 1
+					print("[raceroll] валун сбил %d" % id)
+
+
+## Обогнали — короткая надпись у своего танка; потеряли место — тоже (тихо).
+func _place_feedback(delta: float) -> void:
+	_place_t -= delta
+	if _place_t > 0.0 or game.phase != game.Phase.FIGHT:
+		return
+	_place_t = 0.4
+	var me := multiplayer.get_unique_id()
+	var t: Node2D = game.tanks.get(me)
+	if t == null or t.dead:
+		return
+	var pl := standing().find(me) + 1
+	if pl <= 0:
+		return
+	if _my_place > 0 and pl != _my_place and clock > 3.0:
+		var up := pl < _my_place
+		game.rpc_float(t.position + Vector2(0, -56), (tr("▲ %d-е место!") if up else tr("▼ %d-е место")) % pl, Color(0.55, 1.0, 0.55) if up else Color(1.0, 0.6, 0.5))
+		if up:
+			Sfx.play("card_pick", null, -10.0)
+	_my_place = pl
 
 
 ## Место в заезде: круги, чекпоинты, расстояние до следующего.
@@ -548,6 +663,9 @@ func ai_target(id: int, from: Vector2) -> Vector2:
 	if from.distance_to(w[i]) < REACH * 0.8:
 		i = (i + 1) % w.size()
 		ai_idx[id] = i
+	var ramp := _ramp_ahead(id, from, i)
+	if ramp != Vector2.INF:
+		return ramp
 	var p: Vector2 = _lane_point(id, i)
 	var box := _box_ahead(id, from, p)
 	if box != Vector2.INF:
@@ -564,6 +682,62 @@ func ai_target(id: int, from: Vector2) -> Vector2:
 	if from.distance_to(p) < REACH * 1.4:
 		p += (w[(i + 1) % w.size()] - p).normalized() * 50.0  # заранее доворачиваем к следующей точке
 	return p
+
+
+## Трамплин-срезка перед точкой объезда: бот по случаю (по сложности) едет на него вместо объезда.
+func _ramp_ahead(id: int, from: Vector2, i: int) -> Vector2:
+	for ri in ramps().size():
+		var rp: Array = ramps()[ri]
+		if int(rp[2]) != i:
+			continue
+		var dir := Vector2.RIGHT.rotated(float(rp[1]))
+		var r: Rect2 = rp[0]
+		var entry: Vector2 = r.get_center() - dir * (r.size.x * 0.5 + 10.0)
+		var d := from.distance_to(entry)
+		if d > 520.0 or (r.get_center() - from).dot(dir) < 0.0:
+			continue
+		var key := "%d:%d" % [ri, int(lap.get(id, 0))]
+		if not _ramp_roll.has(id):
+			_ramp_roll[id] = {}
+		if not _ramp_roll[id].has(key):
+			_ramp_roll[id][key] = randf() < RAMP_TAKE[clampi(game.bot_skill, 0, 2)]
+		if not _ramp_roll[id][key] or not _open_way(from, entry, BOT_R):
+			continue
+		# подъезжаем к началу трамплина, а уже рядом — целимся вдоль стрелки, чтобы взлететь
+		return entry + dir * 200.0 if d < 90.0 or (from - entry).dot(dir) > -20.0 else entry
+	return Vector2.INF
+
+
+## Валун скоро пересечёт путь: заметит ли бот (по случаю, как мины) — тогда притормаживает.
+func ai_roller_brake(t: Node2D) -> bool:
+	var fwd := Vector2.RIGHT.rotated(t.rotation)
+	for ri in rollers().size():
+		var r: Array = rollers()[ri]
+		var a: Vector2 = r[0]
+		var b: Vector2 = r[1]
+		# точка, где путь бота пересекает линию валуна
+		var ahead := 0.0
+		var hit := false
+		for k in range(1, 9):
+			ahead = k * 30.0
+			var q: Vector2 = t.position + fwd * ahead
+			if Geometry2D.get_closest_point_to_segment(q, a, b).distance_to(q) < 30.0:
+				hit = true
+				break
+		if not hit:
+			continue
+		var cross: Vector2 = t.position + fwd * ahead
+		var eta := ahead / maxf(60.0, t.get_real_velocity().length())
+		if roller_pos(ri, clock + eta).distance_to(cross) > ROLLER_R + t.radius + 40.0:
+			continue
+		var key := "R%d:%d" % [ri, int((clock + float(r[3]) * float(r[2]) / TAU) / float(r[2]) * 2.0)]
+		if not _dodge.has(t.peer_id):
+			_dodge[t.peer_id] = {}
+		if not _dodge[t.peer_id].has(key):
+			_dodge[t.peer_id][key] = 1 if randf() < MINE_DODGE[clampi(game.bot_skill, 0, 2)] else 0
+		if _dodge[t.peer_id][key] == 1:
+			return true
+	return false
 
 
 ## У каждого бота своя полоса: по одной линии все ехали паровозиком, и капсулы доставались только первому.
@@ -747,8 +921,11 @@ func hud_text() -> String:
 ## Подпись к предмету, который сработает следующим.
 func item_text() -> String:
 	var h: Array = held.get(multiplayer.get_unique_id(), [])
+	var t: Node2D = game.tanks.get(multiplayer.get_unique_id())
+	if t != null and t.drifting:
+		return tr("Занос: %s") % ["…", "●○○", "●●○", "●●●"][t.drift_level()]
 	if h.is_empty():
-		return tr("Предмет: нет — подберите капсулу")
+		return game.ControlsScript.kt("Нет предмета · Shift в повороте — занос")
 	return game.ControlsScript.kt("ЛКМ / E — %s") % tr(ITEMS[h[0]][0])
 
 
@@ -763,7 +940,7 @@ func _curb(r: Rect2) -> void:
 	var x := r.position.x
 	while x < r.end.x:
 		var wdt := minf(step, r.end.x - x)
-		var c := Color("d8443a") if k % 2 == 0 else Color("f2f2f2")
+		var c := Art.tone("d8443a") if k % 2 == 0 else Art.tone("f2f2f2")
 		draw_rect(Rect2(x, r.position.y, wdt, 9), c)
 		draw_rect(Rect2(x, r.end.y - 9, wdt, 9), c)
 		x += step
@@ -772,11 +949,51 @@ func _curb(r: Rect2) -> void:
 	var y := r.position.y
 	while y < r.end.y:
 		var hgt := minf(step, r.end.y - y)
-		var c2 := Color("d8443a") if k % 2 == 0 else Color("f2f2f2")
+		var c2 := Art.tone("d8443a") if k % 2 == 0 else Art.tone("f2f2f2")
 		draw_rect(Rect2(r.position.x, y, 9, hgt), c2)
 		draw_rect(Rect2(r.end.x - 9, y, 9, hgt), c2)
 		y += step
 		k += 1
+
+
+## Газон внутри трассы: полосы покоса, деревья, покрышки по углам, трибуна со зрителями — чтобы не было пустого зелёного поля.
+func _infield(r: Rect2) -> void:
+	var inner := r.grow(-24)
+	var stripe := 90.0
+	var k := 0
+	var x := inner.position.x
+	while x < inner.end.x:
+		if k % 2 == 0:
+			draw_rect(Rect2(x, inner.position.y, minf(stripe, inner.end.x - x), inner.size.y), Art.tone("427a45"))
+		x += stripe
+		k += 1
+	# трибуна у верхнего края
+	var stand := Rect2(inner.position.x + inner.size.x * 0.2, inner.position.y + 20, inner.size.x * 0.6, 70)
+	draw_rect(stand, Art.tone("5a5f6b"))
+	for row in 3:
+		draw_rect(Rect2(stand.position.x, stand.position.y + row * 23, stand.size.x, 3), Art.tone("3e424b"))
+	var rr := RandomNumberGenerator.new()
+	rr.seed = int(r.position.x * 13 + r.position.y * 7)
+	var cols := [Color("ff6b6b"), Color("ffd84a"), Color("5ec8ff"), Color("f2f2f2"), Color("a3ff6b"), Color("ff8a3d")]
+	var now := Time.get_ticks_msec() / 1000.0
+	var cx := stand.position.x + 8.0
+	while cx < stand.end.x - 8.0:
+		for row in 3:
+			var jump := maxf(0.0, sin(now * 6.0 + cx * 0.05 + row)) * 3.0
+			draw_circle(Vector2(cx + rr.randf_range(-3, 3), stand.position.y + 12 + row * 23 - jump), 5.0, cols[rr.randi() % cols.size()])
+		cx += 14.0
+	# покрышки по углам
+	for c in [inner.position + Vector2(30, 30), Vector2(inner.end.x - 30, inner.position.y + 30), inner.end - Vector2(30, 30), Vector2(inner.position.x + 30, inner.end.y - 30)]:
+		for j in 3:
+			var tp: Vector2 = c + Vector2(j * 18 - 18, 0)
+			draw_circle(tp, 10.0, Art.tone("1d1f24"))
+			draw_circle(tp, 4.0, Art.tone("3a3d44"))
+	# деревья
+	for i in int(inner.get_area() / 90000.0):
+		var tp2 := Vector2(rr.randf_range(inner.position.x + 60, inner.end.x - 60), rr.randf_range(inner.position.y + 130, inner.end.y - 60))
+		draw_circle(tp2 + Vector2(6, 8), 26.0, Color(0, 0, 0, 0.2))
+		draw_circle(tp2, 26.0, Art.tone("2d6a34"))
+		draw_circle(tp2 + Vector2(-7, -7), 14.0, Art.tone("3f8a45"))
 
 
 func _draw() -> void:
@@ -786,22 +1003,22 @@ func _draw() -> void:
 	var w := wps()
 	var sz: Vector2 = t["size"]
 	var now := Time.get_ticks_msec() / 1000.0
-	draw_rect(Rect2(Vector2.ZERO, sz), Color("3a3d44"))
+	draw_rect(Rect2(Vector2.ZERO, sz), Art.tone("3a3d44"))
 	# покрытия
 	for r in t["mud"]:
-		draw_rect(r, Color("6b4a2b"))
+		draw_rect(r, Art.tone("6b4a2b"))
 		var rr := RandomNumberGenerator.new()
 		rr.seed = int(r.position.x * 7 + r.position.y)
 		for i in int(r.get_area() / 1800.0):
-			draw_circle(r.position + Vector2(rr.randf() * r.size.x, rr.randf() * r.size.y), rr.randf_range(4, 10), Color("543820"))
+			draw_circle(r.position + Vector2(rr.randf() * r.size.x, rr.randf() * r.size.y), rr.randf_range(4, 10), Art.tone("543820"))
 	for r in t["ice"]:
-		draw_rect(r, Color("a9d8ee"))
+		draw_rect(r, Art.tone("a9d8ee"))
 		for i in int(r.size.x / 70.0):
 			var x0: float = r.position.x + 20 + i * 70
 			draw_line(Vector2(x0, r.position.y + 10), Vector2(x0 + 40, r.position.y + r.size.y * 0.4), Color(1, 1, 1, 0.5), 2.0)
 	for pd in t["pads"]:
 		var pr: Rect2 = pd[0]
-		draw_rect(pr, Color("2a2f3a"))
+		draw_rect(pr, Art.tone("2a2f3a"))
 		var dir := Vector2.RIGHT.rotated(float(pd[1]))
 		var ph := fmod(now * 2.0, 1.0)
 		for j in 3:
@@ -811,9 +1028,11 @@ func _draw() -> void:
 			draw_polyline(PackedVector2Array([cc - dir * 10 + o, cc + dir * 12, cc - dir * 10 - o]), Color(1.0, 0.8, 0.2, a), 6.0)
 	# газон внутри ограждений
 	for r in t["walls"]:
-		draw_rect(r, Color("2f5a33"))
+		draw_rect(r, Art.tone("2f5a33"))
 		if r.size.x > 40 and r.size.y > 40:
-			draw_rect(r.grow(-9), Color("3c6e3f"))
+			draw_rect(r.grow(-9), Art.tone("3c6e3f"))
+		if r.get_area() > 100000.0:
+			_infield(r)
 		_curb(r)
 	# пунктир по середине трассы
 	for i in w.size():
@@ -829,6 +1048,34 @@ func _draw() -> void:
 		for j in 2:
 			var c := Color(0.95, 0.95, 0.95, 0.8) if (i + j) % 2 == 0 else Color(0.08, 0.08, 0.1, 0.8)
 			draw_rect(Rect2(f.x - 20 + j * 20, 20 + i * 20, 20, 20), c)
+	# трамплины: светлая плита со стрелками
+	for rp in ramps():
+		var rr2: Rect2 = rp[0]
+		var rd := Vector2.RIGHT.rotated(float(rp[1]))
+		var c0 := rr2.get_center()
+		var hw := rr2.size.length() * 0.36
+		var o2 := rd.orthogonal() * hw
+		var plate := PackedVector2Array([c0 - rd * hw + o2, c0 + rd * hw + o2, c0 + rd * hw - o2, c0 - rd * hw - o2])
+		draw_colored_polygon(plate, Art.tone("6f7685"))
+		draw_colored_polygon(PackedVector2Array([c0 + rd * hw * 0.55 + o2, c0 + rd * hw + o2, c0 + rd * hw - o2, c0 + rd * hw * 0.55 - o2]), Art.tone("9aa3b5"))
+		plate.append(plate[0])
+		draw_polyline(plate, Art.tone("ffd84a"), 3.0)
+		for j in 2:
+			var cc2: Vector2 = c0 + rd * (-14.0 + 22.0 * j)
+			draw_polyline(PackedVector2Array([cc2 - rd * 8 + rd.orthogonal() * 14, cc2 + rd * 8, cc2 - rd * 8 - rd.orthogonal() * 14]), Color(1, 1, 1, 0.85), 4.0)
+	# катящиеся валуны: колея и сам валун с шипами
+	for ri in rollers().size():
+		var r3: Array = rollers()[ri]
+		draw_line(r3[0], r3[1], Color(0, 0, 0, 0.25), ROLLER_R * 2.0)
+		var rpp := roller_pos(ri)
+		var ang := (rpp - (r3[0] as Vector2)).length() / ROLLER_R
+		draw_circle(rpp + Vector2(5, 7), ROLLER_R, Color(0, 0, 0, 0.35))
+		for k in 8:
+			var sd := Vector2.RIGHT.rotated(ang + k * TAU / 8.0)
+			draw_colored_polygon(PackedVector2Array([rpp + sd * (ROLLER_R + 8.0), rpp + sd.rotated(0.3) * ROLLER_R * 0.8, rpp + sd.rotated(-0.3) * ROLLER_R * 0.8]), Art.tone("4a4038"))
+		draw_circle(rpp, ROLLER_R, Art.tone("8a7560"))
+		draw_arc(rpp, ROLLER_R, 0, TAU, 24, Art.tone("3a3028"), 3.0)
+		draw_line(rpp - Vector2.RIGHT.rotated(ang) * ROLLER_R * 0.8, rpp + Vector2.RIGHT.rotated(ang) * ROLLER_R * 0.8, Art.tone("5e4e3e"), 4.0)
 	# капсулы
 	var boxes: Array = t["boxes"]
 	for bi in boxes.size():

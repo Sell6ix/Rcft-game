@@ -25,7 +25,7 @@ func _draw() -> void:
 	var ab := str(t.st.get("ability", "block"))
 	if not Cards.ABILITIES.has(ab):
 		return
-	var full: float = float(Cards.ABILITIES[ab][1]) * float(t.st.get("ab_cd_mult", 1.0))
+	var full: float = Cards.ability_cooldown(t.st, ab)
 	var k: float = 1.0 - clampf(t.ability_cd / maxf(full, 0.01), 0.0, 1.0)
 	var ready: bool = t.ability_cd <= 0.0
 	var r := Rect2(Vector2.ZERO, size)

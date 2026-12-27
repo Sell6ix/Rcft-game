@@ -65,7 +65,7 @@ func rpc_respawn(id: int, pos: Vector2, rot: float) -> void:
 		return
 	game.clear_effects(id)
 	var t: Node2D = game.tanks[id]
-	t.reset_state(game.stats[id], pos, rot)   # «Феникс» остаётся потраченным: он раз за раунд
+	t.reset_state(game.stats[id], pos, rot)
 	t.protect_left = PROTECT
 	t.reset_physics_interpolation()
 	game.spawn_fx(pos, 40.0, t.color, 0.35, false)

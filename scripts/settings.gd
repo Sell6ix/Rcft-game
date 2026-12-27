@@ -26,11 +26,14 @@ func _ready() -> void:
 	var col := VBoxContainer.new()
 	col.anchor_left = 0.5
 	col.anchor_right = 0.5
-	col.anchor_bottom = 1.0
+	# высота окна не больше 660: на высоких экранах не остаётся пустой простыни
+	col.anchor_top = 0.5
+	col.anchor_bottom = 0.5
 	col.offset_left = -520
 	col.offset_right = 520
-	col.offset_top = 24
-	col.offset_bottom = -20
+	col.offset_top = -330
+	col.offset_bottom = 330
+	col.grow_vertical = Control.GROW_DIRECTION_BOTH
 	col.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	col.add_theme_constant_override("separation", 14)
 	add_child(col)
@@ -138,6 +141,9 @@ func _ready() -> void:
 	grid2.add_theme_constant_override("h_separation", 10)
 	grid2.add_theme_constant_override("v_separation", 8)
 	gfx.add_child(grid2)
+	gb.call(grid2, "style", func() -> void:
+		var ids: Array = game.GarageScript.STYLES.map(func(e): return e[0])
+		game.set_gfx_style(ids[(ids.find(Profile.gfx_style) + 1) % ids.size()]))
 	gb.call(grid2, "fx", func() -> void: Profile.fx_low = not Profile.fx_low)
 	gb.call(grid2, "shake", func() -> void: Profile.shake_on = not Profile.shake_on)
 	gb.call(grid2, "killcam", func() -> void: Profile.killcam_on = not Profile.killcam_on)
@@ -265,6 +271,10 @@ func _refresh() -> void:
 	_gfx["lang"].auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_gfx["fps"].text = tr("Лимит FPS: %s") % (tr("нет") if Profile.fps_cap == 0 else str(Profile.fps_cap))
 	_gfx["vsync"].text = tr("Верт. синхр.: %s") % on.call(Profile.vsync)
+	for st in game.GarageScript.STYLES:
+		if st[0] == Profile.gfx_style:
+			_gfx["style"].text = tr("Графика: %s") % tr(st[1]).to_lower()
+	_gfx["style"].disabled = game.phase != game.Phase.MENU   # посреди боя карта осталась бы в старом стиле
 	_gfx["fx"].text = tr("Эффекты: %s") % (tr("простые") if Profile.fx_low else tr("полные"))
 	_gfx["shake"].text = tr("Тряска экрана: %s") % on.call(Profile.shake_on)
 	_gfx["showfps"].text = tr("Счётчик FPS: %s") % on.call(Profile.show_fps)

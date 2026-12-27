@@ -34,6 +34,7 @@ func reset(p_ids: Array) -> void:
 	streak.clear()
 	best_streak.clear()
 	data = {}
+	game.match_winners = []
 
 
 ## Счёт матча перед перезапуском раунда…
