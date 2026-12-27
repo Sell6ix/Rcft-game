@@ -4,6 +4,7 @@ extends CharacterBody2D
 ## В режиме «Арена» танк растёт с уровнем и тянет за собой вагоны-турели.
 
 const Look := preload("res://scripts/look.gd")
+const BossFlat := preload("res://scripts/boss_flat.gd")
 const PalScript := preload("res://scripts/look_pal.gd")
 const BASE_RADIUS := 18.0
 const WAGON_SPACING := 30.0
@@ -269,6 +270,9 @@ func _record_tracks() -> void:
 		return
 	if position.distance_to(_last_track) < 8.0:
 		return
+	if game.mode == "arena" and (game.arena.boss.is_fake(peer_id) or game.arena.boss.hidden(peer_id)):
+		_last_track = position   # двойник «Миража» следов не оставляет — по этому его и узнают
+		return
 	if game.live.belt_at(position) != Vector2.ZERO:
 		_last_track = position   # на ленте следов не остаётся
 		return
@@ -315,6 +319,9 @@ func _update_wagons() -> void:
 
 
 func _local_control(delta: float) -> void:
+	if use_ai and game.mode == "arena" and game.arena.boss.drive(self, delta):
+		_send_sync()
+		return
 	var fwd := 0.0
 	var turn := 0.0
 	var want_fire := false
@@ -445,6 +452,10 @@ func _local_control(delta: float) -> void:
 	if game.can_act():
 		_wagons_fire(delta)
 
+	_send_sync()
+
+
+func _send_sync() -> void:
 	_sync_flip = not _sync_flip
 	if _sync_flip:
 		# номер = время процесса отправителя: растёт всегда, даже если танк пересоздан в новом раунде
@@ -913,6 +924,8 @@ func is_blazing() -> bool:
 # ---------- Отрисовка ----------
 
 func _draw() -> void:
+	if not dead and game != null and game.mode == "arena" and game.arena.boss.hidden(peer_id):
+		return   # босс под землёй: холмик и трещины рисует boss_canvas.gd
 	if not (game != null and game.race.on and game.mode == "duel") or dead:
 		_draw_body()
 		return
@@ -950,6 +963,12 @@ func _draw_race_fx() -> void:
 				draw_line(Vector2(x0, y), Vector2(x0 - 34.0 - k * 6.0, y), Color(0.85, 0.95, 1.0, a * (1.0 - k * 0.25)), 2.0)
 
 
+func _boss_kind() -> String:
+	if game == null or game.mode != "arena":
+		return ""
+	return str(game.arena.boss.info[peer_id]["kind"]) if game.arena.boss.owns(peer_id) else str(game.arena.bosses.get(peer_id, ""))
+
+
 func _draw_body() -> void:
 	var body_col := color if hit_flash <= 0.0 else Color.WHITE
 	if dead:
@@ -978,7 +997,11 @@ func _draw_body() -> void:
 		draw_circle(Vector2(-31, -14), 3.0 + randf() * 2.0, Color(exc, 0.45))
 		draw_circle(Vector2(-31, 14), 3.0 + randf() * 2.0, Color(exc, 0.45))
 	if not Art.enabled():
-		if int(st.get("emplacement", 0)) > 0:
+		var bk: String = _boss_kind()
+		if BossFlat.has(bk) and not dead:
+			var bs: Node = game.arena.boss
+			BossFlat.draw(self, bk, body_col, turret_angle - rotation, int(bs.info[peer_id]["phase"]) if bs.owns(peer_id) else 0, not bs.is_fake(peer_id), Transform2D(0.0, Vector2(size_k, size_k), 0.0, Vector2.ZERO), rotation)
+		elif int(st.get("emplacement", 0)) > 0:
 			_draw_emplacement(body_col)
 			draw_circle(Vector2.ZERO, 11, body_col.darkened(0.15))
 			draw_line(Vector2.ZERO, Vector2.RIGHT.rotated(turret_angle - rotation) * 30.0, body_col.darkened(0.45), 7.0)
@@ -1031,8 +1054,11 @@ func _draw_body() -> void:
 		draw_arc(Vector2.ZERO, 36.0 * size_k, 0, TAU, 36, Color(0.85, 1.0, 1.0, 0.95), 4.0)
 	var maxhp := float(st["max_hp"])
 	var w := 46.0
+	var hpk := clampf(hp / maxhp, 0, 1)
+	if game != null and game.mode == "arena":
+		hpk = game.arena.boss.hp_share(peer_id, hpk)
 	draw_rect(Rect2(-w / 2, top, w, 6), Color(0, 0, 0, 0.6))
-	draw_rect(Rect2(-w / 2, top, w * clampf(hp / maxhp, 0, 1), 6), color.lightened(0.1))
+	draw_rect(Rect2(-w / 2, top, w * hpk, 6), color.lightened(0.1))
 	if poisoned and poison_pending > 0.0:
 		# «обречённое» здоровье: столько ещё снимет яд; полоски видны и без различения цветов
 		var hx := w * clampf(hp / maxhp, 0, 1)
@@ -1159,9 +1185,15 @@ func _draw_sprites(body_col: Color) -> void:
 	var boss_kind: String = str(game.arena.bosses.get(peer_id, "")) if game.mode == "arena" else ""
 	var opt := {}   # спрайты босса, класса, турели и малыша важнее своих корпуса и башни: по ним узнают противника
 	if boss_kind != "":
-		opt = {"hull": Art.part_or("hull_boss_" + boss_kind, "hull"), "turret": Art.part_or("turret_boss_" + boss_kind, "turret")}
+		var bs: Node = game.arena.boss
+		var bh: String = bs.part(peer_id, "hull") if bs.owns(peer_id) else "hull_boss_" + boss_kind
+		opt = {"hull": Art.part_or(bh, "hull"), "turret": Art.part_or("turret_boss_" + boss_kind, "turret"), "no_shadow": bs.is_fake(peer_id)}
+	elif game.mode == "arena" and game.arena.boss.owns(peer_id):
+		opt = {"hull": Art.part_or("hull_boss_pylon", "hull_emplacement"), "turret": Art.part_or("turret_boss_pylon", "turret_emplacement"), "plain": true}
 	elif cls != "":
 		opt = class_parts(cls)
+	if int(st.get("nest", 0)) > 0:   # гнездо «Похода»: неподвижная Матка
+		opt = {"hull": Art.part_or("hull_boss_hive", "hull"), "turret": Art.part_or("turret_boss_hive", "turret")}
 	if int(st.get("emplacement", 0)) > 0:
 		opt["plain"] = true
 		if Art.has_part("hull_emplacement"):

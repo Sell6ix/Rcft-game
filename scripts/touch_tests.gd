@@ -2,7 +2,7 @@ extends Node
 ## Проверка управления пальцами (--touch --touch-test или --touch-test=имя,имя): играем только касаниями,
 ## мышь и клавиатура не используются. Код выхода 1, если что-то не сошлось. --touch-shots — снимки в /tmp/touch.
 
-const PARTS := {"menus": -1, "duel": 3, "arena": 1, "poly": 5, "siege": 6, "race": 7, "football": 8, "cannon": 10, "coop": 2, "teams": 4}
+const PARTS := {"menus": -1, "duel": 3, "arena": 1, "poly": 5, "siege": 6, "race": 7, "gp": 7, "tt": 7, "trek": 11, "football": 8, "cannon": 10, "coop": 2, "teams": 4}
 
 var game: Node
 var only := ""
@@ -112,6 +112,11 @@ func run() -> void:
 
 
 func _menus() -> void:
+	var keyed: Array = []
+	for c in Cards.CARDS + Cards.TREK_ITEMS + Cards.SYNERGIES + Cards.CLASSES + Cards.POLY_CLASSES:
+		if _has_keys(game.ControlsScript.kt(Cards.desc(c["id"]))):
+			keyed.append(c["id"])
+	ok("карточки: описания без клавиш", keyed.is_empty(), str(keyed))
 	ok("меню: касание — мышь", Input.emulate_mouse_from_touch)
 	await tap_on(game.ip_panel.get_parent().find_children("*", "Button", true, false).filter(func(b): return b.text == "Настройки" and b.is_visible_in_tree())[0])
 	ok("настройки открылись касанием", game.settings_panel.visible)
@@ -149,8 +154,11 @@ func _menus() -> void:
 
 
 func _mode(part: String, mi: int) -> void:
+	if mi == 7:
+		game.race_kind = {"gp": 0, "race": 1, "tt": 2}[part]
 	game._open_mode_setup(mi)
 	await wait(0.2)
+	await shot(part + "_setup")
 	await tap_on(game.setup_play_btn)
 	ok(part + ": «Играть» касанием", await until(func(): return game.phase != game.Phase.MENU))
 	await wait(0.4)
@@ -163,16 +171,22 @@ func _mode(part: String, mi: int) -> void:
 			ok(part + ": подсказка закрылась", await until(func(): return not is_instance_valid(game.hint_panel) or game.hint_panel.is_queued_for_deletion(), 1.0))
 	if part == "siege":
 		await _siege_build()
+	if part == "trek":
+		await _trek_road()
 	ok(part + ": бой начался", await until(func(): return game.phase == game.Phase.FIGHT, 60.0))
 	await wait(0.2)
 	ok(part + ": касание больше не мышь", not Input.emulate_mouse_from_touch)
 	match part:
 		"cannon": await _cannon()
-		"race": await _race()
+		"race", "gp", "tt": await _race()
 		_: await _drive_and_fire(part)
 	if part == "poly":
 		await _poly()
 	await _pause(part)
+	match part:
+		"gp": await _gp_end()
+		"tt": await _tt_end()
+		"trek": await _trek_boss()
 
 
 func _has_keys(t: String) -> bool:
@@ -241,6 +255,124 @@ func _race() -> void:
 	game.race.held[1] = ["nitro"]
 	await tap(at("item"), 1)
 	ok("race: предмет с кнопки", await until(func(): return game.race.held.get(1, []).is_empty(), 1.0), str(held))
+
+
+## Взять первую карточку: касание выбирает, кнопка «Взять» берёт.
+func _take_card() -> bool:
+	if not await until(func(): return game.card_screen_open() and game._cs_ready, 6.0):
+		return false
+	await tap_on(game.pick_row.get_child(0))
+	await until(func(): return game.pick_confirm.visible, 1.0)
+	await tap_on(game.pick_confirm)
+	return true
+
+
+func _gp_end() -> void:
+	var r: Node = game.race
+	game.round_num = r.gp_tracks() - 1
+	for id in game.tanks:
+		r._gp_finish(id)
+	ok("gp: таблица после заезда", await until(func(): return r._gp_panel != null and r._gp_panel.visible, 4.0))
+	await wait(0.4)
+	await shot("gp_table")
+	if await until(func(): return game.card_screen_open() and game._cs_ready, 12.0):
+		await shot("gp_cards")
+		ok("gp: подсказка к карточкам без клавиш", not _has_keys(game.pick_hint.text), game.pick_hint.text)
+		await _take_card()
+	ok("gp: следующая трасса", await until(func(): return game.phase == game.Phase.FIGHT, 40.0))
+	for id in game.tanks:
+		r._gp_finish(id)
+	ok("gp: кубок", await until(func(): return game.over_panel.visible, 12.0))
+	await wait(0.6)
+	ok("gp: на итогах касание — мышь", Input.emulate_mouse_from_touch)
+	await shot("gp_cup")
+	T().go_back()
+
+
+func _tt_end() -> void:
+	ok("tt: подпись без клавиш", not _has_keys(game.race.item_text()), game.race.item_text())
+	game.race._host_finish(1)
+	await wait(0.5)
+	await shot("tt_end")
+	ok("tt: новая попытка", await until(func(): return game.phase == game.Phase.FIGHT, 20.0))
+
+
+## Поход до первого боя: карточки, карта, чтение дальней остановки — всё касаниями.
+func _trek_road() -> void:
+	var t: Node = game.arena.trek
+	var v: Control = t.view
+	await shot("trek_kit")
+	var end := Time.get_ticks_msec() + 25000
+	while t.stage == "pick" and Time.get_ticks_msec() < end:
+		await _take_card()
+		await wait(0.2)
+	ok("trek: карточки взяты, открылась карта", t.stage == "map")
+	await wait(0.3)
+	ok("trek: на карте касание — мышь", Input.emulate_mouse_from_touch)
+	v._sel = -1
+	v._refresh_info()
+	ok("trek: подсказка без клавиш", not _has_keys(v._hint.text) and not v._hint.text.contains("Наведите"), v._hint.text)
+	await tap_on(v._nodes["2/0"])
+	await wait(0.1)
+	var far: String = v._info.text
+	ok("trek: дальняя остановка рассказывает о себе", far == v.describe(t.rows[2][0])[0] and v._go.disabled, far)
+	await shot("trek_far")
+	t.rows[0][t.options()[0]] = {"k": "shop", "v": "", "to": t.rows[0][t.options()[0]]["to"]}
+	var c: int = t.options()[0]
+	await tap_on(v._nodes["0/%d" % c])
+	await wait(0.1)
+	ok("trek: остановка выбрана", v._sel == c and not v._go.disabled and t.stage == "map")
+	await shot("trek_map")
+	await tap_on(v._go)
+	ok("trek: «В путь» — магазин", await until(func(): return t.stage == "shop", 3.0))
+	t.parts[1] = 60
+	t._send()
+	await wait(0.3)
+	await shot("trek_shop")
+	var b: Button = v._shop.get_children().filter(func(x): return x is Button and x.has_meta("item") and not x.disabled)[0]
+	await tap_on(b)
+	ok("trek: покупка касанием", await until(func(): return t.parts[1] < 60, 1.0), str(t.parts[1]))
+	await tap_on(v._go)
+	ok("trek: «Готово» — снова карта", await until(func(): return t.stage == "map", 3.0))
+	c = t.options()[0]
+	t.rows[1][c]["k"] = "fight"
+	t.rows[1][c]["v"] = "nests"
+	await tap_on(v._nodes["1/%d" % c])
+	await wait(0.1)
+	await tap_on(v._nodes["1/%d" % c])
+	ok("trek: второе касание — в бой", await until(func(): return t.stage == "fight", 3.0))
+
+
+func _trek_boss() -> void:
+	var t: Node = game.arena.trek
+	t.stage = "map"
+	t.row = t.rows.size() - 2
+	t.col = 0
+	t._send()
+	await wait(0.4)
+	await shot("trek_mapend")
+	await tap_on(t.view._nodes["%d/0" % (t.rows.size() - 1)])
+	await wait(0.1)
+	await tap_on(t.view._go)
+	ok("trek: бой с боссом", await until(func(): return t.stage == "fight" and game.phase == game.Phase.FIGHT, 12.0))
+	me().protect_left = 999.0
+	await finger(0, home(false), true)
+	await slide(0, home(false) + Vector2(60, 40))
+	await wait(4.0)
+	await shot("trek_boss")
+	await finger(0, home(false), false)
+	t.spares = 0
+	me().protect_left = 0.0
+	me().block_left = 0.0
+	me().shield_left = 0
+	game.host_damage(1, 99999.0, 1, true)
+	ok("trek: итоги похода", await until(func(): return game.over_panel.visible, 15.0))
+	await wait(0.6)
+	await shot("trek_over")
+	ok("trek: на итогах касание — мышь", Input.emulate_mouse_from_touch)
+	T().go_back()
+	await wait(0.2)
+	ok("trek: «Назад» закрывает таблицу итогов", not game.recap_panel.visible)
 
 
 func _poly() -> void:

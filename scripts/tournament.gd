@@ -18,7 +18,7 @@ const UiFit := preload("res://scripts/ui_fit.gd")
 const ModeCardScript := preload("res://scripts/mode_card.gd")
 const RouletteScript := preload("res://scripts/roulette.gd")
 
-## Номера режимов в main.MENU_MODES. «Оборона» (3-я) общая на всех, «Дуэль» вдвоём — то же, что «Раунды».
+## Номера режимов в main.MENU_MODES. «Оборона» и «Поход» общие на всех, «Дуэль» вдвоём — то же, что «Раунды».
 const FFA := 0
 const ARENA := 1
 const TEAMS := 4

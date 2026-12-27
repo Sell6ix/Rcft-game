@@ -77,7 +77,7 @@ static func frame(panel: Control, fixed := false) -> Control:
 	col.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	col.grow_vertical = Control.GROW_DIRECTION_BOTH
 	if fixed:
-		# окно целиком 1280×720 по центру (killcam, баг-репорт): внутри ничего не тянется
+		# окно целиком 1280×720 по центру (баг-репорт): внутри ничего не тянется
 		col.anchor_top = 0.5
 		col.anchor_bottom = 0.5
 		col.offset_top = -BASE.y * 0.5

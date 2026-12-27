@@ -184,6 +184,7 @@ func _mode_name() -> String:
 		return "Раунды" if game.is_ffa() else ("2 на 2" if game.players.size() > 2 else "Дуэль")
 	match str(game.arena.submode):
 		"coop": return "Оборона"
+		"trek": return "Поход"
 		"poly": return "Полигон"
 		"siege": return "Штурм"
 	return "Арена"

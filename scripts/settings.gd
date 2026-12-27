@@ -146,7 +146,6 @@ func _ready() -> void:
 		game.set_gfx_style(ids[(ids.find(Profile.gfx_style) + 1) % ids.size()]))
 	gb.call(grid2, "fx", func() -> void: Profile.fx_low = not Profile.fx_low)
 	gb.call(grid2, "shake", func() -> void: Profile.shake_on = not Profile.shake_on)
-	gb.call(grid2, "killcam", func() -> void: Profile.killcam_on = not Profile.killcam_on)
 	gb.call(grid2, "cb", func() -> void: Profile.colorblind = not Profile.colorblind)
 	# --- Управление ---
 	var ctl: VBoxContainer = add_page.call("Управление")
@@ -278,7 +277,6 @@ func _refresh() -> void:
 	_gfx["fx"].text = tr("Эффекты: %s") % (tr("простые") if Profile.fx_low else tr("полные"))
 	_gfx["shake"].text = tr("Тряска экрана: %s") % on.call(Profile.shake_on)
 	_gfx["showfps"].text = tr("Счётчик FPS: %s") % on.call(Profile.show_fps)
-	_gfx["killcam"].text = tr("Повтор гибели: %s") % on.call(Profile.killcam_on)
 	_gfx["emotes"].text = tr("Показывать фразы: %s") % on.call(Profile.emotes_on)
 	_gfx["cb"].text = tr("Для дальтоников: %s") % on.call(Profile.colorblind)
 	_gfx["cb"].tooltip_text = tr("Цвета, различимые при любом типе дальтонизма, значки-фигуры над танками\nи обводка у вражеских снарядов")
