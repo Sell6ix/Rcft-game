@@ -548,7 +548,6 @@
  "2 на 2: союзники не ранят друг друга. Проигравшая команда берёт карточки.\nДержитесь вместе и прикрывайте напарника. Колёсико мыши (G) — метка: нажать — «Сюда/Враг», держать — меню.": "2 vs 2: allies don't hurt each other. The losing team takes cards.\nStick together and cover your teammate. Mouse wheel (G) — ping: tap — «Here/Enemy», hold — menu.",
  "«Арена»: собирайте жёлтую энергию — растёт уровень, за уровни копятся карточки (выбор — Tab или после гибели).\nНа 5-м уровне — класс. Shift — ускорение за энергию. У лидера корона: за него больше очков.": "«Arena»: collect yellow energy to level up, levels give cards (pick — Tab or after death).\nAt level 5 — a class. Shift — boost for energy. The leader wears a crown: more points for them.",
  "«Оборона»: вместе против волн врагов. После каждой волны все берут карточку, павшие возвращаются.\nКаждая 5-я волна — босс, за него трофей-способность. Колёсико мыши (G) — метка для союзников.": "«Defense»: together against waves of enemies. After each wave everyone takes a card, the fallen return.\nEvery 5th wave is a boss with an ability trophy. Mouse wheel (G) — ping for allies.",
- "«Гонки»: проезжайте чекпоинты по порядку (жёлтое кольцо и стрелка у танка) — первый на финише выигрывает заезд.\nСтрельбы нет: подбирайте капсулы с предметами и применяйте их ЛКМ или E (нитро, дрон, ЭМИ-мина, щит…). Отстающим выпадают предметы сильнее. Грязь тормозит, на льду заносит, жёлтые стрелки ускоряют.": "«Racing»: drive through checkpoints in order (yellow ring and arrow by the tank) — first to finish wins the race.\nNo shooting: pick up item capsules and use them with LMB or E (nitro, drone, EMP mine, shield…). Those behind get stronger items. Mud slows, ice slides, yellow arrows boost.",
  "«Штурм»: сейчас стройка. Выберите внизу постройку и ставьте ЛКМ на своей базе (ПКМ или R — повернуть стену).\n«Улучшить танк» — карточка до конца матча. В бою везите вражеский флаг к себе на базу; монеты копятся до следующей стройки. Свои стены пропускают своих. Колёсико (G) — метка союзникам.": "«Siege»: build phase now. Pick a structure below and place it with LMB on your base (RMB or R — rotate wall).\n«Upgrade tank» — a card until the match ends. In battle carry the enemy flag to your base; coins carry over to the next build. Your walls let your team through. Wheel (G) — ping for allies.",
  "Понятно": "Got it",
  "Задания дня %d/3 · достижения": "Daily quests %d/3 · achievements",
@@ -1427,5 +1426,10 @@
  "Игроки %d/%d": "Players %d/%d",
  "свободное место": "free slot",
  "★ хост": "★ host",
- "рейтинг": "rating"
+ "рейтинг": "rating",
+ "«Гонки»: проезжайте чекпоинты по порядку (жёлтое кольцо и стрелка у танка) — первый на финише выигрывает заезд.\nСтрельбы нет: подбирайте капсулы с предметами и применяйте их ЛКМ или E (нитро, дрон, ЭМИ-мина, щит…). Отстающим выпадают предметы сильнее. Грязь тормозит, на льду заносит, жёлтые стрелки ускоряют.\nShift в повороте — занос: держите, пока искры не станут синими → оранжевыми → фиолетовыми, и отпустите — будет рывок. Держитесь прямо за соперником — поток ускоряет. Трамплины перебрасывают через ограждения, а катящиеся валуны сбивают.": "«Racing»: drive through checkpoints in order (yellow ring and arrow by the tank) — first to finish wins the race.\nNo shooting: pick up item capsules and use them with LMB or E (nitro, drone, EMP mine, shield…). Those behind get stronger items. Mud slows, ice slides, yellow arrows boost.\nShift in a turn = drift: hold until the sparks go blue → orange → purple, then release for a boost. Stay right behind a rival: the slipstream speeds you up. Ramps throw you over barriers, and rolling boulders knock you down.",
+ "▲ %d-е место!": "▲ Place %d!",
+ "▼ %d-е место": "▼ Place %d",
+ "Занос: %s": "Drift: %s",
+ "Нет предмета · Shift в повороте — занос": "No item · Shift in a turn = drift"
 }

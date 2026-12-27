@@ -35,6 +35,20 @@ var slow_amt := 0.0
 var nitro_left := 0.0        # «Гонки»: нитро
 var spin_left := 0.0         # «Гонки»: оглушён (крутится)
 var _slide := Vector2.ZERO   # скольжение на льду
+# «Гонки»: разгон, занос с мини-турбо, поток за соперником, прыжок с трамплина
+var race_speed := 0.0        # скорость вдоль корпуса: разгоняется и тормозит, а не появляется сразу
+var drifting := false
+var drift_t := 0.0           # сколько копится занос (уровень мини-турбо)
+var drift_dir := 0.0
+var drafting := false        # едем в потоке за соперником
+var draft_t := 0.0
+var _draft_ready := false
+var air_left := 0.0          # в воздухе после трамплина
+var air_total := 0.0
+var _air_vel := Vector2.ZERO
+const DRIFT_LV := [0.55, 1.2, 2.0]          # секунды заноса до уровней мини-турбо
+const DRIFT_BOOST := [0.0, 0.45, 0.8, 1.2]  # секунды нитро за уровень
+const DRIFT_COL := [Color(1, 1, 1, 0.5), Color("5ec8ff"), Color("ffa23a"), Color("d27aff")]
 var adren_left := 0.0        # «Адреналин»: ускорение после попадания
 var burn_left := 0.0         # горит (для отрисовки; урон считает хост)
 var poison_left := 0.0       # отравлен (для отрисовки; урон считает хост)
@@ -125,6 +139,13 @@ func reset_state(p_stats: Dictionary, pos: Vector2, rot: float) -> void:
 	nitro_left = 0.0
 	spin_left = 0.0
 	_slide = Vector2.ZERO
+	race_speed = 0.0
+	drifting = false
+	drift_t = 0.0
+	drafting = false
+	draft_t = 0.0
+	_draft_ready = false
+	air_left = 0.0
 	slow_left = 0.0
 	burn_left = 0.0
 	set_poison(0.0, 0.0)
@@ -192,6 +213,10 @@ func _physics_process(delta: float) -> void:
 	adren_left = maxf(0.0, adren_left - delta)
 	nitro_left = maxf(0.0, nitro_left - delta)
 	spin_left = maxf(0.0, spin_left - delta)
+	if air_left > 0.0:
+		air_left -= delta
+		if air_left <= 0.0:
+			_land()
 	ability_cd = maxf(0.0, ability_cd - delta)
 	block_left = maxf(0.0, block_left - delta)
 	slow_left = maxf(0.0, slow_left - delta)
@@ -364,15 +389,10 @@ func _local_control(delta: float) -> void:
 		spd_mult *= 1.2
 	if slow_left > 0.0:
 		spd_mult *= 1.0 - slow_amt
-	rotation += turn * float(st["turn_speed"]) * delta * (1.0 - slow_amt * 0.5 if slow_left > 0.0 else 1.0)
-	velocity = Vector2.RIGHT.rotated(rotation) * fwd * float(st["speed"]) * spd_mult + push
-	if game.live.on and game.can_act():
-		velocity += game.live.belt_at(position)
-	if surf == "ice" and int(st.get("all_terrain", 0)) == 0:
-		velocity = _slide.lerp(velocity, minf(1.0, 2.2 * delta))  # лёд: танк скользит
-	_slide = velocity
-	push = push.move_toward(Vector2.ZERO, 1800.0 * delta)
-	move_and_slide()
+	if racing:
+		_race_drive(delta, fwd, turn, want_boost, spd_mult, surf)
+	else:
+		_plain_drive(delta, fwd, turn, spd_mult, surf)
 
 	cooldown_left = maxf(0.0, cooldown_left - delta)
 	if reload_left > 0.0:
@@ -418,6 +438,151 @@ func _local_control(delta: float) -> void:
 	if _sync_flip:
 		# номер = время процесса отправителя: растёт всегда, даже если танк пересоздан в новом раунде
 		game.rpc_tank_sync.rpc(peer_id, Time.get_ticks_usec(), position, rotation, turret_angle, boosting, get_real_velocity() + carry, charge)  # 30 раз в секунду
+
+
+## Обычная езда (все режимы, кроме гонок): скорость сразу, лёд — скольжение.
+func _plain_drive(delta: float, fwd: float, turn: float, spd_mult: float, surf: String) -> void:
+	rotation += turn * float(st["turn_speed"]) * delta * (1.0 - slow_amt * 0.5 if slow_left > 0.0 else 1.0)
+	velocity = Vector2.RIGHT.rotated(rotation) * fwd * float(st["speed"]) * spd_mult + push
+	if game.live.on and game.can_act():
+		velocity += game.live.belt_at(position)
+	if surf == "ice" and int(st.get("all_terrain", 0)) == 0:
+		velocity = _slide.lerp(velocity, minf(1.0, 2.2 * delta))  # лёд: танк скользит
+	_slide = velocity
+	push = push.move_toward(Vector2.ZERO, 1800.0 * delta)
+	move_and_slide()
+
+
+## «Гонки»: разгон и торможение, занос (Shift + поворот) копит мини-турбо, поток за соперником ускоряет,
+## трамплин подбрасывает над ограждениями.
+func _race_drive(delta: float, fwd: float, turn: float, want_drift: bool, spd_mult: float, surf: String) -> void:
+	if air_left > 0.0:
+		velocity = _air_vel   # в воздухе не рулим: летим, куда подбросило
+		move_and_slide()
+		return
+	var base: float = float(st["speed"]) * float(game.race.SPEED_K)
+	var top := float(st["speed"]) * spd_mult
+	# поток: держимся прямо за соперником — быстрее, а выйдя из потока — короткий рывок
+	drafting = spin_left <= 0.0 and fwd > 0.5 and _in_draft()
+	if drafting:
+		draft_t += delta
+		if draft_t > 0.5:
+			top *= 1.22
+			_draft_ready = true
+	else:
+		draft_t = 0.0
+		if _draft_ready:
+			_draft_ready = false
+			nitro_left = maxf(nitro_left, 0.55)
+			if game.autotest:
+				game.race.drafts[peer_id] = int(game.race.drafts.get(peer_id, 0)) + 1
+	var target := fwd * top
+	var acc: float = base * (2.3 if absf(target) > absf(race_speed) else 3.2)
+	race_speed = move_toward(race_speed, target, acc * delta)
+	# занос
+	var fast: bool = race_speed > base * 0.55
+	if not drifting and want_drift and fast and absf(turn) > 0.3 and spin_left <= 0.0:
+		drifting = true
+		drift_t = 0.0
+		drift_dir = signf(turn)
+	if drifting:
+		if spin_left > 0.0 or race_speed < base * 0.35:
+			drifting = false   # врезался или оглушили — турбо сгорает
+			drift_t = 0.0
+		elif not want_drift:
+			drifting = false
+			var lv := drift_level()
+			if lv > 0:
+				nitro_left = maxf(nitro_left, DRIFT_BOOST[lv] * float(st.get("nitro_k", 1.0)))
+				game.spawn_fx(position, 26.0 + 8.0 * lv, DRIFT_COL[lv], 0.25, false)
+				if not use_ai:
+					Sfx.play("boost", position, -4.0)
+				if game.autotest:
+					game.race.drifts[peer_id] = int(game.race.drifts.get(peer_id, 0)) + 1
+			drift_t = 0.0
+		elif surf != "mud":
+			# поворачиваем в сторону заноса: внутрь — копим быстрее, наружу — медленнее
+			drift_t += delta * (0.55 + 0.6 * maxf(0.0, turn * drift_dir))
+	var tk := 1.55 if drifting else 1.0
+	if drifting:
+		turn = clampf(turn + drift_dir * 0.35, -1.0, 1.0)   # в заносе танк сам подворачивает внутрь
+	rotation += turn * float(st["turn_speed"]) * tk * delta * (1.0 - slow_amt * 0.5 if slow_left > 0.0 else 1.0)
+	var want := Vector2.RIGHT.rotated(rotation) * race_speed
+	var grip := 14.0
+	if drifting:
+		grip = 3.2      # корпус смотрит в поворот, а танк ещё скользит по старой траектории
+	elif surf == "ice" and int(st.get("all_terrain", 0)) == 0:
+		grip = 2.2
+	velocity = _slide.lerp(want, minf(1.0, grip * delta)) + push
+	_slide = velocity - push
+	push = push.move_toward(Vector2.ZERO, 1800.0 * delta)
+	move_and_slide()
+	# упёрлись в ограждение — скорость теряется
+	var real := get_real_velocity().length()
+	if real < absf(race_speed) * 0.6:
+		race_speed = signf(race_speed) * (real + 20.0)
+		_slide = get_real_velocity()
+
+
+func drift_level() -> int:
+	var lv := 0
+	for i in DRIFT_LV.size():
+		if drift_t >= DRIFT_LV[i]:
+			lv = i + 1
+	return lv
+
+
+## Прямо впереди (по курсу) едет соперник в ту же сторону — мы в его потоке.
+func _in_draft() -> bool:
+	var f := Vector2.RIGHT.rotated(rotation)
+	for o in game.tanks.values():
+		if o == self or o.dead or o.air_left > 0.0:
+			continue
+		var rel: Vector2 = o.position - position
+		var ahead := rel.dot(f)
+		if ahead < 45.0 or ahead > 260.0 or absf(rel.cross(f)) > 34.0:
+			continue
+		var ov: Vector2 = o.get_real_velocity() if o.is_local() else o._target_vel
+		if ov.length() > 80.0 and ov.normalized().dot(f) > 0.6:
+			return true
+	return false
+
+
+## Трамплин: летим над ограждениями (без столкновений), танк на экране «подпрыгивает».
+func start_air(dur: float, vel: Vector2) -> void:
+	air_left = dur
+	air_total = dur
+	_air_vel = vel
+	drifting = false
+	drift_t = 0.0
+	collision_mask = 0
+	collision_layer = 0
+	if is_local():
+		race_speed = vel.length()
+		_slide = vel
+	Sfx.play("boost", position, -8.0)
+
+
+func _land() -> void:
+	air_left = 0.0
+	collision_layer = 2
+	collision_mask = 1 | 2 | game.enemy_wall_bits(peer_id)
+	if is_local():
+		# приземлились на ограждение — выталкиваем вперёд по ходу (или назад), чтобы не застрять
+		var dir := _air_vel.normalized() if _air_vel.length() > 1.0 else Vector2.RIGHT.rotated(rotation)
+		if test_move(global_transform, Vector2.ZERO):
+			for k in range(1, 16):
+				for sgn in [1.0, -1.0]:
+					var off: Vector2 = dir * sgn * k * 12.0
+					var tf := global_transform
+					tf.origin += off
+					if not test_move(tf, Vector2.ZERO):
+						position += off
+						_slide = _air_vel
+						game.spawn_fx(position, 34.0, Color(0.8, 0.75, 0.65), 0.3, false)
+						return
+	game.spawn_fx(position, 34.0, Color(0.8, 0.75, 0.65), 0.3, false)
+	Sfx.play("hit", position, -12.0)
 
 
 const CHARGE_TIME := 0.7
@@ -737,6 +902,44 @@ func is_blazing() -> bool:
 # ---------- Отрисовка ----------
 
 func _draw() -> void:
+	if not (game != null and game.race.on and game.mode == "duel") or dead:
+		_draw_body()
+		return
+	_draw_race_fx()
+	if air_left > 0.0 and air_total > 0.0:
+		# прыжок: тень остаётся на земле, сам танк «ближе к камере» (крупнее)
+		var h := sin(PI * clampf(1.0 - air_left / air_total, 0.0, 1.0))
+		draw_set_transform(Vector2(10, 14).rotated(-rotation) * h, 0.0, Vector2.ONE)
+		draw_circle(Vector2.ZERO, 24.0 * size_k, Color(0, 0, 0, 0.3))
+		var real_k := size_k
+		size_k = real_k * (1.0 + 0.35 * h)
+		_draw_body()
+		size_k = real_k
+		return
+	_draw_body()
+
+
+## «Гонки»: искры заноса (цвет — уровень мини-турбо) и струи потока по бокам.
+func _draw_race_fx() -> void:
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if drifting:
+		var lv := drift_level()
+		var col: Color = DRIFT_COL[lv]
+		for side in [-1.0, 1.0]:
+			var base := Vector2(-20, 14 * side) * size_k
+			draw_circle(base, 3.0 + lv, Color(col, 0.6))
+			for k in 2 + lv:
+				draw_circle(base + Vector2(randf_range(-16, -2), randf_range(-5, 5)), randf_range(1.5, 3.0), col)
+	if drafting and draft_t > 0.2:
+		var a := clampf(draft_t * 1.5, 0.0, 0.8)
+		for side in [-1.0, 1.0]:
+			for k in 3:
+				var y: float = (24.0 + k * 7.0) * side * size_k
+				var x0 := randf_range(-10, 20)
+				draw_line(Vector2(x0, y), Vector2(x0 - 34.0 - k * 6.0, y), Color(0.85, 0.95, 1.0, a * (1.0 - k * 0.25)), 2.0)
+
+
+func _draw_body() -> void:
 	var body_col := color if hit_flash <= 0.0 else Color.WHITE
 	if dead:
 		body_col = color.darkened(0.7)
@@ -1178,4 +1381,27 @@ func _ai_race(delta: float, enemy: Node2D, fire: bool) -> Array:
 		turn = -signf(diff) if diff != 0.0 else 1.0
 	if game.race.surface_at(position) == "ice":
 		fwd = minf(fwd, 0.7)
-	return [fwd, turn, game.race.ai_use(self, goal), false, false]
+	if game.race.ai_roller_brake(self):
+		fwd = minf(fwd, 0.15)
+	# занос в поворотах: бросок один раз на поворот (по сложности); держим, пока не выйдем на прямую
+	var bend := absf(diff)
+	if not drifting:
+		if bend > 0.5 and _ai_drift_key != ai_bend_key():
+			_ai_drift_key = ai_bend_key()
+			_ai_drift_go = randf() < AI_DRIFT[clampi(game.bot_skill, 0, 2)]
+		_ai_drift = _ai_drift_go and bend > 0.5 and _ai_drift_key == ai_bend_key()
+	else:
+		_ai_drift = bend > 0.12 and _race_reverse <= 0.0
+	if _ai_drift:
+		fwd = 1.0
+	return [fwd, turn, game.race.ai_use(self, goal), _ai_drift, false]
+
+
+const AI_DRIFT := [0.3, 0.6, 0.9]
+var _ai_drift := false
+var _ai_drift_go := false
+var _ai_drift_key := -1
+
+
+func ai_bend_key() -> int:
+	return int(game.race.ai_idx.get(peer_id, 0)) + 100 * int(game.race.lap.get(peer_id, 0))
