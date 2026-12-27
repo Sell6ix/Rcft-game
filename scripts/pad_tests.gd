@@ -116,6 +116,7 @@ func find_btn(root: Node, text: String) -> Button:
 
 
 func run() -> void:
+	Profile.hints_on = false   # подсказка режима держит отсчёт до 25 с
 	await wait(0.6)
 	var parts := ["words", "menus", "score", "duel", "arena", "coop", "poly", "siege", "race", "football", "hill", "cannon", "tour", "roulette", "tutorial"]
 	for p in parts:
