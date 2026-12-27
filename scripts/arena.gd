@@ -6,7 +6,10 @@ extends Node
 const OrbsScript := preload("res://scripts/orbs.gd")
 const PolyScript := preload("res://scripts/poly.gd")
 const SiegeScript := preload("res://scripts/siege.gd")
+const BossScript := preload("res://scripts/bosses.gd")
 var poly: Node
+var boss: Node
+var debug_boss := ""             # отладка: --boss=ИМЯ
 var siege: Node
 var poly_teams := false          # «Полигон»: две команды вместо «каждый сам»
 var WORLD := Rect2(0, 0, 2400, 1600)  # меняется по режиму: «Полигону» нужна большая карта
@@ -110,6 +113,11 @@ func _ready() -> void:
 	siege.name = "Siege"
 	siege.arena = self
 	add_child(siege)
+	boss = BossScript.new()
+	boss.name = "Boss"
+	boss.arena = self
+	boss.game = get_parent()
+	add_child(boss)
 
 
 func host_start(humans: Array, p_sub: String, bot_n: int = -1) -> void:
@@ -223,6 +231,7 @@ func rpc_arena_start(ids: Array, names: Dictionary, seed: int, spawns: Array, or
 	Sfx.play_music("battle" if p_sub == "coop" else "arena")
 	wave = 0
 	bosses.clear()
+	boss.reset()
 	if submode == "coop":
 		for id in ids:
 			game.teams[id] = 0
@@ -294,6 +303,11 @@ func rpc_arena_start(ids: Array, names: Dictionary, seed: int, spawns: Array, or
 func stop() -> void:
 	active = false
 	my_offers.clear()
+
+
+## Режимы, где люди вместе против врагов: игроки — команда 0, враги — команда 1.
+func pve() -> bool:
+	return submode in ["coop"]
 
 
 func _gen_walls(seed: int, count: int = 26) -> Array:
@@ -518,7 +532,6 @@ func _physics_process(delta: float) -> void:
 		return
 	if submode == "coop":
 		_host_coop()
-		_host_bosses(delta)
 		_host_meteors(delta)
 	_host_pickups()
 	_host_rams(delta)
@@ -1485,44 +1498,14 @@ func _spawn_wave(w: int) -> void:
 		list.append([game.BOT_ID + 100 + _enemy_counter, find_spawn(0), s, false, title])
 	if special == "meteors":
 		_meteor_left = 22.0
-	var boss_count := 1 if w < 20 else 2   # с 20-й волны — два босса сразу
-	for bi in (boss_count if boss_wave else 0):
-		_enemy_counter += 1
-		# боссы по очереди: Громила (5), Матка (10), Крепость (15), дальше по кругу
-		var kind: String = BOSS_KINDS[(w / 5 - 1 + bi) % BOSS_KINDS.size()]
-		var b := Cards.base_stats()
-		b["max_hp"] = (450.0 + 120.0 * (w / 5 - 1)) * (0.6 + 0.4 * humans)
-		b["shots"] = 3
-		b["spread"] = 0.22
-		b["bullet_size"] = 9.0
-		b["damage"] = 28.0
-		b["cooldown"] = 0.55
-		b["ammo"] = 6
-		b["bounces"] = 1
-		b["speed"] = 115.0
-		b["turn_speed"] = 2.0
-		var title := "Громила"
-		match kind:
-			"hive":
-				title = "Матка"
-				b["max_hp"] *= 0.8
-				b["shots"] = 1
-				b["damage"] = 22.0
-				b["speed"] = 95.0
-			"fortress":
-				title = "Крепость"
-				b["max_hp"] *= 1.35
-				b["speed"] = 60.0
-				b["turn_speed"] = 1.2
-				b["shots"] = 2
-				b["spread"] = 0.1
-				b["bullet_size"] = 11.0
-				b["damage"] = 32.0
-				b["cooldown"] = 0.9
-		if bi > 0:
-			b["max_hp"] *= 0.7
-		list.append([game.BOT_ID + 100 + _enemy_counter, find_spawn(0), b, true, "БОСС: " + title, kind])
 	rpc_spawn_wave.rpc(w, list, special)
+	if boss_wave:
+		# боссы: см. bosses.gd. С 20-й волны приходят двое, второй — из простых и послабее
+		var kind: String = debug_boss if debug_boss != "" else boss.next_kind()
+		boss.host_spawn(kind, w / 5, humans)
+		if w >= 20:
+			var rest: Array = boss.PAIR.filter(func(k): return k != kind)
+			boss.host_spawn(rest[rng.randi_range(0, rest.size() - 1)], w / 5, humans, Vector2.INF, {"hp": 0.7})
 
 
 ## Карточки, которые могут достаться врагам (без классов, способностей и вампиризма).
@@ -1574,46 +1557,6 @@ func _enemy_type(s: Dictionary, w: int) -> String:
 	return t
 
 
-const BOSS_KINDS := ["brute", "hive", "fortress"]
-var _boss_timers: Dictionary = {}
-
-
-## Способности боссов Обороны (только хост).
-func _host_bosses(delta: float) -> void:
-	for id in bosses.keys():
-		if not game.tanks.has(id) or game.tanks[id].dead:
-			continue
-		var kind: String = str(bosses[id])
-		_boss_timers[id] = float(_boss_timers.get(id, 5.0)) + delta
-		if kind == "hive" and _boss_timers[id] >= 7.0:
-			_boss_timers[id] = 0.0
-			var alive := 0
-			for oid in game.tanks:
-				if game.teams.get(oid, -1) == 1 and not game.tanks[oid].dead and not bosses.has(oid):
-					alive += 1
-			if alive >= 8:
-				continue
-			var list: Array = []
-			for i in 2:
-				_enemy_counter += 1
-				var m := Cards.base_stats()
-				m["max_hp"] = 45.0
-				m["damage"] = 14.0
-				m["speed"] *= 1.15
-				m["cooldown"] *= 1.6
-				m["bullet_size"] = 4.0
-				var p: Vector2 = game.tanks[id].position + Vector2.RIGHT.rotated(rng.randf() * TAU) * 70.0
-				list.append([game.BOT_ID + 100 + _enemy_counter, _near_free_point(p), m, false, "Трутень"])
-			rpc_add_enemies.rpc(list)
-			if game.autotest:
-				print("[autotest] boss hive spawned drones")
-		elif kind == "fortress" and _boss_timers[id] >= 2.6:
-			_boss_timers[id] = 0.0
-			game.rpc_hedgehog.rpc(id, rng.randi(), 14)
-			if game.autotest:
-				print("[autotest] boss fortress ring")
-
-
 @rpc("authority", "call_local", "reliable")
 func rpc_add_enemies(list: Array) -> void:
 	for e in list:
@@ -1629,12 +1572,8 @@ func _add_enemy(e: Array) -> void:
 	game.cards_taken[id] = []
 	game.teams[id] = 1
 	game.names[id] = e[4]
-	if e[3]:
-		bosses[id] = e[5] if e.size() > 5 else "brute"
 	game.spawn_tank(id, e[1], randf() * TAU)
-	if e[3]:
-		game.tanks[id].set_growth(2.0 if bosses[id] != "fortress" else 2.4, 6)
-	elif e[4] in ["Трутень", "Рой"]:
+	if e[4] in ["Трутень", "Рой"]:
 		game.tanks[id].set_growth(0.75, 0)
 	elif e[4] in ["Штурмовик", "Элита"]:
 		game.tanks[id].set_growth(1.25, 0)
@@ -1646,18 +1585,15 @@ func _add_enemy(e: Array) -> void:
 func rpc_spawn_wave(w: int, list: Array, special: String = "") -> void:
 	wave = w
 	intermission = false
-	var boss_name := ""
 	for e in list:
 		_add_enemy(e)
-		if e[3]:
-			boss_name = str(e[4]).trim_prefix("БОСС: ")
 	var tag := ""
 	match special:
 		"swarm": tag = " — РОЙ!"
 		"meteors": tag = " — метеоритный дождь!"
 		"elite": tag = " — элитный отряд!"
-	if boss_name != "":
-		tag = tr(" — босс %s!") % boss_name
+	if w % 5 == 0:
+		tag = " — БОСС!"
 	game.flash_text(tr("Волна %d%s") % [w, tag], 2.2 if tag != "" else 0.8)
 	Sfx.play("level", null, -6.0)
 	game.refresh_arena_hud()
@@ -1690,8 +1626,11 @@ func _coop_on_death(victim: int, attacker: int) -> void:
 	if game.teams.get(victim, -1) == 1:
 		if kills.has(attacker):
 			kills[attacker] += 1
-			score[attacker] += 30 if bosses.has(victim) else 5
-		if bosses.has(victim) or rng.randf() < 0.15:
+			score[attacker] += 30 if bosses.has(victim) and not boss.is_fake(victim) else 5
+		boss.host_on_death(victim, attacker)
+		if boss.is_fake(victim) or boss.info.has(victim) and boss.info[victim].has("own"):
+			pass   # двойники и столбы: без ящиков
+		elif bosses.has(victim) or rng.randf() < 0.15:
 			crate_counter += 1
 			rpc_crate_add.rpc(crate_counter, game.tanks[victim].position, "repair" if rng.randf() < 0.6 else "overdrive")
 		rpc_scores.rpc(score, kills)
@@ -1715,6 +1654,7 @@ func rpc_remove_enemy(id: int) -> void:
 		game.tanks.erase(id)
 	game.players.erase(id)
 	bosses.erase(id)
+	boss.forget(id)
 	game.refresh_arena_hud()
 
 

@@ -148,7 +148,8 @@ static func draw_tank(ci: CanvasItem, pos: Vector2, rot: float, tur: float, fram
 		draw_glow(ci, pos, rot, Vector2(k, k), paint, cos)
 	if extra and rear not in ["none", "pennant", "balloon"]:
 		Art.draw_part(ci, "rear_" + rear, pos, rot, k, acc, frame_rot)
-	Art.draw_part(ci, hull, pos, rot, hk, paint, frame_rot, true, mod)
+	var shadow: bool = not opt.get("no_shadow", false)   # двойник «Миража» тени не отбрасывает
+	Art.draw_part(ci, hull, pos, rot, hk, paint, frame_rot, shadow, mod)
 	if extra:
 		_draw_skin_on(ci, hull, pos, rot, hk, paint, skin, cos)
 		var decal := str(cos.get("decal", "none"))
@@ -172,7 +173,7 @@ static func draw_tank(ci: CanvasItem, pos: Vector2, rot: float, tur: float, fram
 		tc = acc
 	elif extra and tower_col == "third":
 		tc = accent2(paint, cos)
-	Art.draw_part(ci, turret, pos, tur, tk, tc, frame_rot, true, mod)
+	Art.draw_part(ci, turret, pos, tur, tk, tc, frame_rot, shadow, mod)
 	if not extra:
 		return
 	if tower_col == "skin":
