@@ -77,6 +77,11 @@ var market: Control
 var updater: Control
 const OnlineView = preload("res://scripts/online_view.gd")
 var online_view: ColorRect
+const HostWait = preload("res://scripts/host_wait.gd")
+var host_wait: Node
+const Invite = preload("res://scripts/invite.gd")
+var invite: Node
+var share_btn: Button
 var bugreport: Control
 var mutator_btn: Button
 var recap_box: VBoxContainer
@@ -361,6 +366,10 @@ func _ready() -> void:
 	world.move_child(ball, tank_layer.get_index())
 	_build_ui()
 	add_child(pad_nav)
+	host_wait = HostWait.new()
+	host_wait.name = "HostWait"
+	host_wait.game = self
+	add_child(host_wait)
 	pad_nav.device_changed.connect(func(_pad: bool) -> void: refresh_key_hints())
 	pings = PingsScript.new()
 	pings.name = "Pings"
@@ -388,14 +397,18 @@ func _ready() -> void:
 		refresh_key_hints()
 	_handle_cmdline()
 	_show_menu("")
+	invite = Invite.new()
+	invite.name = "Invite"
+	invite.game = self
+	add_child(invite)
 
 
 func _handle_cmdline() -> void:
 	# Автотесты: --autotest (дуэль с ботом), --autotest-arena (арена с ботами),
 	# --test-host=duel|arena:N (ждёт N игроков), --test-join=IP, --shot=путь.png:сек
-	if OS.get_cmdline_user_args().is_empty():
+	if Invite.plain_start():
 		get_tree().create_timer(1.5).timeout.connect(func() -> void: updater.check())
-	if not Profile.tutorial_done and OS.get_cmdline_user_args().is_empty():
+	if not Profile.tutorial_done and Invite.plain_start():
 		get_tree().create_timer(0.6).timeout.connect(_offer_tutorial)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--soak"):
@@ -461,6 +474,13 @@ func _handle_cmdline() -> void:
 				call_deferred("join_room", "")
 			else:
 				call_deferred("_on_host_ip")
+		elif a.begins_with("--host-sleep="):   # отладка: КОГДА:СКОЛЬКО — хост «свернул игру»; 3-е поле quiet — система не предупредила
+			var hs := a.substr(13).split(":")
+			get_tree().create_timer(float(hs[0]), true, false, true).timeout.connect(func() -> void:
+				print("[wait] хост засыпает, фаза %d" % phase)
+				if hs.size() < 3:
+					host_wait.notification(NOTIFICATION_APPLICATION_PAUSED)
+				OS.delay_msec(int(float(hs[1]) * 1000.0)))
 		elif a == "--test-quick-host":
 			autotest = true
 			autopilot = true
@@ -4815,6 +4835,16 @@ func join_room(code: String) -> void:
 		_show_lobby(false)
 
 
+## Друг прислал ссылку: что бы ни было открыто, идём к нему в комнату.
+func join_by_link(code: String) -> void:
+	close_windows()
+	if online_view != null:
+		online_view.visible = false
+	Net.leave()
+	_show_menu("")
+	join_room(code)
+
+
 ## Кнопка в лобби: приглашение Steam или код комнаты (касание копирует).
 func _on_invite() -> void:
 	if Net.mode == "relay":
@@ -5352,7 +5382,7 @@ func _show_menu_mock(v: int) -> void:
 
 
 func is_net_host() -> bool:
-	return multiplayer.is_server() and Net.mode in ["enet", "steam"]
+	return multiplayer.is_server() and Net.mode in ["enet", "steam", "relay"]
 
 
 func _quit_game() -> void:
@@ -5585,6 +5615,7 @@ func _show_menu(msg: String) -> void:
 		rejoin.forget()  # матч доигран — возвращаться некуда
 	rejoin_btn.visible = rejoin.available()
 	phase = Phase.MENU
+	host_wait.stop()
 	refresh_progress_btn()
 	hide_round_panel()
 	close_card_screen()
@@ -5655,6 +5686,7 @@ func _show_lobby(is_host: bool) -> void:
 	_refresh_settings()
 	invite_btn.visible = is_host and Net.mode == "steam" or Net.mode == "relay"
 	invite_btn.text = tr("Код комнаты: %s") % (Net.room_code.left(3) + " " + Net.room_code.right(3)) if Net.mode == "relay" else "Пригласить друга в Steam"
+	share_btn.visible = Net.mode == "relay"
 	_refresh_map_btns()
 	_refresh_lobby()
 
@@ -6420,6 +6452,10 @@ func _build_ui() -> void:
 	sgap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sgap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sbx.add_child(sgap)
+	share_btn = _bar_button("Позвать друга" if Profile.on_phone() else "Скопировать приглашение", 284, Color("3fae5a"), func() -> void: lobby_status.text = invite.send())
+	share_btn.custom_minimum_size.y = 46
+	share_btn.add_theme_font_size_override("font_size", 17)
+	sbx.add_child(share_btn)
 	invite_btn = _bar_button("Пригласить друга в Steam", 284, Color("ff8a3d"), _on_invite)
 	invite_btn.custom_minimum_size.y = 46
 	invite_btn.add_theme_font_size_override("font_size", 17)

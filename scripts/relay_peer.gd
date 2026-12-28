@@ -7,13 +7,20 @@ extends MultiplayerPeerExtension
 signal opened(code: String)          # комната создана или вошли в неё
 signal failed(why: String, info: Dictionary)   # не пустили: no_room, full, version, network
 signal lost(why: String)             # были в игре, связь закончилась
+signal waiting(left: float)          # хоста нет, ждём его ещё столько секунд (гость; хост — пока сам возвращается)
+signal back                          # гость: хост вернулся
+signal woke(secs: float)             # хост: нас ждали столько секунд
 
 const HEAD := 9
 const SEND_EVERY := 0.03             # не чаще 33 сообщений в секунду
 const BACKLOG := 24576               # столько байт не ушло — связь не успевает, неважное пропускаем
 const CONNECT_WAIT := 12.0
 const SILENT := 10.0                 # от посредника ничего нет: связь пропала
-const HERE_EVERY := 4.0              # долго нечего отправить: подаём голос, иначе посредник сочтёт нас пропавшими
+const HERE_EVERY := 1.5              # нечего отправить: подаём голос, иначе посредник сочтёт нас пропавшими
+const RETRY_EVERY := 2.0             # хост: связь оборвалась, пробуем вернуться в свою комнату
+const RETRY_FOR := 170.0             # посредник держит комнату чуть дольше (LOST_MS)
+const RETRY_WAIT := 6.0              # столько ждём ответа одной попытки
+const SLEPT := 2.5                   # нас не опрашивали столько: игра была свёрнута, тишина ничего не значит
 
 var ws := WebSocketPeer.new()
 var code := ""
@@ -34,6 +41,13 @@ var _mode := MultiplayerPeer.TRANSFER_MODE_RELIABLE
 var _channel := 0
 var _refuse := false
 var _ended := false
+var _url := ""
+var _ver := ""
+var _key := ""                       # хост: с ним посредник пустит обратно в комнату
+var _polled := 0.0
+var _lost_at := 0.0                  # хост: когда оборвалась связь; 0 — связь есть
+var _tried := 0.0
+var _wait := false                   # гость: ждём хоста
 
 
 static func now() -> float:
@@ -43,16 +57,32 @@ static func now() -> float:
 ## url — адрес посредника (wss://…); p_code пустой — создаём комнату.
 func start(url: String, version: String, p_code := "") -> Error:
 	host = p_code == ""
-	ws.inbound_buffer_size = 1 << 20
-	ws.outbound_buffer_size = 1 << 20
-	ws.max_queued_packets = 4096
-	var path := "/host?ver=" + version.uri_encode() if host else "/join?ver=%s&code=%s" % [version.uri_encode(), p_code.uri_encode()]
+	_url = url
+	_ver = version.uri_encode()
+	_new_ws()
+	var path := "/host?wait=1&ver=" + _ver if host else "/join?ver=%s&code=%s" % [version.uri_encode(), p_code.uri_encode()]
 	var err := ws.connect_to_url(url + path)
 	if err == OK:
 		_status = MultiplayerPeer.CONNECTION_CONNECTING
 		_started = now()
 		_heard = _started
+		_polled = _started
 	return err
+
+
+func _new_ws() -> void:
+	ws = WebSocketPeer.new()
+	ws.inbound_buffer_size = 1 << 20
+	ws.outbound_buffer_size = 1 << 20
+	ws.max_queued_packets = 4096
+
+
+## Хост сворачивает игру: сказать гостям сразу, пока система нас не остановила.
+func away() -> void:
+	if host and _status == MultiplayerPeer.CONNECTION_CONNECTED and _lost_at == 0.0:
+		_flush()
+		say({"t": "away"})
+		ws.poll()
 
 
 func say(d: Dictionary) -> void:
@@ -63,6 +93,8 @@ func say(d: Dictionary) -> void:
 func _poll() -> void:
 	if _status == MultiplayerPeer.CONNECTION_DISCONNECTED:
 		return
+	var slept := now() - _polled > SLEPT
+	_polled = now()
 	ws.poll()
 	var st := ws.get_ready_state()
 	while ws.get_available_packet_count() > 0:
@@ -74,7 +106,15 @@ func _poll() -> void:
 				return
 		else:
 			_unpack(p)
+	if _lost_at > 0.0:
+		_return_to_room(st)
+		return
+	if slept:
+		_heard = now()
 	if st == WebSocketPeer.STATE_CLOSED:
+		if _key != "" and (ws.get_close_code() < 4000 or ws.get_close_code() == 4003):
+			_drop_link()
+			return
 		var why := ws.get_close_reason().split(":") if ws.get_close_code() >= 4000 else PackedStringArray(["network"])
 		_end(why[0], {"ver": why[1]} if why.size() > 1 else {})
 		return
@@ -82,15 +122,38 @@ func _poll() -> void:
 		if now() - _started > CONNECT_WAIT:
 			_end("network")
 		return
-	# хост один в комнате ничего не слышит, и это нормально: посредник ответит на закрытие сам
-	if not _peers.is_empty() and now() - _heard > SILENT:
-		_end("network")
+	# посредник до 0.27.0 на голос не отвечает (ключа у нас тогда нет): хост один в комнате ничего не слышит, и это нормально
+	if (not _peers.is_empty() or _key != "") and now() - _heard > SILENT:
+		if _key != "":
+			_drop_link()
+		else:
+			_end("network")
 		return
 	if now() - _sent_at >= HERE_EVERY:
 		_sent_at = now()
 		say({"t": "here"})
 	if not _out.is_empty() and now() - _sent_at >= SEND_EVERY:
 		_flush()
+
+
+## Хост: связь оборвалась. Гости и матч остаются, а мы стучимся обратно с ключом комнаты.
+func _drop_link() -> void:
+	_lost_at = now()
+	_tried = 0.0
+	_out = PackedByteArray()
+	waiting.emit(RETRY_FOR)
+
+
+func _return_to_room(st: int) -> void:
+	if now() - _lost_at > RETRY_FOR:
+		_end("network")
+	elif st == WebSocketPeer.STATE_CLOSED and ws.get_close_code() >= 4000 and ws.get_close_code() != 4003 and _tried > 0.0:
+		_end(ws.get_close_reason().split(":")[0])   # комнаты больше нет
+	elif _tried == 0.0 or (now() - _tried > RETRY_EVERY and st == WebSocketPeer.STATE_CLOSED) or now() - _tried > RETRY_WAIT:
+		_tried = now()
+		ws.close(-1)
+		_new_ws()
+		ws.connect_to_url("%s/host?ver=%s&code=%s&key=%s" % [_url, _ver, code, _key.uri_encode()])
 
 
 func _flush() -> void:
@@ -104,6 +167,9 @@ func _flush() -> void:
 
 
 func _unpack(b: PackedByteArray) -> void:
+	if _wait:
+		_wait = false
+		back.emit()
 	var p := 0
 	while p + HEAD <= b.size():
 		var from := b.decode_s32(p)
@@ -121,6 +187,10 @@ func _control(t: String) -> void:
 		return
 	match str(d.get("t", "")):
 		"hello":
+			if _lost_at > 0.0:
+				_resumed(d.get("peers", []))
+				return
+			_key = str(d.get("key", ""))
 			_id = int(d["id"])
 			code = str(d["code"])
 			_status = MultiplayerPeer.CONNECTION_CONNECTED
@@ -132,6 +202,16 @@ func _control(t: String) -> void:
 			_end(str(d.get("why", "")), d)
 		"bye":
 			_end(str(d.get("why", "")))
+		"wait":
+			if d.has("left"):   # старый посредник времени не сообщает и посреди матча хоста не ждёт
+				_wait = true
+				waiting.emit(float(d["left"]))
+		"back":
+			if _wait:
+				_wait = false
+				back.emit()
+		"woke":
+			woke.emit(float(d.get("s", 0)))
 		"join":
 			var id := int(d["id"])
 			if _refuse:
@@ -142,6 +222,21 @@ func _control(t: String) -> void:
 				peer_connected.emit(id)
 		"leave":
 			_gone(int(d["id"]))
+
+
+## Хост снова в комнате: кто-то мог уйти или войти, пока нас не было.
+func _resumed(ids: Array) -> void:
+	_lost_at = 0.0
+	_heard = now()
+	_sent_at = 0.0
+	ids = ids.map(func(i): return int(i))
+	for id in _peers.keys():
+		if not ids.has(id):
+			_gone(id)
+	for id in ids:
+		if not _peers.has(id):
+			_peers[id] = true
+			peer_connected.emit(id)
 
 
 func _gone(id: int) -> void:
@@ -170,7 +265,7 @@ func _end(why: String, info := {}) -> void:
 func _put_packet_script(b: PackedByteArray) -> Error:
 	if _status != MultiplayerPeer.CONNECTION_CONNECTED:
 		return ERR_UNCONFIGURED
-	if _peers.is_empty():
+	if _peers.is_empty() or _lost_at > 0.0:
 		return OK
 	if _mode != MultiplayerPeer.TRANSFER_MODE_RELIABLE and ws.get_current_outbound_buffered_amount() + _out.size() > BACKLOG:
 		return OK   # положение танков устареет, пока дойдёт: лучше отправим следующее

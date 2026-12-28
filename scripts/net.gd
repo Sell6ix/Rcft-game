@@ -164,6 +164,9 @@ const RelayPeer := preload("res://scripts/relay_peer.gd")
 ## Адрес посредника (папка server/): он не секретный. Пусто — кнопок «по коду» в игре нет.
 const RELAY_URL := "wss://rcft-online.rcft-tanks.workers.dev"
 signal rooms_loaded(rooms: Array, ok: bool)
+signal host_waiting(left: float)   # создатель комнаты пропал, ждём (или сами возвращаемся в свою)
+signal host_back
+signal host_woke(secs: float)      # мы хост и вернулись, гости ждали
 var relay_url := RELAY_URL
 var relay_test := false
 var room_code := ""
@@ -193,6 +196,11 @@ func join_relay(code: String) -> bool:
 func _start_relay(code: String) -> bool:
 	var peer: MultiplayerPeerExtension = RelayPeer.new()
 	peer.failed.connect(_on_relay_failed)
+	peer.waiting.connect(func(left: float) -> void: host_waiting.emit(left))
+	peer.back.connect(func() -> void: host_back.emit())
+	peer.woke.connect(func(secs: float) -> void:
+		_room_meta = {}
+		host_woke.emit(secs))
 	if peer.start(relay_url, Profile.GAME_VERSION, code) != OK:
 		status.emit("Не удалось подключиться к серверу. Проверьте интернет.")
 		return false

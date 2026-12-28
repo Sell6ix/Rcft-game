@@ -133,6 +133,7 @@ var race_best: Dictionary = {}   # «Гонки» на время: трасса 
 var uid := ""                  # тайная метка: по ней хост узнаёт вернувшегося в матч (другим игрокам не показываем)
 var last_result: Dictionary = {}  # последний засчитанный матч: {id, xp} — продолжение не считается вторым матчем
 var last_match: Dictionary = {}   # куда вернуться после обрыва (см. rejoin.gd)
+var link_exe := ""                # Windows: какой Rcft.exe открывает ссылки rcft:// (см. invite.gd)
 
 
 func _ready() -> void:
@@ -191,6 +192,7 @@ func _ready() -> void:
 		uid = str(cfg.get_value("n", "uid", ""))
 		last_result = cfg.get_value("n", "last_result", {})
 		last_match = cfg.get_value("n", "last_match", {})
+		link_exe = str(cfg.get_value("n", "link_exe", ""))
 	cos = Look.clean(cos)
 	_strip_unowned()
 	if uid == "":
@@ -263,6 +265,7 @@ func save() -> void:
 	cfg.set_value("q", "reroll_day", reroll_day)
 	cfg.set_value("n", "uid", uid)
 	cfg.set_value("n", "last_match", last_match)
+	cfg.set_value("n", "link_exe", link_exe)
 	cfg.set_value("n", "last_result", last_result)
 	cfg.save(PATH)
 

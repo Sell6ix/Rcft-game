@@ -332,6 +332,19 @@ func _online() -> void:
 	await wait(1.6)
 	await shot("online_lobby")
 	ok("online: код виден в лобби", game.invite_btn.visible and game.invite_btn.text.contains(Net.room_code.left(3)), game.invite_btn.text)
+	var Inv: GDScript = game.Invite
+	var said: String = Inv.message(Net.room_code)
+	ok("online: код читается из приглашения", Inv.code_from(said) == Net.room_code, said)
+	var forms := {"123 456": "123456", "https://x.dev/j/123456?a=1": "123456", "rcft://join/123456": "123456", "rcft://join/123456/": "123456",
+		"https://x.dev/j/1234567": "", "https://x.dev/k/123456": "", "12345": "", "привет": ""}
+	ok("online: код из разных ссылок", forms.keys().all(func(k): return Inv.code_from(k) == forms[k]))
+	ok("online: кнопка «Позвать» видна", game.share_btn.is_visible_in_tree())
+	await tap_on(game.share_btn)
+	ok("online: сказано, что приглашение готово", game.lobby_status.text != "", game.lobby_status.text)
+	game.host_wait._on_waiting(250.0)
+	await wait(0.2)
+	await shot("online_wait_lobby")
+	ok("online: в лобби ждём без окна", not game.host_wait.active() and not get_tree().paused)
 	var rooms := [null]
 	Net.rooms_loaded.connect(func(r: Array, _ok: bool) -> void: rooms[0] = r, CONNECT_ONE_SHOT)
 	Net.load_rooms()
@@ -343,6 +356,24 @@ func _online() -> void:
 	game._back_to_menu("")
 	await wait(0.3)
 	await shot("online_list")
+	# посреди боя: пауза, отсчёт, выход пальцем
+	v.visible = false
+	game._start_bot_match()
+	await until(func(): return game.phase == game.Phase.FIGHT, 12.0)
+	game.host_wait._on_waiting(250.0)
+	await wait(0.3)
+	await shot("online_wait")
+	ok("online: бой на паузе", get_tree().paused and game.host_wait.panel.visible)
+	game.host_wait._on_back()
+	game.host_wait.rpc_go(3.0, false)
+	await wait(0.3)
+	await shot("online_go")
+	ok("online: после отсчёта бой идёт", await until(func(): return not get_tree().paused and not game.host_wait.panel.visible, 4.5))
+	game.host_wait._on_waiting(250.0)
+	await wait(0.3)
+	await tap_on(game.host_wait.leave_btn)
+	ok("online: из ожидания можно выйти", game.phase == game.Phase.MENU and not get_tree().paused)
+	v.visible = true
 	v.code_edit.text = "000 001"
 	v._refresh()
 	await tap_on(v.join_btn)

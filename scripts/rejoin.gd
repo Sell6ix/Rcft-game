@@ -185,8 +185,18 @@ func _host_return(id: int, s: int) -> void:
 	game.diag.log_event(tr("Вернулся в матч: %s (id %d)") % [nm, s])
 	if game.tour.on:
 		game.tour.broadcast()  # таблица турнира — вернувшемуся, а остальным его имя без «(бот)»
+	send_state(s)
+
+
+## Пауза между раундами или итоги матча: снимать нечего, ждём следующего старта.
+func between() -> bool:
+	return game.phase == game.Phase.MATCH_OVER or (game.mode == "arena" and not game.arena.active)
+
+
+## Хост: показать игроку, что сейчас происходит в матче.
+func send_state(s: int) -> void:
 	var arena: Node = game.arena
-	if game.phase == game.Phase.MATCH_OVER or (game.mode == "arena" and not arena.active):
+	if between():
 		# пауза между раундами или итоги: войдёт со следующим стартом
 		rpc_wait.rpc_id(s, game.names, game.profiles, game.mode, _calls(RULES), [arena.rounds_mode, arena.bonus_w])
 		if not waiting.has(s):
@@ -195,6 +205,18 @@ func _host_return(id: int, s: int) -> void:
 			arena.rpc_perm_offer.rpc_id(s, arena.perm_offers[s])
 	else:
 		rpc_resume.rpc_id(s, snapshot(s))
+
+
+## Хост вернулся после паузы (host_wait.gd): у гостей матч успел уйти вперёд, возвращаем всех к одному моменту.
+func host_sync_all() -> void:
+	if between():
+		return
+	_returns += 1
+	for s in multiplayer.get_peers():
+		if game.players.has(s) and not game.takeover.has(s) and not waiting.has(s) and not _held.has(s):
+			var d := snapshot(s)
+			d["sync"] = true
+			rpc_resume.rpc_id(s, d)
 
 
 ## Хост: матч продолжается без нового старта — ждавшим отдаём снимок.
@@ -362,7 +384,7 @@ func rpc_resume(d: Dictionary) -> void:
 		arena.trek.on_resume()
 	elif game.phase == game.Phase.PICK:
 		game.rpc_show_pick(d["picks"])
-	elif game.phase == game.Phase.FIGHT:
+	elif game.phase == game.Phase.FIGHT and not d.has("sync"):
 		game.flash_text("Вы вернулись в матч", 1.6)
 	if game.autotest:
 		print("[rejoin] снимок принят: я %d, карточки %s" % [me, game.cards_taken.get(me, [])])
