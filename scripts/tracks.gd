@@ -43,10 +43,14 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var view: Rect2 = game.view
+	var pop := Art.style == "pop"
 	for s in scorches:
 		if not view.has_point(s[0]):
 			continue
 		var fade := minf(1.0, (1.0 - (time - s[2]) / SCORCH_LIFE) * 2.0)
+		if pop:
+			Art.draw_part(self, "env_scorch", s[0], s[3], float(s[1]) / 40.0, Color.WHITE, 0.0, false, Color(1, 1, 1, fade))
+			continue
 		var ink := Color(0.07, 0.05, 0.06, 0.34 * fade) if Art.style != "neon" else Color(0.02, 0.02, 0.09, 0.5 * fade)
 		# одна мягкая картинка вместо кругов: все пятна уходят видеокарте одним вызовом
 		for i in 4:
@@ -57,7 +61,7 @@ func _draw() -> void:
 			continue
 		var left: float = 1.0 - (time - float(s[2])) / LIFE
 		if s[3] == "std":
-			draw_line(s[0], s[1], Color(0, 0, 0, 0.26 * left) if Art.style != "neon" else Color(0.55, 0.52, 1.0, 0.2 * left), 6.0)
+			draw_line(s[0], s[1], Color(Art.POP_SHADE, 0.2 * left) if pop else Color(0, 0, 0, 0.26 * left) if Art.style != "neon" else Color(0.55, 0.52, 1.0, 0.2 * left), 6.0)
 		else:
 			draw_own(self, s, left)
 

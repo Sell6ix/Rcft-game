@@ -144,6 +144,8 @@ static func draw_tank(ci: CanvasItem, pos: Vector2, rot: float, tur: float, fram
 	var rear := str(cos.get("rear", "none"))
 	if Art.style == "neon" and not dead:   # танк светит на пол своим цветом
 		Art.draw_light(ci, pos, 78.0 * k, Color(paint, 0.42))
+	elif Art.style == "pop" and extra and not opt.has("no_shadow"):   # кольцо цвета игрока: свой и чужой видны с одного взгляда
+		Art.draw_part(ci, "env_ring", pos, 0.0, k, paint, frame_rot, false)
 	if extra:
 		draw_glow(ci, pos, rot, Vector2(k, k), paint, cos)
 	if extra and rear not in ["none", "pennant", "balloon"]:

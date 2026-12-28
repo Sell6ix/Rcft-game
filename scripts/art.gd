@@ -1,12 +1,16 @@
 extends Node
-## Спрайты из art/sprites/<стиль>/. Стиль: cartoon | pixel | neon | classic (простые фигуры без спрайтов).
+## Спрайты из art/sprites/<стиль>/. Стиль: pop | cartoon | pixel | neon | classic (простые фигуры без спрайтов).
 ## Все функции рисования принимают CanvasItem и рисуют в его локальных координатах.
 
 signal style_changed
+signal ground_changed   # «Сочная»: земля раунда сменилась, стенам пора сменить камень
 
 const ROOT := "res://art/sprites"
 const ATLAS := "res://art/atlas"
 const SHADOW := Vector2(4, 5)
+const POP_SHADE := Color("2a1836")   # «Сочная»: тени и контуры не чёрные, а тёмно-сливовые
+const POP_FONT := "res://art/fonts/rubik_%s.woff2"
+const PopWall := preload("res://scripts/pop_wall.gd")
 
 var style := "cartoon"
 var manifest: Dictionary = {}
@@ -34,12 +38,40 @@ func set_style(s: String) -> void:
 	_cache.clear()
 	_parts.clear()
 	_queue = manifest.get(style, {}).keys()
-	if style == "neon":
-		_queue += manifest["cartoon"].keys().filter(func(k): return not manifest["neon"].has(k))
+	if style in ["neon", "pop"]:
+		_queue += manifest["cartoon"].keys().filter(func(k): return not manifest[style].has(k))
+	_set_font()
 	set_process(not _queue.is_empty())
 	var vp := get_tree().root
 	vp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST if style == "pixel" else Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_LINEAR
 	style_changed.emit()
+
+
+## «Сочная» пишет толстым скруглённым шрифтом. Букв, которых в нём нет (стрелки, звёздочки), берём из обычного.
+var _plain_font: Font
+var _pop_font: FontFile
+
+func _set_font() -> void:
+	if _plain_font == null:
+		_plain_font = ThemeDB.fallback_font
+	if style == "pop" and _pop_font == null:
+		_pop_font = load(POP_FONT % "latin")
+		_pop_font.fallbacks = [load(POP_FONT % "cyrillic"), _plain_font]
+	ThemeDB.fallback_font = _pop_font if style == "pop" else _plain_font
+
+
+## Земля текущего раунда (0 — луг, 1 — каньон, 2 — снег): от неё зависят стены.
+var ground := 0
+
+func set_ground(n: int) -> void:
+	if ground != n:
+		ground = n
+		ground_changed.emit.call_deferred()
+
+
+## Имя детали для текущей земли: wall_block, wall_block_2, wall_block_3.
+func land(part: String) -> String:
+	return part if ground == 0 else "%s_%d" % [part, ground + 1]
 
 
 ## Понемногу, не дольше полутора миллисекунд за кадр.
@@ -64,11 +96,11 @@ func info(part: String) -> Dictionary:
 
 
 ## Украшения танка в «простой» графике берём из мультяшной: своих картинок у неё нет.
-## «Неон» берёт из неё то, чего не рисует сам: значки и рамки карточек.
+## «Неон» и «Сочная» берут из неё то, чего не рисуют сами: значки и рамки карточек.
 func _style_of(part: String) -> String:
 	if style == "classic" and part.get_slice("_", 0) in ["rear", "decal", "deco", "pal", "spal", "sdeco", "srear", "sdecal"]:
 		return "cartoon"
-	if style == "neon" and not manifest["neon"].has(part):
+	if style in ["neon", "pop"] and not manifest[style].has(part):
 		return "cartoon"
 	return style
 
@@ -166,8 +198,9 @@ func draw_part(ci: CanvasItem, part: String, pos: Vector2, rot: float, k: float,
 	var s: float = pt[3] * k
 	var pv: Vector2 = pt[4]
 	if shadow and pt[1]:
-		ci.draw_set_transform(pos + (SHADOW * k).rotated(-frame_rot), rot, Vector2(s, s))
-		ci.draw_texture(pt[1], -pv, Color(0, 0, 0, 0.33 * modulate.a))
+		var pop := style == "pop"
+		ci.draw_set_transform(pos + ((SHADOW * 1.35 if pop else SHADOW) * k).rotated(-frame_rot), rot, Vector2(s, s))
+		ci.draw_texture(pt[1], -pv, Color(POP_SHADE, 0.36 * modulate.a) if pop else Color(0, 0, 0, 0.33 * modulate.a))
 	ci.draw_set_transform(pos, rot, Vector2(s, s))
 	ci.draw_texture(pt[0], -pv, modulate)
 	if pt[2]:
@@ -255,6 +288,9 @@ const POOL := {"cartoon": ["fff2b0", 0.16], "pixel": ["ffc890", 0.14], "neon": [
 
 ## Поле целиком: пол, пятна света, мелочи на земле и тень у бортов. От seed зависит только вид.
 func draw_ground(ci: CanvasItem, rect: Rect2, n: int, seed: int) -> void:
+	if style == "pop":
+		_draw_pop_ground(ci, rect, n, seed)
+		return
 	draw_floor(ci, rect, n)
 	if Profile.fx_low:
 		return
@@ -289,8 +325,59 @@ func draw_ground(ci: CanvasItem, rect: Rect2, n: int, seed: int) -> void:
 		ci.draw_polygon(PackedVector2Array(q), PackedColorArray([edge, edge, none, none]))
 
 
+## Мелочи на земле «Сочной» по видам земли: [картинка, доля].
+const POP_DECO := [["env_grass", "env_grass", "env_flower", "env_rock1"], ["env_cactus", "env_rock2", "env_dune", "env_dune", "env_dune"], ["env_snow", "env_snow", "env_snow", "env_rock3"]]
+const OUTSIDE := 300.0   # сколько мира видно за бортом на вытянутом экране телефона
+
+## Земля «Сочной»: спокойная основа, крупные пятна вразнобой (повторов не видно), мелочи и деревья за бортом.
+## Рисуется один раз на раунд и с одного листа, поэтому включена и в упрощённых эффектах.
+func _draw_pop_ground(ci: CanvasItem, rect: Rect2, n: int, seed: int) -> void:
+	set_ground(n)
+	var rg := RandomNumberGenerator.new()
+	rg.seed = seed
+	var small := rect.size.x < 1700.0   # большие карты за борт не заглядывают: камера упирается в край
+	if small:
+		draw_floor(ci, rect.grow(OUTSIDE), n)
+		ci.draw_rect(rect.grow(OUTSIDE), Color(POP_SHADE, 0.35))   # за бортом темнее: взгляд остаётся на поле
+	draw_floor(ci, rect, n)
+	var area := rect.size.x * rect.size.y
+	var taken: Array = []
+	for i in clampi(int(area / 62000.0), 6, 130):
+		var p := rect.position + Vector2(90, 80) + Vector2(rg.randf(), rg.randf()) * (rect.size - Vector2(180, 160))
+		var kind := rg.randi_range(1, 3)
+		var k := rg.randf_range(0.75, 1.25)
+		var flip := rg.randf_range(-0.3, 0.3)
+		if taken.all(func(q: Vector2) -> bool: return q.distance_to(p) > 215.0):
+			taken.append(p)
+			draw_part(ci, "env_patch%d_%d" % [n + 1, kind], p, flip, k, Color.WHITE, 0.0, false)
+	for i in clampi(int(area / 30000.0), 10, 260):
+		var p := rect.position + Vector2(36, 36) + Vector2(rg.randf(), rg.randf()) * (rect.size - Vector2(72, 72))
+		var list: Array = POP_DECO[n]
+		draw_part(ci, list[rg.randi() % list.size()], p, rg.randf_range(-0.2, 0.2), rg.randf_range(0.75, 1.1), Color.WHITE, 0.0, false)
+	for i in 0 if Profile.fx_low else clampi(int(area / 260000.0), 3, 40):
+		draw_light(ci, rect.position + Vector2(rg.randf(), rg.randf()) * rect.size, rg.randf_range(180, 340), Color(1.0, 0.98, 0.78, 0.2))
+	if not small:
+		return
+	var step := 58.0
+	var out := rect.grow(OUTSIDE)
+	var y := out.position.y
+	while y < out.end.y:
+		var x := out.position.x
+		while x < out.end.x:
+			var p := Vector2(x, y) + Vector2(rg.randf_range(-13, 13), rg.randf_range(-13, 13))
+			var k := rg.randf_range(0.85, 1.25)
+			if not rect.grow(30.0).has_point(p):
+				draw_part(ci, "env_tree%d" % (n + 1), p, rg.randf_range(-0.4, 0.4), k, Color.WHITE, 0.0, true, Color(0.8, 0.78, 0.88))
+			x += step
+		y += step
+
+
 ## Стена: NinePatchRect (поля 8 игровых px) + тень.
 func make_wall(r: Rect2) -> Control:
+	if style == "pop":
+		var pw: Control = PopWall.new()
+		pw.size = r.size
+		return pw
 	var holder := Control.new()
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sh := ColorRect.new()
@@ -351,7 +438,19 @@ const NEON_TONES := {
 }
 
 
+## То же для «Сочной»: ярче трава, теплее асфальт, контуры сливовые.
+const POP_TONES := {
+	"3a3d44": "5b5470", "d8443a": "ff5148", "2f5a33": "5fae3c", "3c6e3f": "7dc44b", "427a45": "86cc52", "5a5f6b": "7b7394", "3e424b": "4a4262",
+	"1d1f24": "2a1836", "2d6a34": "3f9a45", "3f8a45": "5cbf4f", "6b4a2b": "c68a4c", "543820": "a86f38", "a9d8ee": "b9e6fb", "2a2f3a": "3d3459",
+	"6f7685": "8d86ab", "9aa3b5": "c3cbe0", "4a4038": "2a1836", "8a7560": "d9cdbd", "3a3028": "2a1836", "5e4e3e": "8a6a70",
+	"3a4150": "5b4b8a", "4d5668": "6d5ca3", "48974e": "8ad257", "1d2430": "2a1836", "14181f": "2a1836", "232935": "3d3459",
+	"2a2119": "2a1836", "8a6b45": "d9a763", "9d7c52": "e8bd7d", "b39163": "f3d49c",
+}
+
+
 func tone(hex: String) -> Color:
+	if style == "pop" and POP_TONES.has(hex):
+		return Color(POP_TONES[hex])
 	if style == "neon" and NEON_TONES.has(hex):
 		return Color(NEON_TONES[hex])
 	return Color(hex)

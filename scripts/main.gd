@@ -28,6 +28,7 @@ const BARREL_DMG := 45.0
 const BARREL_RADIUS := 95.0
 const ArenaScript := preload("res://scripts/arena.gd")
 const MinimapScript := preload("res://scripts/minimap.gd")
+const HudPlates := preload("res://scripts/hud_plates.gd")
 const PreviewScript := preload("res://scripts/garage_preview.gd")
 const GarageScript := preload("res://scripts/garage.gd")
 const ShopScript := preload("res://scripts/shop.gd")
@@ -677,6 +678,8 @@ func _handle_cmdline() -> void:
 				Net.leave()
 				_show_menu("")
 				get_tree().create_timer(2.0).timeout.connect(func() -> void: rejoin_btn.pressed.emit()))
+		elif a.begins_with("--seed="):
+			seed(int(a.substr(7)))   # отладка: с --fixed-fps бой ботов повторяется кадр в кадр
 		elif a == "--perf" or a.begins_with("--perf="):
 			var pl: Node = load("res://scripts/perf_log.gd").new()
 			pl.game = self
@@ -1020,6 +1023,10 @@ func _handle_cmdline() -> void:
 			# отладка: размер окна для скриншотов на разных разрешениях
 			var wh := a.substr(6).split("x")
 			get_window().call_deferred("set_size", Vector2i(int(wh[0]), int(wh[1])))
+		elif a.begins_with("--land="):
+			debug_land = int(a.substr(7))
+		elif a.begins_with("--shots="):
+			_shots(a.substr(8).get_slice(":", 0), a.get_slice(":", 1).split_floats(","))
 		elif a.begins_with("--shot="):
 			var parts := a.substr(7).split(":")
 			var delay := float(parts[1]) if parts.size() > 1 else 3.0
@@ -1027,6 +1034,23 @@ func _handle_cmdline() -> void:
 				get_viewport().get_texture().get_image().save_png(parts[0])
 				if OS.get_cmdline_user_args().has("--shot-quit"):
 					get_tree().quit())
+
+
+## Отладка: --shots=папка/имя:2.5,4,7 — несколько кадров одного боя, потом выход. Между снимками картинка не рисуется:
+## игра идёт быстрее в разы. Нужен --fixed-fps 60, а вместе с --seed=N один и тот же бой можно снять в разных стилях.
+func _shots(prefix: String, times: PackedFloat64Array) -> void:
+	var frame := 0
+	for i in times.size():
+		var at := int(times[i] * 60.0)
+		RenderingServer.render_loop_enabled = false
+		while frame < at:
+			await get_tree().process_frame
+			frame += 1
+			if frame == at - 4:
+				RenderingServer.render_loop_enabled = true
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s_%d.png" % [prefix, i])
+	get_tree().quit()
 
 
 func _setup_input() -> void:
@@ -1119,10 +1143,13 @@ func _build_world() -> void:
 	set_world(DUEL_RECT, LAYOUTS[0]["walls"])
 
 
+var debug_land := 0   # --land=1|2: начать с другой земли
+
+
 func _draw() -> void:
-	draw_rect(world_rect.grow(2000), Color("0c0e13") if Art.style != "neon" else Color("0a0a20"))
+	draw_rect(world_rect.grow(2000), Art.POP_SHADE if Art.style == "pop" else Color("0c0e13") if Art.style != "neon" else Color("0a0a20"))
 	if Art.enabled():
-		var no: int = maxi(0, (arena.round_no if mode == "arena" else round_num) - 1)   # каждый раунд — другая земля
+		var no: int = maxi(0, (arena.round_no if mode == "arena" else round_num) - 1) + debug_land   # каждый раунд — другая земля
 		Art.draw_ground(self, world_rect, posmod(no, 3), hash(world_rect.size) + no * 7919)
 		return
 	draw_rect(world_rect, Color("161a22"))
@@ -6042,6 +6069,9 @@ func _build_ui() -> void:
 	ui.theme = UiTheme.build()
 	ui_layer.add_child(ui)
 	get_viewport().size_changed.connect(_fit_ui_root)
+	var set_ui_font := func() -> void: ui.theme.default_font = ThemeDB.fallback_font if Art.style == "pop" else null
+	Art.style_changed.connect(set_ui_font)
+	set_ui_font.call()
 	_fit_ui_root()
 
 	# --- меню ---
@@ -6612,6 +6642,10 @@ func _build_ui() -> void:
 	level_label.add_theme_color_override("font_outline_color", Color.BLACK)
 	level_label.add_theme_constant_override("outline_size", 4)
 	hud.add_child(level_label)
+	var plates: Control = HudPlates.new()
+	plates.game = self
+	hud.add_child(plates)
+	hud.move_child(plates, 0)
 	offer_row = HBoxContainer.new()
 	offer_row.position = Vector2(240, 570)
 	offer_row.size = Vector2(800, 112)

@@ -1,0 +1,85 @@
+extends Control
+## Плашки под боевыми надписями в стиле «Сочная»: счёт дуэли двумя цветными половинами, остальное — тёмные таблички.
+## Лежит в HUD самым нижним слоем и только рисует; текст остаётся в обычных надписях.
+
+const INK := Color("2a1836")
+const EVERY := 0.1
+
+var game: Node
+var _wait := 0.0
+var _box := StyleBoxFlat.new()
+var _half := StyleBoxFlat.new()
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_box.bg_color = Color(INK, 0.62)
+	_box.set_corner_radius_all(12)
+	_half.border_color = INK
+	_half.set_border_width_all(3)
+
+
+func _process(delta: float) -> void:
+	_wait -= delta
+	if _wait <= 0.0:
+		_wait = EVERY
+		game.score_label.self_modulate.a = 0.0 if duel_score() else 1.0
+		queue_redraw()
+
+
+## Обычный бой двух сторон: там вместо строки рисуем табло.
+func duel_score() -> bool:
+	return Art.style == "pop" and game.mode == "duel" and game.players.size() >= 2 and not game.is_ffa() \
+		and not game.race.on and not game.cannon.on and not game.hill.on and not game.football.on and game.score_label.text != ""
+
+
+func _draw() -> void:
+	if Art.style != "pop":
+		return
+	if duel_score():
+		_draw_score()
+	for l in [game.score_label, game.board_label, game.level_label]:
+		if l.is_visible_in_tree() and l.text.strip_edges() != "" and l.self_modulate.a > 0.0:
+			_plate(l)
+
+
+func _plate(l: Label) -> void:
+	var f := l.get_theme_font("font")
+	var fs := l.get_theme_font_size("font_size")
+	var s := f.get_multiline_string_size(l.text.strip_edges(), HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+	s.y = float(l.get_line_count() * l.get_line_height() + (l.get_line_count() - 1) * l.get_theme_constant("line_spacing"))
+	var x := l.position.x
+	match l.horizontal_alignment:
+		HORIZONTAL_ALIGNMENT_CENTER: x += (l.size.x - s.x) / 2.0
+		HORIZONTAL_ALIGNMENT_RIGHT: x += l.size.x - s.x
+	draw_style_box(_box, Rect2(x, l.position.y, s.x, s.y).grow_individual(14, 4, 14, 5))
+
+
+func _draw_score() -> void:
+	var f := ThemeDB.fallback_font
+	var c := Vector2(size.x / 2.0, 0.0)
+	for t in 2:
+		var side := -1.0 if t == 0 else 1.0
+		var ids: Array = game.team_members(t)
+		var col: Color = game.tanks[ids[0]].color if not ids.is_empty() and game.tanks.has(ids[0]) else game.PLAYER_COLORS[t]
+		var title: String = game._team_name(t)
+		var name_w := clampf(f.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x, 60.0, 190.0)
+		var w := name_w + 74.0
+		var r := Rect2(c.x if t == 1 else c.x - w, -8.0, w, 46.0)
+		_half.bg_color = col.lerp(Color("3a2a5c"), 0.18)
+		_half.corner_radius_bottom_left = 14 if t == 0 else 0
+		_half.corner_radius_bottom_right = 14 if t == 1 else 0
+		draw_style_box(_half, r)
+		draw_rect(Rect2(r.position.x + 4, 0, r.size.x - 8, 12), Color(1, 1, 1, 0.16))
+		var nx := c.x + side * 27.0
+		_text(f, Vector2(nx - 25, 28), str(int(game.wins[t])), 50, 29, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(f, Vector2(c.x + 56.0, 24) if t == 1 else Vector2(c.x - 56.0 - name_w, 24), title, name_w, 17, HORIZONTAL_ALIGNMENT_LEFT if t == 1 else HORIZONTAL_ALIGNMENT_RIGHT)
+	var goal: int = game.wins_to_win()
+	if goal > 0:
+		_text(f, Vector2(c.x - 100, 55), tr("до %d побед") % goal, 200, 13, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+func _text(f: Font, p: Vector2, s: String, w: float, fs: int, al: HorizontalAlignment) -> void:
+	draw_string_outline(f, p, s, al, w, fs, 7, INK)
+	draw_string(f, p, s, al, w, fs, Color.WHITE)

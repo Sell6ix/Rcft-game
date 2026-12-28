@@ -115,6 +115,13 @@ func _ready() -> void:
 	for c in bar.get_children():
 		if c is Button:
 			preload("res://scripts/ui_theme.gd").compact(c)
+	# шрифт «Сочной» шире: с обычным размером строка не помещается в 16:9
+	var fit := func() -> void:
+		for c in bar.get_children():
+			if c is Button:
+				c.add_theme_font_size_override("font_size", 13 if Art.style == "pop" else 15)
+	Art.style_changed.connect(fit)
+	fit.call()
 	_name_edit.add_theme_font_size_override("font_size", 15)
 	if ControlsScript.touch:
 		for c in bar.get_children():
