@@ -21,7 +21,8 @@ import { invitePage, assetLinks } from "./page.js";
 const HEAD = 9;
 const MAX_GUESTS = 7;
 const MAX_FRAME = 512 * 1024;
-const MAX_RATE = 150; // сообщений в секунду с одного соединения
+const MAX_RATE = 150; // сообщений в секунду с одного соединения, долго
+const MAX_BURST = 3000; // и столько разом
 const SILENT_MS = 12000; // игра шлёт пинг дважды в секунду; молчит дольше — связь пропала
 const AWAY_MS = 300000; // до начала матча ждём дольше: игрок ушёл в мессенджер отправить код, телефон усыпил игру
 const AWAY_AFTER_MS = 5000; // хост молчит столько — гостям показываем, что его ждём
@@ -194,12 +195,10 @@ export class Room extends DurableObject {
     const s = this.seen.get(id) ?? { t: now, n: 0, s: 0 };
     this.seen.set(id, s);
     s.t = now;
-    const sec = Math.floor(now / 1000);
-    if (s.s !== sec) {
-      s.s = sec;
-      s.n = 0;
-    }
-    if (++s.n > MAX_RATE || (msg.byteLength ?? msg.length) > MAX_FRAME) return this.drop(id, "limit");
+    // запас на всплеск: после заминки связи телефон разом досылает всё, что накопилось
+    s.n = Math.max(0, (s.n ?? 0) - ((now - (s.s || now)) / 1000) * MAX_RATE);
+    s.s = now;
+    if (++s.n > MAX_BURST || (msg.byteLength ?? msg.length) > MAX_FRAME) return this.drop(id, "limit");
     this.sweep(now);
     if (id === 1) {
       if (this.away && msg !== '{"t":"away"}') this.hostBack(now);
