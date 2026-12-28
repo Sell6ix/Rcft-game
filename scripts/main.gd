@@ -4838,8 +4838,10 @@ func _tick_room(delta: float) -> void:
 
 func _on_server_disconnected() -> void:
 	var msg := _kick_reason if _kick_reason != "" else (tr("Связь с хостом пропала. Если матч ещё идёт, нажмите «Вернуться в матч».") if rejoin.available() else tr("Хост отключился."))
+	if Net.mode == "relay" and Net.room_mine:
+		msg = tr("Связь с сервером пропала, комната закрыта. Создайте новую.")
 	_kick_reason = ""
-	if autotest:
+	if autotest or Net.relay_test:
 		print("[autotest] disconnected: ", msg)
 	_back_to_menu(msg)
 

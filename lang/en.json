@@ -439,6 +439,7 @@
  "%s вышел, его танк ведёт бот": "%s left, a bot drives their tank",
  "Подключено. Ждём, пока хост начнёт игру.": "Connected. Waiting for the host to start.",
  "Не удалось подключиться: хост недоступен или матч уже идёт.": "Couldn't connect: host unavailable or a match is in progress.",
+ "Связь с сервером пропала, комната закрыта. Создайте новую.": "Connection to the server was lost and the room is closed. Create a new one.",
  "Хост отключился.": "The host disconnected.",
  "Боты: %s": "Bots: %s",
  "авто": "auto",
