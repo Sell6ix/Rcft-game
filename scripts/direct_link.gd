@@ -88,6 +88,8 @@ var _ack_due := false
 var _ack_t := 0.0
 var _q: Array = []                   # записи на отправку напрямую
 var _ping_t := 0.0
+var _polled := 0.0
+var _odd := false
 
 
 static func now() -> float:
@@ -270,6 +272,9 @@ func poll() -> void:
 	var t := now()
 	if state == OFF:
 		return
+	if t - _polled > 0.5:
+		_pids.clear()   # игра стояла (свёрнута или рывок): эти замеры задержки неверны
+	_polled = t
 	_ping(t)
 	if state == SEARCH or state == UP:
 		_stun_tick(t)
@@ -618,7 +623,10 @@ func on_relay(kind: int, b: PackedByteArray) -> void:
 				relay.call("relay_link", id, 18, b)
 			else:
 				var r := (Time.get_ticks_usec() - b.decode_u64(1)) / 1000000.0
-				relay_rtt = r if relay_rtt == 0.0 else lerpf(relay_rtt, r, 0.3)
+				# одиночный выброс — кто-то из двоих стоял; второй подряд — связь правда стала медленной
+				_odd = relay_rtt > 0.0 and r > relay_rtt * 3.0 and not _odd
+				if not _odd:
+					relay_rtt = r if relay_rtt == 0.0 else lerpf(relay_rtt, r, 0.3)
 
 
 func _bundle(b: PackedByteArray, p: int, by_relay: bool) -> void:
