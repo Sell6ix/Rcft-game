@@ -10,6 +10,9 @@ signal lost(why: String)             # были в игре, связь зако
 signal waiting(left: float)          # хоста нет, ждём его ещё столько секунд (гость; хост — пока сам возвращается)
 signal back                          # гость: хост вернулся
 signal woke(secs: float)             # хост: нас ждали столько секунд
+signal way_changed(id: int, direct: bool)   # прямая связь с игроком появилась или пропала
+
+const DirectLink := preload("res://scripts/direct_link.gd")
 
 const HEAD := 9
 const SEND_EVERY := 0.03             # не чаще 33 сообщений в секунду
@@ -48,6 +51,9 @@ var _polled := 0.0
 var _lost_at := 0.0                  # хост: когда оборвалась связь; 0 — связь есть
 var _tried := 0.0
 var _wait := false                   # гость: ждём хоста
+var direct := true                   # можно ли соединяться напрямую (настройка, вход из общего списка)
+var links := {}                      # id -> DirectLink
+var _flush_soon := false
 
 
 static func now() -> float:
@@ -132,6 +138,8 @@ func _poll() -> void:
 	if now() - _sent_at >= HERE_EVERY:
 		_sent_at = now()
 		say({"t": "here"})
+	for id in links:
+		links[id].poll()
 	if not _out.is_empty() and now() - _sent_at >= SEND_EVERY:
 		_flush()
 
@@ -176,7 +184,10 @@ func _unpack(b: PackedByteArray) -> void:
 		var n := b.decode_u32(p + 5)
 		if p + HEAD + n > b.size():
 			return
-		if _peers.has(from):
+		if b[p + 4] >= 16:
+			if links.has(from):
+				links[from].on_relay(b[p + 4], b.slice(p + HEAD, p + HEAD + n))
+		elif _peers.has(from):
 			_in.append([from, b[p + 4], b.slice(p + HEAD, p + HEAD + n)])
 		p += HEAD + n
 
@@ -197,6 +208,8 @@ func _control(t: String) -> void:
 			opened.emit(code)
 			if not host:
 				_peers[1] = true
+				if direct:
+					_link(1, true)
 				peer_connected.emit(1)
 		"err":
 			_end(str(d.get("why", "")), d)
@@ -207,6 +220,8 @@ func _control(t: String) -> void:
 				_wait = true
 				waiting.emit(float(d["left"]))
 		"back":
+			for id in links:
+				links[id].resumed()
 			if _wait:
 				_wait = false
 				back.emit()
@@ -222,6 +237,12 @@ func _control(t: String) -> void:
 				peer_connected.emit(id)
 		"leave":
 			_gone(int(d["id"]))
+		"sig":
+			var who := int(d.get("from", 0))
+			if direct and _peers.has(who):
+				if not links.has(who):
+					_link(who, false)
+				links[who].on_sig(d.get("d"))
 
 
 ## Хост снова в комнате: кто-то мог уйти или войти, пока нас не было.
@@ -237,9 +258,14 @@ func _resumed(ids: Array) -> void:
 		if not _peers.has(id):
 			_peers[id] = true
 			peer_connected.emit(id)
+	for id in links:
+		links[id].resumed()   # пакеты, что были в пути через посредника, пропали
 
 
 func _gone(id: int) -> void:
+	if links.has(id):
+		links[id].close()
+		links.erase(id)
 	if _peers.erase(id):
 		_in = _in.filter(func(r): return r[0] != id)
 		peer_disconnected.emit(id)
@@ -267,18 +293,73 @@ func _put_packet_script(b: PackedByteArray) -> Error:
 		return ERR_UNCONFIGURED
 	if _peers.is_empty() or _lost_at > 0.0:
 		return OK
-	if _mode != MultiplayerPeer.TRANSFER_MODE_RELIABLE and ws.get_current_outbound_buffered_amount() + _out.size() > BACKLOG:
+	var rest: Array = []   # кому через посредника, если части игроков уже шлём напрямую
+	var split := false
+	for id: int in _peers:
+		if _target == 0 or _target == id or _target < 0 and _target != -id:
+			if links.has(id) and links[id].takes():
+				split = true
+				links[id].send(_mode, b)
+			else:
+				rest.append(id)
+	if not _flush_soon:
+		_flush_soon = true
+		_flush_end.call_deferred()   # в конце кадра, а не в начале следующего
+	if _mode != MultiplayerPeer.TRANSFER_MODE_RELIABLE and relay_busy():
 		return OK   # положение танков устареет, пока дойдёт: лучше отправим следующее
+	if not split:
+		_record(_target, _mode, b)
+	else:
+		for id in rest:
+			_record(id, _mode, b)
+	return OK
+
+
+func _record(to: int, kind: int, b: PackedByteArray) -> void:
 	var h := PackedByteArray()
 	h.resize(HEAD)
-	h.encode_s32(0, _target)
-	h[4] = _mode
+	h.encode_s32(0, to)
+	h[4] = kind
 	h.encode_u32(5, b.size())
 	_out.append_array(h)
 	_out.append_array(b)
 	if _out.size() > 200000:
 		_flush()
-	return OK
+
+
+# ---------- прямая связь (direct_link.gd) ----------
+
+func _link(id: int, caller: bool) -> void:
+	var l := DirectLink.new()
+	links[id] = l
+	l.setup(self, id, caller)
+
+
+func _flush_end() -> void:
+	_flush_soon = false
+	for id in links:
+		links[id].flush()
+	if now() - _sent_at >= SEND_EVERY:
+		_flush()
+
+
+## Служебная запись прямой связи (способ 16 и больше): посредник передаёт её как обычную.
+func relay_link(id: int, kind: int, b: PackedByteArray) -> void:
+	if _status == MultiplayerPeer.CONNECTION_CONNECTED:
+		_record(id, kind, b)
+
+
+func relay_busy() -> bool:
+	return ws.get_current_outbound_buffered_amount() + _out.size() > BACKLOG
+
+
+func link_in(id: int, mode: int, b: PackedByteArray) -> void:
+	if _peers.has(id):
+		_in.append([id, mode, b])
+
+
+func link_changed(id: int, on: bool) -> void:
+	way_changed.emit(id, on)
 
 
 func _get_packet_script() -> PackedByteArray:
@@ -351,6 +432,8 @@ func _get_connection_status() -> MultiplayerPeer.ConnectionStatus:
 
 func _disconnect_peer(id: int, _force: bool) -> void:
 	if host:
+		if links.has(id):
+			links[id].finish()
 		_flush()   # сначала причина отказа, потом отключение
 		say({"t": "kick", "id": id})
 		_gone(id)
@@ -359,8 +442,13 @@ func _disconnect_peer(id: int, _force: bool) -> void:
 func _close() -> void:
 	if _status == MultiplayerPeer.CONNECTION_DISCONNECTED:
 		return
+	for id in links:
+		links[id].finish()
 	_flush()
 	_ended = true
+	for id in links:
+		links[id].close()
+	links.clear()
 	_peers.clear()
 	_in.clear()
 	_status = MultiplayerPeer.CONNECTION_DISCONNECTED

@@ -1940,5 +1940,13 @@
  "Купить реликвию": "Buy a relic",
  "25 запчастей:\nреликвия на выбор": "25 parts:\na relic of your choice",
  "Обменять карточку": "Trade a card",
- "отдать последнюю\nкарточку и выбрать\nреликвию": "give up your last\ncard and choose\na relic"
+ "отдать последнюю\nкарточку и выбрать\nреликвию": "give up your last\ncard and choose\na relic",
+ "Игра по коду": "Playing by room code",
+ "Прямое соединение: %s": "Direct connection: %s",
+ "Меньше задержка, но игроки, вошедшие по коду, могут узнать IP-адреса друг друга. Выключено — игра идёт через сервер. Действует со следующей комнаты.": "Less lag, but players who joined by code can learn each other's IP address. Off: the game goes through the server. Applies from the next room.",
+ "Сейчас игра идёт: %s": "The game is running now: %s",
+ "напрямую": "directly",
+ "через сервер": "through the server",
+ "обоими путями": "both ways",
+ "по коду, %s": "by code, %s"
 }

@@ -4827,11 +4827,11 @@ func _on_connection_failed() -> void:
 
 
 ## Комната по интернету: пустой код — создать свою.
-func join_room(code: String) -> void:
+func join_room(code: String, direct := true) -> void:
 	Net.leave()
 	if code == "":
 		Net.host_relay(Net.room_public)
-	elif Net.join_relay(code):
+	elif Net.join_relay(code, direct):
 		_show_lobby(false)
 
 
