@@ -13,17 +13,19 @@ func _ready() -> void:
 
 func _draw() -> void:
 	var wall: AtlasTexture = Art.tex(Art.land("wall_block"))
+	var half: AtlasTexture = Art.tex(Art.land("wall_half"))
 	var sh: AtlasTexture = Art.tex("wall_shadow")
-	if wall == null or sh == null:
+	if wall == null or half == null or sh == null:
 		return
 	_nine(sh, Rect2(Vector2(5, 7), size).grow(8.0), 20.0, 20.0, Color(Art.POP_SHADE, 0.42))
 	var nx := maxi(1, int(round(size.x / BLOCK)))
 	var ny := maxi(1, int(round(size.y / BLOCK)))
 	var cell := Vector2(size.x / nx, size.y / ny)
 	var k := minf(1.0, minf(cell.x, cell.y) / 30.0)   # тонкие блоки — тоньше и скос
+	var stone := half if minf(cell.x, cell.y) < 50.0 else wall
 	for x in nx:
 		for y in ny:
-			_nine(wall, Rect2(Vector2(x, y) * cell, cell), MARGIN, 9.0 * k, Color.WHITE)
+			_block(stone, Rect2(Vector2(x, y) * cell, cell))
 	# мох, песок или снег на части блоков; место зависит только от самой стены
 	var rg := RandomNumberGenerator.new()
 	rg.seed = hash(global_position.round())
@@ -34,6 +36,29 @@ func _draw() -> void:
 				var c := (Vector2(x, y) + Vector2(0.5, 0.5)) * cell
 				var corner: Vector2 = [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1)][pick]
 				Art.draw_part(self, "wall_cap%d_%d" % [Art.ground + 1, 1 + rg.randi() % 2], c + corner * (cell / 2.0 - Vector2(9, 8) * k), 0.0, k * minf(1.4, minf(cell.x, cell.y) / 36.0), Color.WHITE, 0.0, false)
+
+
+## Блок: картинка по короткой стороне целиком, по длинной тянется только середина. Одна–три части вместо девяти.
+func _block(t: AtlasTexture, r: Rect2) -> void:
+	var q := t.region
+	var wide := r.size.x >= r.size.y
+	var long := r.size.x if wide else r.size.y
+	var short := r.size.y if wide else r.size.x
+	if long < short * 1.12:
+		draw_texture_rect_region(t.atlas, r, q)
+		return
+	var d := MARGIN * short / q.size.x
+	var at := [0.0, d, long - d, long]
+	var from := [0.0, MARGIN, q.size.x - MARGIN, q.size.x]
+	for i in 3:
+		var a: float = at[i]
+		var n: float = at[i + 1] - a
+		var b: float = from[i]
+		var m: float = from[i + 1] - b
+		if wide:
+			draw_texture_rect_region(t.atlas, Rect2(r.position + Vector2(a, 0), Vector2(n, short)), Rect2(q.position + Vector2(b, 0), Vector2(m, q.size.y)))
+		else:
+			draw_texture_rect_region(t.atlas, Rect2(r.position + Vector2(0, a), Vector2(short, n)), Rect2(q.position + Vector2(0, b), Vector2(q.size.x, m)))
 
 
 ## Прямоугольник из девяти частей: углы не тянутся. m — поле в точках картинки, d — на экране.

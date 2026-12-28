@@ -26,6 +26,14 @@ const NEON := [
 	{"sky_top": Color("08081f"), "sky_low": Color("2a1f5e"), "sun": Color("d8c8ff"), "cloud": Color("221f52"), "far": Color("241f58"), "near": Color("17143c"), "grass": Color("c77dff"), "soil": Color("2c1f52"), "rock": Color("5a4a94"), "leaf": Color("c77dff")},
 ]
 
+## «Сочная»: чистые насыщенные цвета, грунт теплее, контур сливовый.
+const POP := [
+	{"sky_top": Color("3fb2f2"), "sky_low": Color("c9f0ff"), "far": Color("86cbe0"), "near": Color("5fbf8a"), "grass": Color("86cc52"), "soil": Color("d08a52"), "rock": Color("8a6f9a"), "leaf": Color("a2de69")},
+	{"sky_top": Color("ff9a5c"), "sky_low": Color("ffe9a8"), "far": Color("f0986a"), "near": Color("d4684a"), "grass": Color("f7c56c"), "soil": Color("d9714a"), "rock": Color("8a4560"), "leaf": Color("fbd79b")},
+	{"sky_top": Color("5fb0f5"), "sky_low": Color("dcf4ff"), "far": Color("9cc4f0"), "near": Color("6f9fe0"), "grass": Color("f4fbff"), "soil": Color("7c8fdc"), "rock": Color("5560ae"), "leaf": Color("ffffff")},
+	{"sky_top": Color("2a1f66"), "sky_low": Color("8a5fc8"), "far": Color("5a4aa8"), "near": Color("3f3c8a"), "grass": Color("4fc79a"), "soil": Color("8a5aa0"), "rock": Color("5a4a94"), "leaf": Color("8fe6c0")},
+]
+
 var mode: Node
 var dirty := false
 var theme := 0
@@ -53,6 +61,8 @@ var _time := 0.0
 
 ## Цвета места в текущем стиле графики.
 func look() -> Dictionary:
+	if Art.style == "pop":
+		return THEMES[theme].merged(POP[theme % POP.size()], true)
 	return THEMES[theme] if Art.style != "neon" else THEMES[theme].merged(NEON[theme % NEON.size()], true).merged({"stars": 1.0}, true)
 
 

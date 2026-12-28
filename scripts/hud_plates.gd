@@ -7,6 +7,7 @@ const EVERY := 0.1
 
 var game: Node
 var _wait := 0.0
+var _drawn := []        # что нарисовано сейчас: без перемен не перерисовываем
 var _box := StyleBoxFlat.new()
 var _half := StyleBoxFlat.new()
 
@@ -24,8 +25,19 @@ func _process(delta: float) -> void:
 	_wait -= delta
 	if _wait <= 0.0:
 		_wait = EVERY
-		game.score_label.self_modulate.a = 0.0 if duel_score() else 1.0
-		queue_redraw()
+		var duel := duel_score()
+		game.score_label.self_modulate.a = 0.0 if duel else 1.0
+		var now := [Art.style, duel, size]
+		if duel:
+			now += [game.wins.duplicate(), game.wins_to_win()]
+			for t in 2:
+				var ids: Array = game.team_members(t)
+				now += [game._team_name(t), game.tanks[ids[0]].color if not ids.is_empty() and game.tanks.has(ids[0]) else null]
+		for l in [game.score_label, game.board_label, game.level_label]:
+			now += [l.is_visible_in_tree(), l.text, l.position, l.size, l.get_line_count()]
+		if now != _drawn:
+			_drawn = now
+			queue_redraw()
 
 
 ## Обычный бой двух сторон: там вместо строки рисуем табло.

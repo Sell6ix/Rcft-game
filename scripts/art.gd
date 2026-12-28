@@ -335,10 +335,15 @@ func _draw_pop_ground(ci: CanvasItem, rect: Rect2, n: int, seed: int) -> void:
 	set_ground(n)
 	var rg := RandomNumberGenerator.new()
 	rg.seed = seed
-	var small := rect.size.x < 1700.0   # большие карты за борт не заглядывают: камера упирается в край
+	var small := rect.size.x <= 1700.0   # большие карты за борт не заглядывают: камера упирается в край
 	if small:
-		draw_floor(ci, rect.grow(OUTSIDE), n)
-		ci.draw_rect(rect.grow(OUTSIDE), Color(POP_SHADE, 0.35))   # за бортом темнее: взгляд остаётся на поле
+		# за бортом темнее: взгляд остаётся на поле. Четыре полосы, а не земля под всем полем: каждый слой во весь экран дорог телефону
+		var o := rect.grow(OUTSIDE)
+		var side := Vector2(OUTSIDE, rect.size.y)
+		for q in [Rect2(o.position, Vector2(o.size.x, OUTSIDE)), Rect2(o.position.x, rect.end.y, o.size.x, OUTSIDE),
+				Rect2(Vector2(o.position.x, rect.position.y), side), Rect2(Vector2(rect.end.x, rect.position.y), side)]:
+			draw_floor(ci, q, n)
+			ci.draw_rect(q, Color(POP_SHADE, 0.35))
 	draw_floor(ci, rect, n)
 	var area := rect.size.x * rect.size.y
 	var taken: Array = []

@@ -1,406 +1,406 @@
 {
 "barrel.png": [
-3307,
-1654,
+2939,
+1782,
 84,
 84,
 "9afe8035cdf4210bb33f28df1b1a3dd3"
 ],
 "barrel_shadow.png": [
-3393,
-1654,
+3025,
+1782,
 84,
 84,
 "760b04b3af2988bc23f0d3f2f61fbc74"
 ],
 "bullet.png": [
-3479,
-1654,
+3111,
+1782,
 108,
 84,
 "a597c4eaeb06188d9b59401a00a33411"
 ],
 "bullet_paint.png": [
-3589,
-1654,
+3221,
+1782,
 108,
 84,
 "9ef104d683ddac8f14397feb36cd9fee"
 ],
 "coin.png": [
-2032,
-1752,
+1620,
+1880,
 360,
 60,
 "e7f5394098d8d728b7e977a90dd6b6cf"
 ],
 "crate_overdrive.png": [
-2501,
-1654,
+1569,
+1782,
 90,
 90,
 "d559da767051400590c6bc8113c3808e"
 ],
 "crate_overdrive_shadow.png": [
-2593,
-1654,
+1661,
+1782,
 90,
 90,
 "d1b0bc2e8212d13e01121f168135a5fd"
 ],
 "crate_repair.png": [
-2685,
-1654,
+1753,
+1782,
 90,
 90,
 "6ce5afee6fac267740dec9eb68f7ef6d"
 ],
 "crate_repair_shadow.png": [
-2777,
-1654,
+1845,
+1782,
 90,
 90,
 "d1b0bc2e8212d13e01121f168135a5fd"
 ],
 "crate_wood.png": [
-2758,
-1348,
+921,
+1476,
 102,
 102,
 "58204ff508968938220bad7ab35a1d44"
 ],
 "crate_wood_shadow.png": [
-2862,
-1348,
+1025,
+1476,
 102,
 102,
 "c7d5ae54fb2aab59e522f0cfc0e0f486"
 ],
 "decal_angry.png": [
-1154,
+2738,
 758,
 174,
 156,
 "32e4ad46bd02be50497192227ab8e2c8"
 ],
 "decal_arrows.png": [
-1330,
+2914,
 758,
 174,
 156,
 "42ecf808bd0795823f8fd3cfc0529cb8"
 ],
 "decal_arrows_paint.png": [
-1506,
+3090,
 758,
 174,
 156,
 "b4141f86d16a0d4fdd9807c5ef93d3c7"
 ],
 "decal_cross.png": [
-1682,
+3266,
 758,
 174,
 156,
 "d3a6db2f7957b69483529fcc4493012d"
 ],
 "decal_eyes.png": [
-1858,
+3442,
 758,
 174,
 156,
 "90cf1d042d546793b0f9280df60707f6"
 ],
 "decal_marks.png": [
-2034,
+3618,
 758,
 174,
 156,
 "e2c6be5a99b9d99099758ac7f7e1a7cc"
 ],
 "decal_nose.png": [
-2210,
+3794,
 758,
 174,
 156,
 "e27358f7a2400e359d29770aaeef0843"
 ],
 "decal_patch.png": [
-2386,
-758,
+0,
+922,
 174,
 156,
 "979a333be1e27f38cd075d31e788de86"
 ],
 "decal_patch_paint.png": [
-2562,
-758,
+176,
+922,
 174,
 156,
 "eaaf3a518e992e74a52e4f2f17bfe759"
 ],
 "decal_paws.png": [
-2738,
-758,
+352,
+922,
 174,
 156,
 "873e1ccc57a13f446dff1cea280faffa"
 ],
 "decal_shark.png": [
-2914,
-758,
+528,
+922,
 174,
 156,
 "a0e8e11372a8b461e9f593eab99f4934"
 ],
 "decal_splat.png": [
-3090,
-758,
+704,
+922,
 174,
 156,
 "e294a3dc9dc9166f8c0b137134f5eeb4"
 ],
 "decal_splat_paint.png": [
-3266,
-758,
+880,
+922,
 174,
 156,
 "6f5ac476bc661009665ca9dee48ec3f4"
 ],
 "deco_bow.png": [
-3560,
-1080,
+1342,
+1238,
 138,
 114,
 "ed8e1e87e222ecf4673a511b9f11aea7"
 ],
 "deco_bow_paint.png": [
-3700,
-1080,
+1482,
+1238,
 138,
 114,
 "51aadc2c315e339be57616bcbf96d8c1"
 ],
 "deco_bow_shadow.png": [
-3840,
-1080,
+1622,
+1238,
 138,
 114,
 "f9f9a37a5a92e3524d0776aa97603ffd"
 ],
 "deco_duck.png": [
-0,
-1232,
+1762,
+1238,
 138,
 114,
 "cb21c8b9b39233627dbd920b2f893f48"
 ],
 "deco_duck_shadow.png": [
-140,
-1232,
+1902,
+1238,
 138,
 114,
 "3d2c8379668e3330b6050b75dc2168ca"
 ],
 "deco_ears.png": [
-280,
-1232,
+2042,
+1238,
 138,
 114,
 "4eec415f0d44ed623cb2c45edaf637b0"
 ],
 "deco_ears_paint.png": [
-420,
-1232,
+2182,
+1238,
 138,
 114,
 "9071cc47111920970c1d2368e2969bde"
 ],
 "deco_ears_shadow.png": [
-560,
-1232,
+2322,
+1238,
 138,
 114,
 "0b0265f73318e1dc88a678bbb3cddc7c"
 ],
 "deco_flower.png": [
-700,
-1232,
+2462,
+1238,
 138,
 114,
 "6036c38673853cad6487477bcece2e0b"
 ],
 "deco_flower_paint.png": [
-840,
-1232,
+2602,
+1238,
 138,
 114,
 "48cf7239b1e2b4eed1de85186fd6bde3"
 ],
 "deco_flower_shadow.png": [
-980,
-1232,
+2742,
+1238,
 138,
 114,
 "b2e4d91032d6c5b7f59be8eda8f25f85"
 ],
 "deco_goggles.png": [
-1120,
-1232,
+2882,
+1238,
 138,
 114,
 "af3063b0e70fc2696e392a057b6a7084"
 ],
 "deco_goggles_shadow.png": [
-1260,
-1232,
+3022,
+1238,
 138,
 114,
 "cc77418c84e71580494c102f5305c399"
 ],
 "deco_halo.png": [
-1400,
-1232,
+3162,
+1238,
 138,
 114,
 "9742e55ffaa7f83adcd9200f5b42cee2"
 ],
 "deco_halo_shadow.png": [
-1540,
-1232,
+3302,
+1238,
 138,
 114,
 "f87cc5a7d6a876f2d70c915edf3abd3d"
 ],
 "deco_horns.png": [
-1680,
-1232,
+3442,
+1238,
 138,
 114,
 "406a65b6b4699ff5e83558686bf8e657"
 ],
 "deco_horns_shadow.png": [
-1820,
-1232,
+3582,
+1238,
 138,
 114,
 "22eeb5c83d44a7bc6fd908a1f3086ab9"
 ],
 "deco_mohawk.png": [
-1960,
-1232,
+3722,
+1238,
 138,
 114,
 "b45227b75647e66f83bd4f6c30255fef"
 ],
 "deco_mohawk_paint.png": [
-2100,
-1232,
+3862,
+1238,
 138,
 114,
 "bcf6d65da765e22baa1b30e024f5513c"
 ],
 "deco_mohawk_shadow.png": [
-2240,
-1232,
+0,
+1360,
 138,
 114,
 "9e585a50f18096ab875096dc47967644"
 ],
 "deco_propeller.png": [
-2380,
-1232,
+140,
+1360,
 138,
 114,
 "d729b9c4c6eca5c9307850c3b5e6ec7e"
 ],
 "deco_propeller_paint.png": [
-2520,
-1232,
+280,
+1360,
 138,
 114,
 "77cc02edb6af4ed17500a8eb51d15390"
 ],
 "deco_propeller_shadow.png": [
-2660,
-1232,
+420,
+1360,
 138,
 114,
 "d1093abb0ff001b7edcc470dede313fd"
 ],
 "deco_santa.png": [
-2800,
-1232,
+560,
+1360,
 138,
 114,
 "03d6c1f9151a3ebd7f32677a8609297b"
 ],
 "deco_santa_shadow.png": [
-2940,
-1232,
+700,
+1360,
 138,
 114,
 "b6bb63d4e2c3133bd41e4e270eff3db6"
 ],
 "deco_siren.png": [
-3080,
-1232,
+840,
+1360,
 138,
 114,
 "cf6bb667147ad38e0da451d3bb5cf5e8"
 ],
 "deco_siren_shadow.png": [
-3220,
-1232,
+980,
+1360,
 138,
 114,
 "c0a6b5a530aace4a40feefe1d3b7150d"
 ],
 "deco_tophat.png": [
-3360,
-1232,
+1120,
+1360,
 138,
 114,
 "3f1d6057d65d115c327f2e3ae1255034"
 ],
 "deco_tophat_paint.png": [
-3500,
-1232,
+1260,
+1360,
 138,
 114,
 "a1a6cc1a09c9c284dbf027ed067edc8d"
 ],
 "deco_tophat_shadow.png": [
-3640,
-1232,
+1400,
+1360,
 138,
 114,
 "df20d4e7771a4c460036c8f5310ef64e"
 ],
 "env_cactus.png": [
-2409,
-1654,
+1477,
+1782,
 90,
 93,
 "fad800c84596e5f5fad3e8d00055071c"
 ],
 "env_dune.png": [
-3699,
-1654,
+3331,
+1782,
 156,
 84,
 "f884c63deba22b58b22667118a0b3256"
 ],
 "env_flower.png": [
-0,
-1752,
+3661,
+1782,
 96,
 78,
 "ce85ef2dabf4f98903a6405b15184150"
 ],
 "env_grass.png": [
-412,
-1752,
+0,
+1880,
 108,
 72,
 "0a9f08a889dddbdaa82f1832bf468f7b"
@@ -483,22 +483,22 @@
 "ab71f075bcf4ccf0e5b20341b041a183"
 ],
 "env_rock1.png": [
-2966,
-1348,
+2266,
+1476,
 132,
 96,
 "f95776834daab3634c213e7656d793d8"
 ],
 "env_rock2.png": [
-3100,
-1348,
+2400,
+1476,
 132,
 96,
 "7430c13f5d99cf3429e01b27ae323d8a"
 ],
 "env_rock3.png": [
-3234,
-1348,
+2534,
+1476,
 132,
 96,
 "02574bb0764533e768dd41d7c027e596"
@@ -511,49 +511,49 @@
 "edbdb5afcf164fa06bcb530454bff171"
 ],
 "env_snow.png": [
-1682,
+3502,
 1080,
 168,
 126,
 "abe26380e83179bfc317ff9a58370b93"
 ],
 "env_tree1.png": [
-182,
+1766,
 758,
 160,
 160,
 "e320b1f7569af86acbb443b0c39eb9e8"
 ],
 "env_tree1_shadow.png": [
-344,
+1928,
 758,
 160,
 160,
 "8c2d4d94ddbad671d154ecf88b881077"
 ],
 "env_tree2.png": [
-506,
+2090,
 758,
 160,
 160,
 "d191af9bcdc59753ec3c112484be735c"
 ],
 "env_tree2_shadow.png": [
-668,
+2252,
 758,
 160,
 160,
 "569b0c3d6936a1a64f07ac34992cd2cd"
 ],
 "env_tree3.png": [
-830,
+2414,
 758,
 160,
 160,
 "f528c92fe60a70bca64251024eb07f72"
 ],
 "env_tree3_shadow.png": [
-992,
+2576,
 758,
 160,
 160,
@@ -567,22 +567,22 @@
 "670b4b92e314c75c815041b0069ddccd"
 ],
 "fx_muzzle.png": [
-3368,
-1348,
+2668,
+1476,
 324,
 96,
 "a7851b6f76c3850071c84e94680817bb"
 ],
 "fx_smoke.png": [
-0,
-1458,
+2994,
+1476,
 480,
 96,
 "72ec2b569f9bbc8feecb13082863404c"
 ],
 "fx_spark.png": [
-98,
-1752,
+3759,
+1782,
 312,
 78,
 "3a274d5e566660ad5761c51cbdd7a193"
@@ -595,8 +595,8 @@
 "27ba8a15aba85bc8d61f5d10443f7274"
 ],
 "hull.png": [
-3442,
-758,
+1056,
+922,
 198,
 156,
 "1e474252f74335c68b241e44af08a54f"
@@ -727,6 +727,27 @@
 162,
 "f83a313136750103a47e9a1e4068c3e1"
 ],
+"hull_boss_brute.png": [
+182,
+758,
+189,
+162,
+"a169e14ce248e4f8bf5e44d508df9f45"
+],
+"hull_boss_brute_paint.png": [
+373,
+758,
+189,
+162,
+"de67abccd2a3b5acb0d5e1c4ce230dd4"
+],
+"hull_boss_brute_shadow.png": [
+564,
+758,
+189,
+162,
+"ac195a6764fe63b0f8e97c21b972d63f"
+],
 "hull_boss_dozer.png": [
 1982,
 322,
@@ -770,63 +791,105 @@
 "f33dba66f5bd1b1e1b048a4c4605210c"
 ],
 "hull_boss_drill.png": [
-3642,
-758,
+1256,
+922,
 240,
 156,
 "022b6801e430867abb9b6ea20ee57548"
 ],
 "hull_boss_drill_paint.png": [
-0,
+1498,
 922,
 240,
 156,
 "67fa624ec3fe2d7d68301371c1aa9afc"
 ],
 "hull_boss_drill_shadow.png": [
-242,
+1740,
 922,
 240,
 156,
 "35aa21bcbf97e825236de5572a804029"
 ],
+"hull_boss_fortress.png": [
+755,
+758,
+168,
+162,
+"a735cf91556a4bddd17debef85a510bb"
+],
+"hull_boss_fortress_paint.png": [
+925,
+758,
+168,
+162,
+"c65e39d8a6c3eba2aa33682941aa5ed4"
+],
+"hull_boss_fortress_shadow.png": [
+1095,
+758,
+168,
+162,
+"33a3afea51512f24527402ab743211ce"
+],
+"hull_boss_hive.png": [
+1265,
+758,
+165,
+162,
+"e4bb879d1b14c709f35d2c6b1d064cb5"
+],
+"hull_boss_hive_paint.png": [
+1432,
+758,
+165,
+162,
+"66d0d0f1793af60f788c61b0687c0433"
+],
+"hull_boss_hive_shadow.png": [
+1599,
+758,
+165,
+162,
+"522ed118665846a23c7d0ac5742969c1"
+],
 "hull_boss_mirage.png": [
-376,
+1928,
 1080,
 198,
 144,
 "a2e79dce8781be8146f589b469a77ba4"
 ],
 "hull_boss_mirage_paint.png": [
-576,
+2128,
 1080,
 198,
 144,
 "ddb275b2366d0f1726ecd1712b379a37"
 ],
 "hull_boss_mirage_shadow.png": [
-776,
+2328,
 1080,
 198,
 144,
 "69a97cff57ce969923d2091c3e555cc5"
 ],
 "hull_boss_pylon.png": [
-1262,
+3082,
 1080,
 138,
 138,
 "5431fc5433fbd5752a75d40542781a31"
 ],
 "hull_boss_pylon_paint.png": [
-1402,
+3222,
 1080,
 138,
 138,
 "957958bf4bb4d8fcd35eedbd8bf8c1b4"
 ],
 "hull_boss_pylon_shadow.png": [
-1542,
+3362,
 1080,
 138,
 138,
@@ -854,876 +917,1177 @@
 "6d44d51190b3dc0416e2ba91d6160da6"
 ],
 "hull_boss_twin_a.png": [
-3284,
-922,
+800,
+1080,
 186,
 150,
 "0aad87139c875bcae030c36ce053a1ef"
 ],
 "hull_boss_twin_a_paint.png": [
-3472,
-922,
+988,
+1080,
 186,
 150,
 "737891a0ab51252b27f79fab5d344cbb"
 ],
 "hull_boss_twin_a_shadow.png": [
-3660,
-922,
+1176,
+1080,
 186,
 150,
 "b29cd3189e5451f2d8fa5f17dfbb2e6f"
 ],
 "hull_boss_twin_b.png": [
-3848,
-922,
+1364,
+1080,
 186,
 150,
 "f6adf8b544d1bea9a3ffd6655d14e3ca"
 ],
 "hull_boss_twin_b_paint.png": [
-0,
+1552,
 1080,
 186,
 150,
 "0a7f527b3489ead3f156afc81d94a94a"
 ],
 "hull_boss_twin_b_shadow.png": [
-188,
+1740,
 1080,
 186,
 150,
 "2ab8d91cc0852bf707e4db9f06371686"
 ],
 "hull_emplacement.png": [
-484,
+1982,
 922,
 198,
 156,
 "8f9cc82ffd0877d01a53f2034ef25595"
 ],
 "hull_emplacement_paint.png": [
-684,
+2182,
 922,
 198,
 156,
 "b50aa242371829d3bd58c507d5062396"
 ],
 "hull_emplacement_shadow.png": [
-884,
+2382,
 922,
 198,
 156,
 "8801a6e54e9e32d5a23d078c00235942"
 ],
 "hull_mini.png": [
-1084,
+2582,
 922,
 198,
 156,
 "2575cc1000c966ddf2b67746840b3762"
 ],
 "hull_mini_paint.png": [
-1284,
+2782,
 922,
 198,
 156,
 "43f2e84b33e5a0a6106d83adf33fd9d9"
 ],
 "hull_mini_shadow.png": [
-1484,
+2982,
 922,
 198,
 156,
 "fbead9d57b8b8e8395bc863f0b8554cc"
 ],
 "hull_paint.png": [
-1684,
+3182,
 922,
 198,
 156,
 "2d70131262ae457fb224f802d618828c"
 ],
 "hull_phantom.png": [
-1884,
+3382,
 922,
 198,
 156,
 "847a59a41bbb4e93f9ffcf0d1713afc0"
 ],
 "hull_phantom_paint.png": [
-2084,
+3582,
 922,
 198,
 156,
 "461b5de1d66262c39134d662c525bc54"
 ],
 "hull_phantom_shadow.png": [
-2284,
+3782,
 922,
 198,
 156,
 "bb7d71679d23bdcdbc17889509c198df"
 ],
 "hull_ram.png": [
-2484,
-922,
+0,
+1080,
 198,
 156,
 "5b0bcef8751c44613b6aeb10e1b1bf86"
 ],
 "hull_ram_paint.png": [
-2684,
-922,
+200,
+1080,
 198,
 156,
 "2d70131262ae457fb224f802d618828c"
 ],
 "hull_ram_shadow.png": [
-2884,
-922,
+400,
+1080,
 198,
 156,
 "33af8d0afee5144924c2632b02e16860"
 ],
 "hull_shadow.png": [
-3084,
-922,
+600,
+1080,
 198,
 156,
 "ef5a2c34bfe01a4d176f4a7c176fc8e9"
 ],
+"mover_block.png": [
+2528,
+1080,
+144,
+144,
+"9b65c417e862ea9782d589aba50feade"
+],
 "muz_bow.png": [
-522,
-1752,
+110,
+1880,
 114,
 72,
 "905d90127b7cce11865270f0b409917c"
 ],
 "muz_bow_paint.png": [
-638,
-1752,
+226,
+1880,
 114,
 72,
 "641cf53b12899cda6a3dd1bdb8345af3"
 ],
 "muz_candy.png": [
-754,
-1752,
+342,
+1880,
 114,
 72,
 "2b4d2264758489bc5178860ac3ed8bc4"
 ],
 "muz_fang.png": [
-870,
-1752,
+458,
+1880,
 114,
 72,
 "351d5f620c2f5af28ed569ad6d308418"
 ],
 "muz_gold.png": [
-986,
-1752,
+574,
+1880,
 114,
 72,
 "4b7a8e7be939ff470a44ef8c8d717c11"
 ],
 "muz_hot.png": [
-1102,
-1752,
+690,
+1880,
 114,
 72,
 "4684c606edd3616c7a90710b0101c9e2"
 ],
 "muz_pencil.png": [
-1218,
-1752,
+806,
+1880,
 114,
 72,
 "55cef6e800db025500d2c39f9f9d5d75"
 ],
 "muz_rings.png": [
-1334,
-1752,
+922,
+1880,
 114,
 72,
 "5468cce37da147783bf9ae12cf2a70b9"
 ],
 "orb_big.png": [
-3857,
-1654,
+3489,
+1782,
 84,
 84,
 "bb2cd9caba120dedf1b84b28a0f4acea"
 ],
 "orb_small.png": [
-3943,
-1654,
+3575,
+1782,
 84,
 84,
 "d7eb41eb040b78984abcb6438c1e5464"
 ],
 "pal_bee.png": [
-482,
-1458,
+3476,
+1476,
 114,
 96,
 "1bbf63303380099f712a649fe55a8d7b"
 ],
 "pal_bee_shadow.png": [
-598,
-1458,
+3592,
+1476,
 114,
 96,
 "554226f0a5011942ff8eab0e924be4e8"
 ],
 "pal_cat.png": [
-714,
-1458,
+3708,
+1476,
 114,
 96,
 "d4234191e81f628745d3e31d26d39177"
 ],
 "pal_cat_shadow.png": [
-830,
-1458,
+3824,
+1476,
 114,
 96,
 "1137796f82a9ba7b2ad76c2cd48694e4"
 ],
 "pal_drone.png": [
-946,
-1458,
+3940,
+1476,
 114,
 96,
 "8cab728b7b109518f65587c63bee89ca"
 ],
 "pal_drone_paint.png": [
-1062,
-1458,
+0,
+1586,
 114,
 96,
 "eb09e577625fef10f421e3711ea77f23"
 ],
 "pal_drone_shadow.png": [
-1178,
-1458,
+116,
+1586,
 114,
 96,
 "524402e09a2679fb39b319d35a1e6afa"
 ],
 "pal_duck.png": [
-1294,
-1458,
+232,
+1586,
 114,
 96,
 "4ccb28184827e967bc193a2b323e6741"
 ],
 "pal_duck_shadow.png": [
-1410,
-1458,
+348,
+1586,
 114,
 96,
 "7327887eeedfd8d502a8ae7859bb3cc8"
 ],
 "pal_mini.png": [
-1526,
-1458,
+464,
+1586,
 114,
 96,
 "d5c2b4d71b88d2aa5aa5b155db22009f"
 ],
 "pal_mini_paint.png": [
-1642,
-1458,
+580,
+1586,
 114,
 96,
 "8ac71a64f5c0fa8ddd199c0cca9deee3"
 ],
 "pal_mini_shadow.png": [
-1758,
-1458,
+696,
+1586,
 114,
 96,
 "c5cc3a67f46130a17e96562127dd2e12"
 ],
 "pal_turtle.png": [
-1874,
-1458,
+812,
+1586,
 114,
 96,
 "171f94b7303f13678115e81c13d442c9"
 ],
 "pal_turtle_paint.png": [
-1990,
-1458,
+928,
+1586,
 114,
 96,
 "d9e4f3402a45095dcdb5ced4d85346b7"
 ],
 "pal_turtle_shadow.png": [
-2106,
-1458,
+1044,
+1586,
 114,
 96,
 "81d8e01c00013b5f7a35cfeabbfe2f4d"
 ],
 "pal_ufo.png": [
-2222,
-1458,
+1160,
+1586,
 114,
 96,
 "0b7edaf34876cb9b634426e78eabfb73"
 ],
 "pal_ufo_paint.png": [
-2338,
-1458,
+1276,
+1586,
 114,
 96,
 "344a99abae50ce771414f7e37df89f64"
 ],
 "pal_ufo_shadow.png": [
-2454,
-1458,
+1392,
+1586,
 114,
 96,
 "08bce49c0f833bf3ea4e9977226d2945"
 ],
 "rear_cape.png": [
-1852,
+3672,
 1080,
 120,
 120,
 "ca61c21f9036ffe197157410dc7e61a5"
 ],
 "rear_cape_paint.png": [
-1974,
+3794,
 1080,
 120,
 120,
 "dc0233fda4717532b20a258aef53711c"
 ],
 "rear_cape_shadow.png": [
-2096,
+3916,
 1080,
 120,
 120,
 "fb4f0572aaccd6e930987aafa012fd06"
 ],
 "rear_chest.png": [
-2218,
-1080,
+0,
+1238,
 120,
 120,
 "d0cedaf122b034ddbaac1149afaf4aa1"
 ],
 "rear_chest_shadow.png": [
-2340,
-1080,
+122,
+1238,
 120,
 120,
 "bf785412b6b08b64663fc4a4047982ad"
 ],
 "rear_drums.png": [
-2462,
-1080,
+244,
+1238,
 120,
 120,
 "21c030c0d1842c7d5ced8cb484117c63"
 ],
 "rear_drums_paint.png": [
-2584,
-1080,
+366,
+1238,
 120,
 120,
 "744647624b9514842e1a329b148c801b"
 ],
 "rear_drums_shadow.png": [
-2706,
-1080,
+488,
+1238,
 120,
 120,
 "0f7dd04663dd597c474d2557706caffc"
 ],
 "rear_fox.png": [
-2828,
-1080,
+610,
+1238,
 120,
 120,
 "1d4946759b992ba20662dee91c7f017c"
 ],
 "rear_fox_shadow.png": [
-2950,
-1080,
+732,
+1238,
 120,
 120,
 "d9b9143a0044f1a4581f8f0eca1ea0bc"
 ],
 "rear_rockets.png": [
-3072,
-1080,
+854,
+1238,
 120,
 120,
 "8b668e280ac6734b05cd80c420761108"
 ],
 "rear_rockets_shadow.png": [
-3194,
-1080,
+976,
+1238,
 120,
 120,
 "0d265365a163e1325d176c3cf69360ce"
 ],
 "rear_spare.png": [
-3316,
-1080,
+1098,
+1238,
 120,
 120,
 "48927609e4a0b6a8b2bc1862e9e53090"
 ],
 "rear_spare_shadow.png": [
-3438,
-1080,
+1220,
+1238,
 120,
 120,
 "186aad597a6ccebc80f19edafee30e89"
 ],
+"shell_ball.png": [
+1982,
+1880,
+78,
+54,
+"3f1861dcd08630bac5719daf6f9037ac"
+],
+"shell_beam.png": [
+2062,
+1880,
+78,
+54,
+"8e319e3219905756c6a077b9bf6c4248"
+],
+"shell_bolt.png": [
+2142,
+1880,
+78,
+54,
+"26cd4d57a3b67c1b8a4e2e8623a202aa"
+],
+"shell_bomblet.png": [
+2222,
+1880,
+78,
+54,
+"60aef79801032abc99c6b13e6943f639"
+],
+"shell_boomer.png": [
+2302,
+1880,
+78,
+54,
+"7b70f5fb06a143b75e6029796a52f1f8"
+],
+"shell_bouncer.png": [
+2382,
+1880,
+78,
+54,
+"584c3ad3ac802f92be8390ecc6edbc53"
+],
+"shell_canopy.png": [
+2674,
+1080,
+120,
+144,
+"cc615e8637882fce35bdef5ad8962a78"
+],
+"shell_chute.png": [
+2462,
+1880,
+78,
+54,
+"6485186f8d601982774c365fc9d2d0f3"
+],
+"shell_clock.png": [
+2542,
+1880,
+78,
+54,
+"4052e70a3a72219a3352ae0af00ad4da"
+],
+"shell_cluster.png": [
+2622,
+1880,
+78,
+54,
+"5a22a5dd60fb901d142a783581e9e9ea"
+],
+"shell_dirt.png": [
+2702,
+1880,
+78,
+54,
+"a4a779fe5e6bb4971b532d7c5feaeb86"
+],
+"shell_dome.png": [
+2782,
+1880,
+78,
+54,
+"6c34ec97f723e5ff0af1d0416e11846e"
+],
+"shell_drill.png": [
+2862,
+1880,
+78,
+54,
+"e15e5fad1adf543ca7275af4a491861c"
+],
+"shell_drop.png": [
+2942,
+1880,
+78,
+54,
+"46dab2d071d6714c6ae1e00579e36ff2"
+],
+"shell_fan.png": [
+3022,
+1880,
+78,
+54,
+"5da1d2abd63a4ef03536fd5cc59f68e1"
+],
+"shell_far.png": [
+3102,
+1880,
+78,
+54,
+"3e7fd8dd2350c5b82032f3cff8dafdd7"
+],
+"shell_glue.png": [
+3182,
+1880,
+78,
+54,
+"31a9af8625d55ef3512d1d38624fc830"
+],
+"shell_iron.png": [
+3262,
+1880,
+78,
+54,
+"cee9f70334a4f73e33b303d6dec40772"
+],
+"shell_jump.png": [
+3342,
+1880,
+78,
+54,
+"f6c5dfa7f380c4017aad28e47e4e873f"
+],
+"shell_leech.png": [
+3422,
+1880,
+78,
+54,
+"d3f919a9229be064baa9cfb6dd95a5f0"
+],
+"shell_magnet.png": [
+3502,
+1880,
+78,
+54,
+"f3a1118dee785bdc88b96b1b185c32a1"
+],
+"shell_mole.png": [
+3582,
+1880,
+78,
+54,
+"a4f27c23024bcbbd93b7e0a42cf72e7b"
+],
+"shell_napalm.png": [
+3662,
+1880,
+78,
+54,
+"ea896c72ebfdba365d23a3b5539095db"
+],
+"shell_needle.png": [
+3742,
+1880,
+78,
+54,
+"f69c13fc09c8f872c09a77abe541eb56"
+],
+"shell_pit.png": [
+3822,
+1880,
+78,
+54,
+"396c8ba426f2b2db3866b27f9d182638"
+],
+"shell_push.png": [
+3902,
+1880,
+78,
+54,
+"e0eb00bb2d007f04b66aa0824bf2518b"
+],
+"shell_quake.png": [
+3982,
+1880,
+78,
+54,
+"f5bcced56796f76cb433587ba0f9fb72"
+],
+"shell_rain.png": [
+0,
+1954,
+78,
+54,
+"46dab2d071d6714c6ae1e00579e36ff2"
+],
+"shell_roller.png": [
+80,
+1954,
+78,
+54,
+"725c1f1955d7b947bb11dcbc3c9647b1"
+],
+"shell_seeker.png": [
+160,
+1954,
+78,
+54,
+"524d528cb7ecbcf0d15a0ab9b400e881"
+],
+"shell_spider.png": [
+240,
+1954,
+78,
+54,
+"de1482ce2000deb74fe495da101a093c"
+],
+"shell_swap.png": [
+320,
+1954,
+78,
+54,
+"60868bd41731af0bbecc973fef685959"
+],
+"shell_triple.png": [
+400,
+1954,
+78,
+54,
+"e42fbca4ddf98c8a9ec96b0ed5c78053"
+],
 "turret.png": [
-2570,
-1458,
+1508,
+1586,
 231,
 96,
 "d67e600a3fd9ce2c657fa025958de33f"
 ],
 "turret_b_block.png": [
-3780,
-1232,
+1540,
+1360,
 195,
 108,
 "1909d23ed86048a818d89cf294edbc0e"
 ],
 "turret_b_block_paint.png": [
-0,
-1348,
+1737,
+1360,
 195,
 108,
 "b43dc128e9adb8caf2845ac28be90dda"
 ],
 "turret_b_block_shadow.png": [
-197,
-1348,
+1934,
+1360,
 195,
 108,
 "8dec3aec2d7edfd8d1f602b41904a41f"
 ],
 "turret_b_claw.png": [
-394,
-1348,
+2131,
+1360,
 195,
 108,
 "998c3800819c8312d6b0e677f52e0961"
 ],
 "turret_b_claw_paint.png": [
-591,
-1348,
+2328,
+1360,
 195,
 108,
 "6a84ad53e5df5c734248dbcb96ffbd34"
 ],
 "turret_b_claw_shadow.png": [
-788,
-1348,
+2525,
+1360,
 195,
 108,
 "2b47bf06b1fdb87167ff09698f04488e"
 ],
 "turret_b_dome.png": [
-985,
-1348,
+2722,
+1360,
 195,
 108,
 "653ce25991571f4b06fac024e9dbccca"
 ],
 "turret_b_dome_paint.png": [
-1182,
-1348,
+2919,
+1360,
 195,
 108,
 "44eb621db2d79eed0c5224833b25518a"
 ],
 "turret_b_dome_shadow.png": [
-1379,
-1348,
+3116,
+1360,
 195,
 108,
 "08265c6176c4cf336daec55c8e446750"
 ],
 "turret_b_ring.png": [
-1576,
-1348,
+3313,
+1360,
 195,
 108,
 "d2bdb3da2aefcfe380f7de2a8877867d"
 ],
 "turret_b_ring_paint.png": [
-1773,
-1348,
+3510,
+1360,
 195,
 108,
 "4a875a41736df8b8e13abc38b9bdff52"
 ],
 "turret_b_ring_shadow.png": [
-1970,
-1348,
+3707,
+1360,
 195,
 108,
 "807645ca343d2e2e269ca5443caebafe"
 ],
 "turret_b_stealth.png": [
-2167,
-1348,
+0,
+1476,
 195,
 108,
 "fd75a8e4b7fc58eea207c2485d941b58"
 ],
 "turret_b_stealth_paint.png": [
-2364,
-1348,
+197,
+1476,
 195,
 108,
 "a645bf40457da42fe140cef5d2ccb332"
 ],
 "turret_b_stealth_shadow.png": [
-2561,
-1348,
+394,
+1476,
 195,
 108,
 "f0b2d8bd119f629219e89553d3a6188d"
 ],
+"turret_boss_brute.png": [
+1129,
+1476,
+189,
+102,
+"141dace101ee0e0e7bde1d83965b4f01"
+],
+"turret_boss_brute_paint.png": [
+1320,
+1476,
+189,
+102,
+"2e1fec2e0573a4e73d2c5636ccc7d71b"
+],
+"turret_boss_brute_shadow.png": [
+1511,
+1476,
+189,
+102,
+"d34a048d6992c87373ff93663347ee7b"
+],
 "turret_boss_dozer.png": [
-2869,
-1654,
+1937,
+1782,
 144,
 90,
 "abcc7fc6613890c49e143d37f09b6572"
 ],
 "turret_boss_dozer_paint.png": [
-3015,
-1654,
+2083,
+1782,
 144,
 90,
 "f74025f96d31d99d9e4f4c3e33bf8146"
 ],
 "turret_boss_dozer_shadow.png": [
-3161,
-1654,
+2229,
+1782,
 144,
 90,
 "a082d28c6a2fa3b5f2bc92ef43250e16"
 ],
 "turret_boss_drill.png": [
-2803,
-1458,
+1741,
+1586,
 129,
 96,
 "134a2dce70c1bb0e3bfad5367c415eb9"
 ],
 "turret_boss_drill_shadow.png": [
-2934,
-1458,
+1872,
+1586,
 129,
 96,
 "d8cc47b64822778cb092323f0574f13a"
 ],
+"turret_boss_fortress.png": [
+1702,
+1476,
+186,
+102,
+"ead0dd7b680d35c7027ca5f6f4ccb0d4"
+],
+"turret_boss_fortress_paint.png": [
+1890,
+1476,
+186,
+102,
+"95cbffb35a5ca6e7ca34e49df52e0d4b"
+],
+"turret_boss_fortress_shadow.png": [
+2078,
+1476,
+186,
+102,
+"eb618f3c91b52f7c60251dcd599e7a5a"
+],
+"turret_boss_hive.png": [
+2375,
+1782,
+186,
+90,
+"91c12fbc1ed3c2978ef094a4e77badf1"
+],
+"turret_boss_hive_paint.png": [
+2563,
+1782,
+186,
+90,
+"f5d777e676a05d6aeb70bdb788e45428"
+],
+"turret_boss_hive_shadow.png": [
+2751,
+1782,
+186,
+90,
+"760aa6b1dbf94d31fe5b6f291b44050b"
+],
 "turret_boss_mirage.png": [
-3065,
-1458,
+2003,
+1586,
 150,
 96,
 "ec9a0a06b903d5cad71abaf29873826b"
 ],
 "turret_boss_mirage_paint.png": [
-3217,
-1458,
+2155,
+1586,
 150,
 96,
 "b72f81352a12d52935ce2d5a97ec0d4d"
 ],
 "turret_boss_mirage_shadow.png": [
-3369,
-1458,
+2307,
+1586,
 150,
 96,
 "e73305365b79d454076c06bd962cb0d6"
 ],
 "turret_boss_pylon.png": [
-3521,
-1458,
+2459,
+1586,
 96,
 96,
 "b3046597cc317171ebaf981579cbb3c7"
 ],
 "turret_boss_pylon_shadow.png": [
-3619,
-1458,
+2557,
+1586,
 96,
 96,
 "18aa3f88b48aafaa6c24840e409bd750"
 ],
 "turret_boss_tesla.png": [
-976,
+2796,
 1080,
 141,
 144,
 "14904e0670f586c07b8d2da18b804f04"
 ],
 "turret_boss_tesla_shadow.png": [
-1119,
+2939,
 1080,
 141,
 144,
 "5e95d75c048d128c5535dc6832606598"
 ],
 "turret_boss_twin_a.png": [
-3717,
-1458,
+2655,
+1586,
 141,
 96,
 "18a6ddac8ed584b48debcc21a86eed92"
 ],
 "turret_boss_twin_a_paint.png": [
-3860,
-1458,
+2798,
+1586,
 141,
 96,
 "1625428495c4884aba14c8973cccbe3b"
 ],
 "turret_boss_twin_a_shadow.png": [
-0,
-1556,
+2941,
+1586,
 141,
 96,
 "68e080bcff829b6791544c69987b4267"
 ],
 "turret_boss_twin_b.png": [
-143,
-1556,
+3084,
+1586,
 201,
 96,
 "b3e0925b50cbfea1fbd42e233acccedc"
 ],
 "turret_boss_twin_b_paint.png": [
-346,
-1556,
+3287,
+1586,
 201,
 96,
 "aa536de1f612340a88660f68855a9aac"
 ],
 "turret_boss_twin_b_shadow.png": [
-549,
-1556,
+3490,
+1586,
 201,
 96,
 "f841e734901ada513fbc7de96f07a9ed"
 ],
 "turret_buckshot.png": [
-752,
-1556,
+3693,
+1586,
 231,
 96,
 "4507a049208c07123baf88a83395d6e3"
 ],
 "turret_buckshot_paint.png": [
-985,
-1556,
+0,
+1684,
 231,
 96,
 "565f834c0b4c9047c0b5826ef713f49c"
 ],
 "turret_buckshot_shadow.png": [
-1218,
-1556,
+233,
+1684,
 231,
 96,
 "63310515823b3369e59751f65ca36068"
 ],
 "turret_emplacement.png": [
-1451,
-1556,
+466,
+1684,
 231,
 96,
 "f6c593ea2b23e9e6553b8f96305ecc39"
 ],
 "turret_emplacement_paint.png": [
+699,
 1684,
-1556,
 231,
 96,
 "fbfde02ea32c1be4eb3ee624bd15a9e5"
 ],
 "turret_emplacement_shadow.png": [
-1917,
-1556,
+932,
+1684,
 231,
 96,
 "083a67ee6576d203c3b436444d647b21"
 ],
 "turret_hive.png": [
-2150,
-1556,
+1165,
+1684,
 231,
 96,
 "b24723ea33f74dd4169d560255031259"
 ],
 "turret_hive_paint.png": [
-2383,
-1556,
+1398,
+1684,
 231,
 96,
 "262337d0e69b1ee034772d2df6a5b752"
 ],
 "turret_hive_shadow.png": [
-2616,
-1556,
+1631,
+1684,
 231,
 96,
 "cf76941aff7cea769000767ac5822bbb"
 ],
 "turret_mini.png": [
-2849,
-1556,
+1864,
+1684,
 231,
 96,
 "cf33f83ebd27d3e7c440941c46847ddd"
 ],
 "turret_mini_paint.png": [
-3082,
-1556,
+2097,
+1684,
 231,
 96,
 "5641a4807992dd594f83a4eb9877d598"
 ],
 "turret_mini_shadow.png": [
-3315,
-1556,
+2330,
+1684,
 231,
 96,
 "9dbb86451108d4489f67a166484e168c"
 ],
 "turret_mortar.png": [
-3548,
-1556,
+2563,
+1684,
 231,
 96,
 "8d1c69b36f3ecfe5ed09dfa60759e414"
 ],
 "turret_mortar_paint.png": [
-3781,
-1556,
+2796,
+1684,
 231,
 96,
 "f684e7fd38d7b9bac3acc06b772f4677"
 ],
 "turret_mortar_shadow.png": [
-0,
-1654,
+3029,
+1684,
 231,
 96,
 "46b9954f89497c305d28098da8798e12"
 ],
 "turret_paint.png": [
-233,
-1654,
+3262,
+1684,
 231,
 96,
 "8e9cacec82102884c962a8ac8ba1a5df"
 ],
 "turret_phantom.png": [
-466,
-1654,
+3495,
+1684,
 231,
 96,
 "fd680a56f8f424772a3c5bb1800f2329"
 ],
 "turret_phantom_paint.png": [
-699,
-1654,
+3728,
+1684,
 231,
 96,
 "709237719f4c9f2c9e37fbf5e5f39e14"
 ],
 "turret_phantom_shadow.png": [
-932,
-1654,
+0,
+1782,
 231,
 96,
 "2e131fbacd9ce48fcbd65a7ea2ebe56a"
 ],
 "turret_shadow.png": [
-1165,
-1654,
+233,
+1782,
 231,
 96,
 "5f3e97ceece76e8fe0621e2635acd189"
 ],
 "turret_sniper.png": [
-1398,
-1654,
+466,
+1782,
 231,
 96,
 "3ee2cdcbebaedfe343c4ffc8f4a40174"
 ],
 "turret_sniper_paint.png": [
-1631,
-1654,
+699,
+1782,
 231,
 96,
 "a7eb90cb753cec72495198f3df3ed568"
 ],
 "turret_sniper_shadow.png": [
-1864,
-1654,
+932,
+1782,
 231,
 96,
 "9f3eaa731d6d3dc4da8a06f7dd8b1a1b"
 ],
 "wagon.png": [
-2097,
-1654,
+1165,
+1782,
 102,
 96,
 "8d713969e4182b5211bd76341d79418c"
 ],
 "wagon_gun.png": [
-2394,
-1752,
+480,
+1954,
 84,
 54,
 "49a810faeef8febf5f92586609005670"
 ],
 "wagon_gun_paint.png": [
-2480,
-1752,
+566,
+1954,
 84,
 54,
 "0a5b0cbc8b05631d9220ee58f36ac8d8"
 ],
 "wagon_gun_shadow.png": [
-2566,
-1752,
+652,
+1954,
 84,
 54,
 "363cb4eba08a1cf998642b7ab553b2fa"
 ],
 "wagon_paint.png": [
-2201,
-1654,
+1269,
+1782,
 102,
 96,
 "143a252002cdf011a52163c7f81893b9"
 ],
 "wagon_shadow.png": [
-2305,
-1654,
+1373,
+1782,
 102,
 96,
 "54649703d2d218ebc64ebf6e8d0c952f"
@@ -1750,50 +2114,71 @@
 "99c90147975900b9ac6e81ebfc64ffd8"
 ],
 "wall_cap1_1.png": [
-1450,
-1752,
+1038,
+1880,
 84,
 66,
 "7b09527ad73251a7034e1c94469c7b9e"
 ],
 "wall_cap1_2.png": [
-1536,
-1752,
+1124,
+1880,
 84,
 66,
 "49a7b093cd5cc1a4dad36418b977bf70"
 ],
 "wall_cap2_1.png": [
-1622,
-1752,
+1210,
+1880,
 84,
 66,
 "2c69e0d85d35053ff459664c6d03d6f2"
 ],
 "wall_cap2_2.png": [
-1708,
-1752,
+1296,
+1880,
 84,
 66,
 "19ce4b3dea7f64a06dc625dd07f09c9f"
 ],
 "wall_cap3_1.png": [
-1794,
-1752,
+1382,
+1880,
 84,
 66,
 "f820270d09aa664fa42a270993a397dc"
 ],
 "wall_cap3_2.png": [
+1468,
 1880,
-1752,
 84,
 66,
 "09d1b8b351a861f159bf5f56bcbca2aa"
 ],
+"wall_half.png": [
+591,
+1476,
+108,
+108,
+"fb7851f91ff172f9e42e6a4b46235009"
+],
+"wall_half_2.png": [
+701,
+1476,
+108,
+108,
+"a8273852e5e2bc238b58c6910d720d34"
+],
+"wall_half_3.png": [
+811,
+1476,
+108,
+108,
+"ea3a5a0caa31181b517459370cbd4b44"
+],
 "wall_shadow.png": [
-1966,
-1752,
+1554,
+1880,
 64,
 64,
 "c025c0177226af7bd4e873d3cf5d4a8c"
