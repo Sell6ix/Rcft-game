@@ -87,6 +87,17 @@ const tests = {
     ok("комната при этом цела", !r.g[0].has("bye") && !h3.closed);
     h3.ws.close(1000, "bye");
   },
+  async "накопившееся пришло разом"() {
+    const r = await room(1);
+    const rec = new Uint8Array(10);
+    rec[5] = 1;
+    for (let i = 0; i < 1000; i++) r.h.ws.send(rec);
+    await sleep(1.5);
+    ok("тысяча сообщений после заминки: комната цела", !r.h.closed && r.g[0].bin === 1000, r.g[0].bin);
+    for (let i = 0; i < 6000; i++) r.h.ws.send(rec);
+    await r.g[0].wait("bye", 15);
+    ok("настоящий поток мусора отключаем", r.g[0].has("bye")?.why === "host_left" && r.g[0].bin < 6000, [r.h.closed?.code, r.g[0].bin]);
+  },
   async "игра 0.26.0 работает как раньше"() {
     const r = await room(1, false);
     ok("ключа нет", r.key === undefined);
