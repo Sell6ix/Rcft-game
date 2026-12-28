@@ -162,7 +162,7 @@ func tune_timeout(id: int) -> void:
 
 const RelayPeer := preload("res://scripts/relay_peer.gd")
 ## Адрес посредника (папка server/): он не секретный. Пусто — кнопок «по коду» в игре нет.
-const RELAY_URL := ""
+const RELAY_URL := "wss://rcft-online.rcft-tanks.workers.dev"
 signal rooms_loaded(rooms: Array, ok: bool)
 var relay_url := RELAY_URL
 var relay_test := false

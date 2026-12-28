@@ -6109,7 +6109,7 @@ func _build_ui() -> void:
 	title.size = Vector2(600, 74)
 	menu_panel.add_child(title)
 	var sub := _make_label(18)
-	sub.text = ControlsScript.kt("выберите режим — сыграть одному с ботами, или соберите друзей в лобби (Steam / IP)")
+	sub.text = ControlsScript.kt("выберите режим — сыграть одному с ботами, или с друзьями по интернету")
 	sub.modulate = Color(1, 1, 1, 0.65)
 	sub.position = Vector2(0, 76)
 	sub.size = Vector2(1280, 26)
