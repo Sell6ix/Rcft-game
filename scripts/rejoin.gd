@@ -54,7 +54,7 @@ func _ready() -> void:
 func remember() -> void:
 	if multiplayer.is_server() or not Net.is_online():
 		return
-	Profile.last_match = {"kind": Net.mode, "addr": Net.join_addr, "lobby": Net.lobby_id, "t": Time.get_unix_time_from_system()}
+	Profile.last_match = {"kind": Net.mode, "addr": Net.join_addr, "far": Net._strangers.has(Net.join_addr), "lobby": Net.lobby_id, "t": Time.get_unix_time_from_system()}
 	Profile.save()
 
 
@@ -74,6 +74,8 @@ func return_to_match() -> void:
 	if not available():
 		return
 	var m: Dictionary = Profile.last_match
+	if bool(m.get("far", false)):
+		Net._strangers[str(m["addr"])] = true   # комната из общего списка: напрямую не соединяемся
 	game.ip_edit.text = str(m["lobby"]) if m["kind"] == "steam" else str(m["addr"])
 	game._on_join_ip()
 

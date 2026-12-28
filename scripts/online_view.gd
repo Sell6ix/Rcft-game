@@ -121,9 +121,9 @@ func _refresh() -> void:
 	public_btn.text = "Комнату видят все" if Net.room_public else "Вход только по коду"
 
 
-func _go(code: String) -> void:
+func _go(code: String, direct := true) -> void:
 	visible = false
-	game.join_room(code)
+	game.join_room(code, direct)
 
 
 func _on_rooms(rooms: Array, ok: bool) -> void:
@@ -143,7 +143,7 @@ func _on_rooms(rooms: Array, ok: bool) -> void:
 	for r in rooms:
 		if not r is Dictionary or not Net.is_code(str(r.get("code", ""))):
 			continue
-		var b: Button = game._bar_button("", 452, Color(0.14, 0.2, 0.3), _go.bind(str(r["code"])))
+		var b: Button = game._bar_button("", 452, Color(0.14, 0.2, 0.3), _go.bind(str(r["code"]), false))
 		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		b.text = "%s · %s · %d/%d" % [str(r.get("name", "")).left(20), tr(str(r.get("mode", ""))), int(r.get("n", 1)), int(r.get("max", 4))]
 		b.clip_text = true
