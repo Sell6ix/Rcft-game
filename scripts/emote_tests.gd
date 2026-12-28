@@ -88,6 +88,8 @@ func start(mi: int) -> bool:
 	game.call(game.MENU_MODES[mi][4])
 	var t: Node = game.arena.trek
 	return await until(func():
+		if t.on and not game.arena.my_offers.is_empty():
+			game.arena.choose(0)
 		if t.on and t.stage == "map" and t.votes.is_empty():   # «Поход» ждёт, пока игрок выберет путь: едем в бой
 			var c: int = t.options()[0]
 			t.rows[t.row + 1][c]["k"] = "fight"
