@@ -126,6 +126,9 @@ static func skin_color(skin: String, idx: int, paint: Color, cos: Dictionary) ->
 	var key := "accent" if idx == 0 else "accent2"
 	if str(cos.get(key, "")) == "" and SKIN_COLORS.has(skin):
 		return Color(SKIN_COLORS[skin][idx])
+	if Art.style == "pop" and str(cos.get(key, "")) == "":
+		# на ярких красках «Сочной» узор в тон теряется: первый цвет уводим в сливовый, второй — почти в белый
+		return paint.lerp(Art.POP_SHADE, 0.68) if idx == 0 else paint.lerp(Color("fffaf0"), 0.78)
 	return accent(paint, cos) if idx == 0 else accent2(paint, cos)
 
 

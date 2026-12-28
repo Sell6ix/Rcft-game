@@ -111,6 +111,9 @@ func pattern(skin: String, idx: int) -> Texture2D:
 	var key := "pattern/%s/%d" % [skin, idx]
 	if not _cache.has(key):
 		var path := "res://art/patterns/%s_%s.png" % [skin, "ab"[idx]]
+		# у «Сочной» мелкие фигуры крупнее и стоят вокруг башни, иначе их не разглядеть
+		if style == "pop" and ResourceLoader.exists("res://art/patterns/pop_%s_%s.png" % [skin, "ab"[idx]]):
+			path = "res://art/patterns/pop_%s_%s.png" % [skin, "ab"[idx]]
 		_cache[key] = load(path) if ResourceLoader.exists(path) else null
 	return _cache[key]
 
