@@ -28,7 +28,7 @@ const MASTERY := [
 const STAT_HINTS := [
 	"Здоровье восстанавливается быстрее и раньше.\nХороша против редких выстрелов издалека.",
 	"Больше здоровья, и каждый снаряд ранит слабее: особенно мелкие и частые.\nТанк становится медленнее.",
-	"Удар корпусом по врагам и фигурам, чужой таран ранит слабее.\nСилён против медленных и дальнобойных.",
+	"Удар корпусом с разгона по врагам и фигурам, чужой таран ранит слабее.\nСилён против медленных и дальнобойных.",
 	"Снаряд быстрее и летит дальше.\nНе соскальзывает с быстрых танков.",
 	"Снаряд крупнее, им легче попасть, и броня ему почти не мешает.\nХороша против толстых танков.",
 	"Каждый снаряд бьёт сильнее, броня ему мешает меньше.",
@@ -147,7 +147,7 @@ func recompute(id: int) -> void:
 	s["regen_wait"] = 3.0 - 0.3 * lv[0]
 	s["max_hp"] = float(s["max_hp"]) + 17.0 * lv[1] + 1.5 * int(arena.level.get(id, 1))
 	s["armor"] = float(s.get("armor", 0.0)) + 0.6 * lv[1]   # на столько слабее каждый снаряд
-	s["ram_dmg"] = float(s["ram_dmg"]) + 7.0 * lv[2]
+	s["ram_dmg"] = float(s["ram_dmg"]) + RAM_LEVEL * lv[2]
 	s["ram_res"] = 0.08 * lv[2]
 	s["bullet_speed"] = float(s["bullet_speed"]) * (1.0 + 0.06 * lv[3])
 	s["bullet_size"] = float(s["bullet_size"]) * (1.0 + 0.05 * lv[4])
@@ -437,6 +437,11 @@ func shot_life(v: float) -> float:
 var _ram_t := 0.0
 
 
+const RAM_LEVEL := 9.0      # урон тараном за уровень прокачки
+const RAM_BUILD := 58.0      # с такого урона бот считает танк тараном
+const RAM_SHAPES := 0.8     # фигуры не отлетают, их корпус трёт четыре раза в секунду
+
+
 ## Таран бьёт и фигуры: так сборка без пушки тоже набирает опыт.
 func _host_ram_shapes(delta: float) -> void:
 	_ram_t += delta
@@ -453,14 +458,14 @@ func _host_ram_shapes(delta: float) -> void:
 				continue
 			var pr: Node2D = game.props[pid]
 			if pr.position.distance_squared_to(t.position) < pow(t.radius + pr.shape_r + 8.0, 2.0):
-				game.host_damage_prop(pid, ram, id)
+				game.host_damage_prop(pid, ram * RAM_SHAPES, id)
 				break
 
 
 ## Бот: на какой дистанции этой сборке выгодно драться. 0 — идёт на таран.
 func ai_distance(id: int) -> float:
 	var s: Dictionary = game.stats.get(id, {})
-	if float(s.get("ram_dmg", 0.0)) >= 45.0:
+	if float(s.get("ram_dmg", 0.0)) >= RAM_BUILD:
 		return 0.0
 	var d := 300.0
 	var key: String = _bot_builds.get(id, "")
@@ -479,7 +484,7 @@ func ai_fight_goal(t: Node2D, enemy: Node2D, side: float) -> Vector2:
 		want = 900.0   # отъехать и подлечиться
 	if want <= 0.0:
 		return enemy.position + enemy_velocity(enemy) * minf(0.6, d / maxf(1.0, float(t.st["speed"])) * 0.5)
-	if float(enemy.st.get("ram_dmg", 0.0)) >= 45.0:
+	if float(enemy.st.get("ram_dmg", 0.0)) >= RAM_BUILD:
 		want = maxf(want, 380.0)
 	var turn := side * (0.9 if absf(d - want) < 90.0 else 0.45)
 	var p := enemy.position + to.normalized().rotated(turn) * want

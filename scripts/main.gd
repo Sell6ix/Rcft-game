@@ -417,6 +417,9 @@ func _handle_cmdline() -> void:
 			match a:
 				"--autotest-arena":
 					arena.match_time = 60.0
+					for la in OS.get_cmdline_user_args():
+						if la.begins_with("--arena-len="):
+							arena.match_time = float(la.substr(12))
 					call_deferred("_start_bot_arena")
 				"--autotest-rounds":
 					arena.round_time = 30.0
@@ -599,6 +602,17 @@ func _handle_cmdline() -> void:
 			pt.dir = a.substr(12)
 			add_child(pt)
 			pt.call_deferred("run")
+		elif a.begins_with("--class-lab="):
+			autotest = true
+			autopilot = true
+			Profile.persist = false
+			var clab: Node = load("res://scripts/class_lab.gd").new()
+			clab.game = self
+			add_child(clab)
+			names = {1: "A"}
+			profiles = {}
+			var cl := a.substr(12).split(":")
+			clab.call_deferred("start", int(cl[0]), int(cl[1]) if cl.size() > 1 else 3, Array(cl[2].split(",", false)) if cl.size() > 2 else [])
 		elif a.begins_with("--poly-lab"):
 			autotest = true
 			autopilot = true
@@ -1421,7 +1435,7 @@ func ai_point_of_interest(from: Vector2, my_id: int) -> Variant:
 				return arena.poly.ai_fight_goal(tanks[my_id], e2, 1.0 if fmod(arena.played + absf(my_id) * 1.7, 5.0) < 2.5 else -1.0)
 			var sh: Node2D = arena.poly.nearest_shape(from)
 			if sh:
-				return sh.position + (from - sh.position).normalized() * (0.0 if float(stats[my_id].get("ram_dmg", 0.0)) >= 30.0 else 200.0)
+				return sh.position + (from - sh.position).normalized() * (0.0 if float(stats[my_id].get("ram_dmg", 0.0)) >= 40.0 else 200.0)
 			return null
 		if arena.pve():
 			var help: Variant = arena.trek.ai_goal(from, my_id)
