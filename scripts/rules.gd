@@ -357,6 +357,7 @@ func build_tiles(parent: Control, on_change: Callable, current_mode: Callable, t
 		b.clip_text = true
 		b.focus_mode = Control.FOCUS_NONE
 		b.add_theme_font_size_override("font_size", 17)
+		b.draw.connect(preload("res://scripts/ui_fit.gd").fit_font.bind(b))
 		b.pressed.connect(func() -> void:
 			var g := group_of(current_mode.call())
 			if key == "cards":

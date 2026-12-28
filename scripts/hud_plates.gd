@@ -33,7 +33,7 @@ func _process(delta: float) -> void:
 			for t in 2:
 				var ids: Array = game.team_members(t)
 				now += [game._team_name(t), game.tanks[ids[0]].color if not ids.is_empty() and game.tanks.has(ids[0]) else null]
-		for l in [game.score_label, game.board_label, game.level_label]:
+		for l in [game.score_label, game.board_label, game.level_label, game.cards_left, game.cards_right]:
 			now += [l.is_visible_in_tree(), l.text, l.position, l.size, l.get_line_count()]
 		if now != _drawn:
 			_drawn = now
@@ -51,7 +51,7 @@ func _draw() -> void:
 		return
 	if duel_score():
 		_draw_score()
-	for l in [game.score_label, game.board_label, game.level_label]:
+	for l in [game.score_label, game.board_label, game.level_label, game.cards_left, game.cards_right]:
 		if l.is_visible_in_tree() and l.text.strip_edges() != "" and l.self_modulate.a > 0.0:
 			_plate(l)
 
@@ -65,7 +65,10 @@ func _plate(l: Label) -> void:
 	match l.horizontal_alignment:
 		HORIZONTAL_ALIGNMENT_CENTER: x += (l.size.x - s.x) / 2.0
 		HORIZONTAL_ALIGNMENT_RIGHT: x += l.size.x - s.x
-	draw_style_box(_box, Rect2(x, l.position.y, s.x, s.y).grow_individual(14, 4, 14, 5))
+	var y := l.position.y
+	if l.vertical_alignment == VERTICAL_ALIGNMENT_BOTTOM:
+		y += l.size.y - s.y
+	draw_style_box(_box, Rect2(x, y, s.x, s.y).grow_individual(14, 4, 14, 5))
 
 
 func _draw_score() -> void:

@@ -1643,6 +1643,8 @@ func begin_mode(p_mode: String, p_players: Array, p_names: Dictionary) -> void:
 	offer_row.visible = is_arena
 	cards_left.visible = not is_arena
 	cards_right.visible = not is_arena
+	cards_left.text = ""    # иначе в заезде на время висит счёт прошлого режима
+	cards_right.text = ""
 
 
 func start_countdown(t: float) -> void:
@@ -4922,6 +4924,7 @@ func _build_mode_opts(parent: Control, solo: bool) -> Dictionary:
 		b.clip_text = true
 		b.focus_mode = Control.FOCUS_NONE
 		b.add_theme_font_size_override("font_size", 17)
+		b.draw.connect(UiFit.fit_font.bind(b))
 		b.pressed.connect(_cycle_opt.bind(key, solo))
 		t.add_child(b)
 		row.add_child(t)
@@ -5875,6 +5878,8 @@ func refresh_siege_panel() -> void:
 	var sg: Node = arena.siege
 	var on: bool = mode == "arena" and arena.submode == "siege" and sg.on and sg.shop_open and phase in [Phase.COUNTDOWN, Phase.FIGHT]
 	siege_panel.visible = on
+	if ControlsScript.touch and mode == "arena" and arena.submode == "siege":
+		board_label.visible = not on   # на телефоне таблица и кнопки стройки рядом не помещаются
 	if not on:
 		return
 	var me := multiplayer.get_unique_id()
