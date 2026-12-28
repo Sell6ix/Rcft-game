@@ -6,6 +6,17 @@ extends RefCounted
 const BASE := Vector2(1280, 720)
 
 
+## Надпись на кнопке с clip_text не режется, а уменьшается, пока не влезет. Вызывать из сигнала draw.
+static func fit_font(b: Button, most := 17, least := 12) -> void:
+	var room := b.size.x - b.get_theme_stylebox("normal").get_minimum_size().x
+	var f := b.get_theme_font("font")
+	var fs := most
+	while fs > least and f.get_string_size(b.tr(b.text), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
+		fs -= 1
+	if fs != b.get_theme_font_size("font_size"):
+		b.add_theme_font_size_override.call_deferred("font_size", fs)
+
+
 static func _is_free(c: Control) -> bool:
 	return c.anchor_left == 0.0 and c.anchor_right == 0.0 and c.anchor_top == 0.0 and c.anchor_bottom == 0.0
 

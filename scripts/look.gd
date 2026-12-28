@@ -178,7 +178,8 @@ static func draw_tank(ci: CanvasItem, pos: Vector2, rot: float, tur: float, fram
 	Art.draw_part(ci, turret, pos, tur, tk, tc, frame_rot, shadow, mod)
 	if not extra:
 		return
-	if tower_col == "skin":
+	# у «Сочной» корпус почти весь под гусеницами и башней: без башни купленной раскраски не видно
+	if tower_col == "skin" or (tower_col == "main" and Art.style == "pop"):
 		_draw_skin_on(ci, turret, pos, tur, tk, paint, skin, cos)
 	var muz := str(cos.get("muz", "none"))
 	if own_turret and muz != "none":
