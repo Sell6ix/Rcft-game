@@ -103,5 +103,14 @@ func run() -> void:
 		names += t[1].map(func(s): return s[0])
 	var untr: Array = names.filter(func(x): return not en.has(x))
 	ok("всё переведено на английский", untr.is_empty(), str(untr))
+	# общий лист картинок не отстал от самих картинок
+	if FileAccess.file_exists("res://tools/atlas.py"):
+		var stale: Array = []
+		for st in ["cartoon", "pixel", "neon"]:
+			var sheet: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("%s/%s.json" % [Art.ATLAS, st]))
+			for f in sheet:
+				if FileAccess.get_md5("%s/%s/%s" % [Art.ROOT, st, f]) != sheet[f][4]:
+					stale.append(st + "/" + f)
+		ok("лист картинок свежий (иначе запустите tools/atlas.py)", stale.is_empty(), str(stale.slice(0, 5)))
 	print("[look] DONE fails=%d" % fails)
 	get_tree().quit()

@@ -54,6 +54,9 @@ func add_star(cb: Callable) -> void:
 		_star.add_theme_stylebox_override(s, StyleBoxEmpty.new())
 	_star.size = Vector2(32, 32)
 	_star.position = Vector2(custom_minimum_size.x - 25, -8)
+	if preload("res://scripts/controls.gd").touch:   # под палец: область больше, рисунок тот же
+		_star.size = Vector2(48, 48)
+		_star.position -= Vector2(8, 8)
 	_star.pressed.connect(func() -> void:
 		Sfx.play("ui_click", null, -6.0)
 		cb.call())

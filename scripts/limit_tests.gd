@@ -11,6 +11,16 @@ var fails := 0
 var checks := 0
 
 
+## Добить наверняка: «Эгида» и «Феникс» держат первый удар.
+func kill(id: int) -> void:
+	for i in 60:
+		if not game.arena.active or not game.tanks.has(id) or game.tanks[id].dead:
+			return
+		game.tanks[id].protect_left = 0.0
+		game.host_damage(id, 1e7, 0)
+		await get_tree().physics_frame
+
+
 func ok(name: String, cond: bool, note: String = "") -> void:
 	checks += 1
 	if not cond:
@@ -401,7 +411,14 @@ func test_coop() -> void:
 	game.debug_god = false
 	game.arena._respawn_at.clear()
 	for id in game.arena._coop_humans():
-		game.host_damage(id, 1e7, 0)
+		if id != 1:
+			game.arena.rpc_remove_enemy(id)   # остался один: проверяем запасной танк
+	game.arena.coop_spare = 1
+	await kill(1)
+	ok("оборона: запасной танк вернул одиночку", game.tanks[1].dead and await until(func(): return not game.tanks[1].dead, 10.0) and game.arena.active and game.arena.coop_spare == 0)
+	game.tanks[1].protect_left = 0.0
+	for id in game.arena._coop_humans():
+		await kill(id)
 	if await over(30.0):
 		ok("оборона: проиграно — продолжать нечего", not game.continue_btn.visible and game.over_label.text.begins_with("Оборона пала"))
 	else:

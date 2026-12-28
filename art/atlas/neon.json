@@ -1,0 +1,1864 @@
+{
+"barrel.png": [
+2644,
+1964,
+72,
+72,
+"bf760fa52b5c4e0a0bf5257a1f763e3d"
+],
+"barrel_shadow.png": [
+2718,
+1964,
+72,
+72,
+"195cff9c68c101f02e0ca86042946ca2"
+],
+"bullet.png": [
+3949,
+1866,
+108,
+90,
+"447a6ac7d8cbc9a2542110a1cdb6303f"
+],
+"bullet_paint.png": [
+0,
+1964,
+108,
+90,
+"b39c790f94883955621135770fd9eb9b"
+],
+"crate_overdrive.png": [
+197,
+1762,
+96,
+96,
+"88cf59c620e5c4521a618c6c01d3e41f"
+],
+"crate_repair.png": [
+295,
+1762,
+96,
+96,
+"39ebc80dbc54703e6a51442e015f287a"
+],
+"crate_wood.png": [
+110,
+1964,
+90,
+90,
+"d16f187e163c43c04eccdd5c24f7b34a"
+],
+"crate_wood_shadow.png": [
+202,
+1964,
+90,
+90,
+"c95fc9f588469fb75a12d8233b2d1381"
+],
+"decal_angry.png": [
+2890,
+1360,
+162,
+144,
+"738d0155c2b83ebf55c47f99494c52b3"
+],
+"decal_arrows.png": [
+3054,
+1360,
+162,
+144,
+"45f8514ff000e2216c5682ca47e0d38e"
+],
+"decal_arrows_paint.png": [
+3218,
+1360,
+162,
+144,
+"b0be893091894906f0f38982ba9ebcb0"
+],
+"decal_cross.png": [
+3382,
+1360,
+162,
+144,
+"b40234b42174bd5ffec5fdc1ffe173ce"
+],
+"decal_eyes.png": [
+3546,
+1360,
+162,
+144,
+"f1b432e3b9dd24f1e8c84243564207e1"
+],
+"decal_marks.png": [
+3710,
+1360,
+162,
+144,
+"43a0302716ea8840bafabb1d51156f7e"
+],
+"decal_nose.png": [
+3874,
+1360,
+162,
+144,
+"91a730e3d16f395890b4bacd495aa2bb"
+],
+"decal_patch.png": [
+0,
+1512,
+162,
+144,
+"b06156a07c156caf223953f5c48a4cbf"
+],
+"decal_patch_paint.png": [
+164,
+1512,
+162,
+144,
+"c373617710895ff017b8490fd046bb6c"
+],
+"decal_paws.png": [
+328,
+1512,
+162,
+144,
+"2f516fe4b17e0ce1d3e3b18e1d7f2ad6"
+],
+"decal_shark.png": [
+492,
+1512,
+162,
+144,
+"aca39aed5dfe9d744324cb5316b5647f"
+],
+"decal_splat.png": [
+656,
+1512,
+162,
+144,
+"0a28e8f6ea7418a2bda5fe811094d729"
+],
+"decal_splat_paint.png": [
+820,
+1512,
+162,
+144,
+"977f0f232e1cf33ac197cbdce30cde13"
+],
+"deco_bow.png": [
+3261,
+1512,
+126,
+102,
+"c967334d1191c57ecc0db7b544e4197c"
+],
+"deco_bow_paint.png": [
+3389,
+1512,
+126,
+102,
+"879e3b7a836adecca8313963823b99e8"
+],
+"deco_bow_shadow.png": [
+3517,
+1512,
+126,
+102,
+"326dab7b274826ea92a656cb840a18ec"
+],
+"deco_duck.png": [
+3645,
+1512,
+126,
+102,
+"578b65d68109695633c6f68514f1d266"
+],
+"deco_duck_shadow.png": [
+3773,
+1512,
+126,
+102,
+"1037fc109ecbdc5bc3d93daf7c5eb05a"
+],
+"deco_ears.png": [
+3901,
+1512,
+126,
+102,
+"734596e6a7e8151757340066129c370c"
+],
+"deco_ears_paint.png": [
+0,
+1658,
+126,
+102,
+"4abe2efc705cb5470f67d241e2c5e711"
+],
+"deco_ears_shadow.png": [
+128,
+1658,
+126,
+102,
+"e12284972bff924552ecbb109345e30e"
+],
+"deco_flower.png": [
+256,
+1658,
+126,
+102,
+"f9c08ab3d24b246ce3e55d8b3f61f7dd"
+],
+"deco_flower_paint.png": [
+384,
+1658,
+126,
+102,
+"6ebaf72a5f72e5fbf4a412cf758cd7ae"
+],
+"deco_flower_shadow.png": [
+512,
+1658,
+126,
+102,
+"bb6ac6197e257742e6ffb0d82aa9a16b"
+],
+"deco_goggles.png": [
+640,
+1658,
+126,
+102,
+"1918d2095f0f2a6caacefb64dcfcbf5d"
+],
+"deco_goggles_shadow.png": [
+768,
+1658,
+126,
+102,
+"70584aa060c8244fa19acfadee80f6be"
+],
+"deco_halo.png": [
+896,
+1658,
+126,
+102,
+"c8b28e1061d2e2831edc9e2c9a59fd28"
+],
+"deco_halo_shadow.png": [
+1024,
+1658,
+126,
+102,
+"4e092b0aefc6aa3746699c7ad7fb9b4a"
+],
+"deco_horns.png": [
+1152,
+1658,
+126,
+102,
+"1745510eda05040cd048e1e74217ab70"
+],
+"deco_horns_shadow.png": [
+1280,
+1658,
+126,
+102,
+"b503bf203a44adac41eb9841ff582cc7"
+],
+"deco_mohawk.png": [
+1408,
+1658,
+126,
+102,
+"b22f7473f1380a3217c35d52021393c6"
+],
+"deco_mohawk_paint.png": [
+1536,
+1658,
+126,
+102,
+"7b1f8bd0edfe7af84413bbf5c36173b3"
+],
+"deco_mohawk_shadow.png": [
+1664,
+1658,
+126,
+102,
+"a8b48fa6defa97a261cb21c38ac362d3"
+],
+"deco_propeller.png": [
+1792,
+1658,
+126,
+102,
+"a7e3b4cad3c0327d22bee9aee4c2312d"
+],
+"deco_propeller_paint.png": [
+1920,
+1658,
+126,
+102,
+"bb6e08ab9ab53e6efdc10a0229186b98"
+],
+"deco_propeller_shadow.png": [
+2048,
+1658,
+126,
+102,
+"48eb269d0d3d7cbdae18082490c972a5"
+],
+"deco_santa.png": [
+2176,
+1658,
+126,
+102,
+"69f490348a61254690a1a05aab8207af"
+],
+"deco_santa_shadow.png": [
+2304,
+1658,
+126,
+102,
+"f8f69c4a22a4905a64542e23b3ded1b9"
+],
+"deco_siren.png": [
+2432,
+1658,
+126,
+102,
+"0b2f3b60ceeeb92729868e19d713b995"
+],
+"deco_siren_shadow.png": [
+2560,
+1658,
+126,
+102,
+"ad1c0bdeeae62cd0dba498fb8520dc8e"
+],
+"deco_tophat.png": [
+2688,
+1658,
+126,
+102,
+"70ba0cabdd57ffe40592371d0630cf6c"
+],
+"deco_tophat_paint.png": [
+2816,
+1658,
+126,
+102,
+"177ab3a147635247e551c6bc386096e6"
+],
+"deco_tophat_shadow.png": [
+2944,
+1658,
+126,
+102,
+"e946ab2d01937bc92403f4370609dd43"
+],
+"hull.png": [
+752,
+1196,
+192,
+156,
+"82532e017381a79cce7960ba1b32b13a"
+],
+"hull_b_buggy.png": [
+3794,
+1196,
+168,
+150,
+"ed03ccc549cd517ed4115883b3897bf3"
+],
+"hull_b_buggy_paint.png": [
+0,
+1360,
+168,
+150,
+"95f62ada1cb36afb7f0fd155493b4965"
+],
+"hull_b_buggy_shadow.png": [
+170,
+1360,
+168,
+150,
+"8f48bdd685bac1dd7ae1355b45e47ab0"
+],
+"hull_b_crawler.png": [
+340,
+1360,
+168,
+150,
+"36403d926639bbee010c89e99e56a00d"
+],
+"hull_b_crawler_paint.png": [
+510,
+1360,
+168,
+150,
+"6798ec6b00ef5c895b059b737db6ba41"
+],
+"hull_b_crawler_shadow.png": [
+680,
+1360,
+168,
+150,
+"20442fd0f3924c6a1f408cefc15f7336"
+],
+"hull_b_heavy.png": [
+850,
+1360,
+168,
+150,
+"2ed98ec3b0d57195c70839c1db219c39"
+],
+"hull_b_heavy_paint.png": [
+1020,
+1360,
+168,
+150,
+"c304c238e77f24d2cfd9ef6e7b7b8461"
+],
+"hull_b_heavy_shadow.png": [
+1190,
+1360,
+168,
+150,
+"4d6505f1640f6ea19299f7849be8729a"
+],
+"hull_b_hover.png": [
+1360,
+1360,
+168,
+150,
+"bb69bb408c9728cb9f8c3b710b510bc9"
+],
+"hull_b_hover_paint.png": [
+1530,
+1360,
+168,
+150,
+"d0ed28c44a8de9125ac5c0d03ff2b152"
+],
+"hull_b_hover_shadow.png": [
+1700,
+1360,
+168,
+150,
+"0878f640c742bb6e380b0fcae230b0b6"
+],
+"hull_b_retro.png": [
+1870,
+1360,
+168,
+150,
+"94d0de9ed4a30eb402c6f9d4d0a60e69"
+],
+"hull_b_retro_paint.png": [
+2040,
+1360,
+168,
+150,
+"59c4126ea178ce4cf7788cf9ca6e0817"
+],
+"hull_b_retro_shadow.png": [
+2210,
+1360,
+168,
+150,
+"5ac70a567f464c30c518f831af56ef9f"
+],
+"hull_b_wedge.png": [
+2380,
+1360,
+168,
+150,
+"b7203a244f75b96a55a319f5bf08c21d"
+],
+"hull_b_wedge_paint.png": [
+2550,
+1360,
+168,
+150,
+"7c54adb63fd9e6f77df6e688d4dd6cf0"
+],
+"hull_b_wedge_shadow.png": [
+2720,
+1360,
+168,
+150,
+"4b91165189f185a41d672a8baaf3bf04"
+],
+"hull_boss_brute.png": [
+3128,
+1002,
+186,
+162,
+"06a75bc519ca62b93db5e4717a8925d3"
+],
+"hull_boss_brute_paint.png": [
+3316,
+1002,
+186,
+162,
+"119f3ea1c625a73073e3e4629a3953d6"
+],
+"hull_boss_brute_shadow.png": [
+3504,
+1002,
+186,
+162,
+"ff9b3b75bd07e496cdc0dcf30e4265ec"
+],
+"hull_boss_dozer.png": [
+0,
+0,
+468,
+396,
+"8cbb174b5c8ee5e8688568f9d2a803b8"
+],
+"hull_boss_dozer2.png": [
+470,
+0,
+468,
+396,
+"6e3729617d5145734f3fdfb66e742386"
+],
+"hull_boss_dozer2_paint.png": [
+940,
+0,
+468,
+396,
+"67b686d88dbc144fe01d970e8b54a559"
+],
+"hull_boss_dozer2_shadow.png": [
+1410,
+0,
+468,
+396,
+"8fdea99fe11b886b0b956ed24eb4a769"
+],
+"hull_boss_dozer_paint.png": [
+1880,
+0,
+468,
+396,
+"f5cc6396222d7e2ed0cbea84bc029a49"
+],
+"hull_boss_dozer_shadow.png": [
+2350,
+0,
+468,
+396,
+"d50750eeb4ba7648e0f76ed4bff3b2f6"
+],
+"hull_boss_drill.png": [
+0,
+398,
+480,
+312,
+"63143fe5bcadd47ff5650b34f5d83a90"
+],
+"hull_boss_drill_paint.png": [
+482,
+398,
+480,
+312,
+"b33b4e8932d232d7832c6723035e6fb3"
+],
+"hull_boss_drill_shadow.png": [
+964,
+398,
+480,
+312,
+"444408598171df30006946c9c2c3a804"
+],
+"hull_boss_fortress.png": [
+3692,
+1002,
+186,
+162,
+"44bf3a59d75aa251128e3d5a5bf12cab"
+],
+"hull_boss_fortress_paint.png": [
+3880,
+1002,
+186,
+162,
+"7634bfbabbae45d0cdb1bb8f705917db"
+],
+"hull_boss_fortress_shadow.png": [
+0,
+1196,
+186,
+162,
+"dca9723c918596957d08a6cdb188280d"
+],
+"hull_boss_hive.png": [
+188,
+1196,
+186,
+162,
+"c35c49c3d4deb9e511098f1522349bca"
+],
+"hull_boss_hive_paint.png": [
+376,
+1196,
+186,
+162,
+"590b7b47c33506355ea61f6ef89bd239"
+],
+"hull_boss_hive_shadow.png": [
+564,
+1196,
+186,
+162,
+"30602d09dd31729b4694160ec0258a8c"
+],
+"hull_boss_mirage.png": [
+3690,
+398,
+396,
+288,
+"9ab4e3eef1dc464840701cac4153b25b"
+],
+"hull_boss_mirage_paint.png": [
+0,
+712,
+396,
+288,
+"8adef1a84c285381516ddf7f20ca532b"
+],
+"hull_boss_mirage_shadow.png": [
+398,
+712,
+396,
+288,
+"39849566feca75bc225aa5ea3a5ad065"
+],
+"hull_boss_pylon.png": [
+1364,
+712,
+276,
+276,
+"d9781de1cdea50c59bc9227917baba42"
+],
+"hull_boss_pylon_paint.png": [
+1642,
+712,
+276,
+276,
+"86844a63080d47bf37f9b1d4c309f43f"
+],
+"hull_boss_pylon_shadow.png": [
+1920,
+712,
+276,
+276,
+"917b5b3963a4f6e3d33ef07dc8dadc2e"
+],
+"hull_boss_tesla.png": [
+2820,
+0,
+372,
+372,
+"98faacee874b3594ca19794f1e497634"
+],
+"hull_boss_tesla_paint.png": [
+3194,
+0,
+372,
+372,
+"823ef05083129aa370047f33150cc152"
+],
+"hull_boss_tesla_shadow.png": [
+3568,
+0,
+372,
+372,
+"057e55719e9ad719f6a7cd0eea8ac1b8"
+],
+"hull_boss_twin_a.png": [
+1446,
+398,
+372,
+300,
+"99830164f0fe4f59995ba829fc000598"
+],
+"hull_boss_twin_a_paint.png": [
+1820,
+398,
+372,
+300,
+"53db3bfd9ddc297d7b2166d5b21af078"
+],
+"hull_boss_twin_a_shadow.png": [
+2194,
+398,
+372,
+300,
+"04fcfbfe5ea3bf4ce858623825db2dff"
+],
+"hull_boss_twin_b.png": [
+2568,
+398,
+372,
+300,
+"c4d4b874f73f5043faf9b38edb1823ef"
+],
+"hull_boss_twin_b_paint.png": [
+2942,
+398,
+372,
+300,
+"a79450ad8b49bad958d7d57ca374dfa2"
+],
+"hull_boss_twin_b_shadow.png": [
+3316,
+398,
+372,
+300,
+"b10611ba584c1048a1983b1becfe4d77"
+],
+"hull_emplacement.png": [
+946,
+1196,
+192,
+156,
+"ae009d91bee7db5aa13dca628174886e"
+],
+"hull_emplacement_paint.png": [
+1140,
+1196,
+192,
+156,
+"e923c6c99d3f2cd0fb897cc24aff315e"
+],
+"hull_emplacement_shadow.png": [
+1334,
+1196,
+192,
+156,
+"fd2905f4d39476f77c5b523d19a262da"
+],
+"hull_mini.png": [
+1528,
+1196,
+192,
+156,
+"baa5c842799f19606ed0ab57162250bc"
+],
+"hull_mini_paint.png": [
+1722,
+1196,
+192,
+156,
+"9bad7589a37d8b79d46c996bc21aa5ef"
+],
+"hull_mini_shadow.png": [
+1916,
+1196,
+192,
+156,
+"f00722cfdea681fa19deb6c954f837fa"
+],
+"hull_paint.png": [
+2110,
+1196,
+192,
+156,
+"1740cd6d4cf9c1c759839997e9c54c67"
+],
+"hull_phantom.png": [
+2304,
+1196,
+192,
+156,
+"cd24653858f38b515470622376408e7e"
+],
+"hull_phantom_paint.png": [
+2498,
+1196,
+192,
+156,
+"71b83dd05c06f609da14516f74bca981"
+],
+"hull_phantom_shadow.png": [
+2692,
+1196,
+192,
+156,
+"457100fdf8d14a2fdbbc106ff1a220c6"
+],
+"hull_ram.png": [
+2886,
+1196,
+192,
+156,
+"8af8e3e38c03143eec5166a6ac4b2656"
+],
+"hull_ram_paint.png": [
+3080,
+1196,
+192,
+156,
+"c6545baf3245725114a9799f5547602a"
+],
+"hull_ram_shadow.png": [
+3274,
+1196,
+192,
+156,
+"34dd9d9828153f4f4213992c7cc62e41"
+],
+"hull_shadow.png": [
+3468,
+1196,
+192,
+156,
+"035c06cf39c9467a410e5dac501ebd15"
+],
+"mover_block.png": [
+984,
+1512,
+144,
+144,
+"589e7ef88d7249b329a196c4291d6c47"
+],
+"muz_bow.png": [
+1620,
+2056,
+102,
+60,
+"a6b4d8933fb27f3f35d90f05687d8daa"
+],
+"muz_bow_paint.png": [
+1724,
+2056,
+102,
+60,
+"8f597d39352c4cd354b040ae1a27183e"
+],
+"muz_candy.png": [
+1828,
+2056,
+102,
+60,
+"8b05bea3432443f5ebbd5a4b0098fe1e"
+],
+"muz_fang.png": [
+1932,
+2056,
+102,
+60,
+"baa003fe0c6a0b24d943932ad5a2fbe9"
+],
+"muz_gold.png": [
+2036,
+2056,
+102,
+60,
+"dffa595bf8dab0fcaccbf65770bc5bcc"
+],
+"muz_hot.png": [
+2140,
+2056,
+102,
+60,
+"159b360c84843d5a66e0e4c0a06d7ee8"
+],
+"muz_pencil.png": [
+2244,
+2056,
+102,
+60,
+"e42488380d1301d31d8be03b00bfa8d6"
+],
+"muz_rings.png": [
+2348,
+2056,
+102,
+60,
+"e0e3290ae17faeb183ae2e112d628783"
+],
+"orb_big.png": [
+294,
+1964,
+90,
+90,
+"a5a87e384724c109b0ed5433d7223950"
+],
+"orb_small.png": [
+386,
+1964,
+90,
+90,
+"907b607a4342b618e70fb3e99917dc6a"
+],
+"pal_bee.png": [
+772,
+1964,
+102,
+84,
+"bc69de2bff1c890cad7184d697371c76"
+],
+"pal_bee_shadow.png": [
+876,
+1964,
+102,
+84,
+"5ba6ba345c7e700c94fc893a2ccd2b3c"
+],
+"pal_cat.png": [
+980,
+1964,
+102,
+84,
+"21199cd6d81f7d5f80407711e8499e1e"
+],
+"pal_cat_shadow.png": [
+1084,
+1964,
+102,
+84,
+"98c23e02336e4ec102568a19c5539a23"
+],
+"pal_drone.png": [
+1188,
+1964,
+102,
+84,
+"8cb4df0e5ee20b762acaab28305a1a85"
+],
+"pal_drone_paint.png": [
+1292,
+1964,
+102,
+84,
+"2569bd779297f71a7ac438581e8f9f17"
+],
+"pal_drone_shadow.png": [
+1396,
+1964,
+102,
+84,
+"3b706c386fdd52b265c0597b81e28531"
+],
+"pal_duck.png": [
+1500,
+1964,
+102,
+84,
+"44556ac5b76e0edb5438bb67e871b503"
+],
+"pal_duck_shadow.png": [
+1604,
+1964,
+102,
+84,
+"509da16cf781dc6622783b79b832c539"
+],
+"pal_mini.png": [
+1708,
+1964,
+102,
+84,
+"d1f01feb4bcd8429fdcf53d3f553bd6b"
+],
+"pal_mini_paint.png": [
+1812,
+1964,
+102,
+84,
+"278b12d29157037f5a92b73a5158885e"
+],
+"pal_mini_shadow.png": [
+1916,
+1964,
+102,
+84,
+"5502484a6cca7969b3260b4aa79ea87f"
+],
+"pal_turtle.png": [
+2020,
+1964,
+102,
+84,
+"b1891c633126c4db214cd7cc4e08669d"
+],
+"pal_turtle_paint.png": [
+2124,
+1964,
+102,
+84,
+"8ae60f6e511fe9f96cf5377ac7d7173d"
+],
+"pal_turtle_shadow.png": [
+2228,
+1964,
+102,
+84,
+"3b2c0d0c300bcfa4f1c6b21ec72dec49"
+],
+"pal_ufo.png": [
+2332,
+1964,
+102,
+84,
+"af59834736c0ac6c3fbec621af9c7bcc"
+],
+"pal_ufo_paint.png": [
+2436,
+1964,
+102,
+84,
+"8b040a225850617544b5a35c6b7ee963"
+],
+"pal_ufo_shadow.png": [
+2540,
+1964,
+102,
+84,
+"f0e290612ffad44c4d4c2f8513d92826"
+],
+"rear_cape.png": [
+1721,
+1512,
+108,
+108,
+"e7e087c4f296652cac6a0652ba2346e2"
+],
+"rear_cape_paint.png": [
+1831,
+1512,
+108,
+108,
+"f46c51419b44141e56b4b8e4bd7f0acd"
+],
+"rear_cape_shadow.png": [
+1941,
+1512,
+108,
+108,
+"2e8bb777d655906c0e7e94b8afa14f37"
+],
+"rear_chest.png": [
+2051,
+1512,
+108,
+108,
+"362158cd66e3fcdcabda03a8f4c41820"
+],
+"rear_chest_shadow.png": [
+2161,
+1512,
+108,
+108,
+"2497badb69c883a3af7dead3a3375916"
+],
+"rear_drums.png": [
+2271,
+1512,
+108,
+108,
+"4ccd7c30919571c5dcc3c984dfa0457f"
+],
+"rear_drums_paint.png": [
+2381,
+1512,
+108,
+108,
+"1ae8f7d2adad7c1b33fed5fc24102edd"
+],
+"rear_drums_shadow.png": [
+2491,
+1512,
+108,
+108,
+"41814a880f6881a2ae9c200466f30e1e"
+],
+"rear_fox.png": [
+2601,
+1512,
+108,
+108,
+"a33b9a1e18bcdc43385a48d03fa48abb"
+],
+"rear_fox_shadow.png": [
+2711,
+1512,
+108,
+108,
+"744c57b76337d247e45b322a01aa1931"
+],
+"rear_rockets.png": [
+2821,
+1512,
+108,
+108,
+"ec694507d94e7677ef1039e25bc2f676"
+],
+"rear_rockets_shadow.png": [
+2931,
+1512,
+108,
+108,
+"e5b6d7bad0ea5fa741eb5cafa9a10951"
+],
+"rear_spare.png": [
+3041,
+1512,
+108,
+108,
+"9df990bb41c3d61bb99034dd56139b43"
+],
+"rear_spare_shadow.png": [
+3151,
+1512,
+108,
+108,
+"8ede4c110a6ccc2874132532e82dbc53"
+],
+"shell_ball.png": [
+2792,
+1964,
+88,
+64,
+"035559c57eb2111f7447eb73883bd84e"
+],
+"shell_beam.png": [
+2882,
+1964,
+88,
+64,
+"2848a0425747ee6093a9c56b4dc7792b"
+],
+"shell_bolt.png": [
+2972,
+1964,
+88,
+64,
+"a02839d1028843d5e4356216b1afad47"
+],
+"shell_bomblet.png": [
+3062,
+1964,
+88,
+64,
+"5ff35b14fb323dbd3d144f6ceda051d4"
+],
+"shell_boomer.png": [
+3152,
+1964,
+88,
+64,
+"861bfe55488a745b349844be54e290ad"
+],
+"shell_bouncer.png": [
+3242,
+1964,
+88,
+64,
+"d5afb04f9e5d34c115ebf2cf650c9c88"
+],
+"shell_canopy.png": [
+3662,
+1196,
+130,
+154,
+"b6a9ebbe48b9bd40f84cd33ce223299f"
+],
+"shell_chute.png": [
+3332,
+1964,
+88,
+64,
+"7711f89ce18ab4d8dbbece4df53405be"
+],
+"shell_clock.png": [
+3422,
+1964,
+88,
+64,
+"e90bafb51ef48bf3c2094c7765669cd9"
+],
+"shell_cluster.png": [
+3512,
+1964,
+88,
+64,
+"04c542087a87a362c60d30bdd0b9eae1"
+],
+"shell_dirt.png": [
+3602,
+1964,
+88,
+64,
+"b59e58023a9f79e544ed849bd5fedec5"
+],
+"shell_dome.png": [
+3692,
+1964,
+88,
+64,
+"6fade1fae351879a66ae61bcf2b30334"
+],
+"shell_drill.png": [
+3782,
+1964,
+88,
+64,
+"5f89ef2728aee36497ba5e724f8ce05b"
+],
+"shell_drop.png": [
+3872,
+1964,
+88,
+64,
+"ddedc440f651236bb49fa575d504e313"
+],
+"shell_fan.png": [
+3962,
+1964,
+88,
+64,
+"6dd7211807abb18b9be492252d1f781d"
+],
+"shell_far.png": [
+0,
+2056,
+88,
+64,
+"9171b1a370e6bddf8f340ef350f325ff"
+],
+"shell_glue.png": [
+90,
+2056,
+88,
+64,
+"0562a3ae00b138d3b5491dd510db4856"
+],
+"shell_iron.png": [
+180,
+2056,
+88,
+64,
+"d3c82b35b5878b283f9f8ac685d404b0"
+],
+"shell_jump.png": [
+270,
+2056,
+88,
+64,
+"aa5762a5446b362f69be757453db4200"
+],
+"shell_leech.png": [
+360,
+2056,
+88,
+64,
+"45d447535d86960859edfe2b343e77c8"
+],
+"shell_magnet.png": [
+450,
+2056,
+88,
+64,
+"e8debd38b14482290cbcce2f85417538"
+],
+"shell_mole.png": [
+540,
+2056,
+88,
+64,
+"380aedec3e3ad906827191cfd1db1a26"
+],
+"shell_napalm.png": [
+630,
+2056,
+88,
+64,
+"13de9e7754ca09787790f010d03ae844"
+],
+"shell_needle.png": [
+720,
+2056,
+88,
+64,
+"662d27cbbc450b8357ac9f7c6ff4bfcf"
+],
+"shell_pit.png": [
+810,
+2056,
+88,
+64,
+"0e1f1308f10f9612ed3a871cb6d262cb"
+],
+"shell_push.png": [
+900,
+2056,
+88,
+64,
+"5e2879696bace2e0b673837e27d7e935"
+],
+"shell_quake.png": [
+990,
+2056,
+88,
+64,
+"a9b794b9429b3da9321887f3b2d9c025"
+],
+"shell_rain.png": [
+1080,
+2056,
+88,
+64,
+"ddedc440f651236bb49fa575d504e313"
+],
+"shell_roller.png": [
+1170,
+2056,
+88,
+64,
+"19542d5556051d5017f6ef1b65d33417"
+],
+"shell_seeker.png": [
+1260,
+2056,
+88,
+64,
+"b071bb7afaf9e500877f1fc9566dfc71"
+],
+"shell_spider.png": [
+1350,
+2056,
+88,
+64,
+"282e54b077d1b43a149856a0c21c554b"
+],
+"shell_swap.png": [
+1440,
+2056,
+88,
+64,
+"7e7bb85395d33e519de1d72a63a7b095"
+],
+"shell_triple.png": [
+1530,
+2056,
+88,
+64,
+"7dbe6eaf68ee7e8eafd95463d555f1b7"
+],
+"turret.png": [
+393,
+1762,
+213,
+96,
+"36ab63147030c3034524d5a19b5c25ab"
+],
+"turret_b_block.png": [
+608,
+1762,
+183,
+96,
+"2d8029f040856645f798acd81f7ab697"
+],
+"turret_b_block_paint.png": [
+793,
+1762,
+183,
+96,
+"d394f363abe8839087d40bde143521fb"
+],
+"turret_b_block_shadow.png": [
+978,
+1762,
+183,
+96,
+"2d8add377d5e486122ca11b42194197c"
+],
+"turret_b_claw.png": [
+1163,
+1762,
+183,
+96,
+"2d4b13167793c7a0c7764a8777534be2"
+],
+"turret_b_claw_paint.png": [
+1348,
+1762,
+183,
+96,
+"355b7c4483c6aa6d985af3e387171b07"
+],
+"turret_b_claw_shadow.png": [
+1533,
+1762,
+183,
+96,
+"6846e6a468e938dc390778487919ffed"
+],
+"turret_b_dome.png": [
+1718,
+1762,
+183,
+96,
+"8ac4381e9b94e766dffee9d4aece4783"
+],
+"turret_b_dome_paint.png": [
+1903,
+1762,
+183,
+96,
+"fd72180ec8240837b9519a979061fad2"
+],
+"turret_b_dome_shadow.png": [
+2088,
+1762,
+183,
+96,
+"8cba7bb3863584d576fed702488c6540"
+],
+"turret_b_ring.png": [
+2273,
+1762,
+183,
+96,
+"7c0308b52d11c4b6b3a72b42d3212c81"
+],
+"turret_b_ring_paint.png": [
+2458,
+1762,
+183,
+96,
+"f46db9ba7b49ef464aff12aa20c9077f"
+],
+"turret_b_ring_shadow.png": [
+2643,
+1762,
+183,
+96,
+"a4ad7dffc819f78f5370a1932b4ac914"
+],
+"turret_b_stealth.png": [
+2828,
+1762,
+183,
+96,
+"5d3c295ec139bc89d11ed0b04f93737f"
+],
+"turret_b_stealth_paint.png": [
+3013,
+1762,
+183,
+96,
+"16f64a81a4180d67a4d3bf05a930b1b6"
+],
+"turret_b_stealth_shadow.png": [
+3198,
+1762,
+183,
+96,
+"3f57ea51d537e7c11669cbb38db1e3bc"
+],
+"turret_boss_brute.png": [
+3072,
+1658,
+195,
+102,
+"b10eec96b582934e0825fe9fbc09abcb"
+],
+"turret_boss_brute_paint.png": [
+3269,
+1658,
+195,
+102,
+"17bcae247b793fad0b310d1e13e946b8"
+],
+"turret_boss_brute_shadow.png": [
+3466,
+1658,
+195,
+102,
+"813c3caedc5a1ca2c1df1b7d1504e3a0"
+],
+"turret_boss_dozer.png": [
+2258,
+1002,
+288,
+180,
+"f46c216167028bbf0cea91eceae31739"
+],
+"turret_boss_dozer_paint.png": [
+2548,
+1002,
+288,
+180,
+"920c5838ec510f5badbf2e73fb0e4bd5"
+],
+"turret_boss_dozer_shadow.png": [
+2838,
+1002,
+288,
+180,
+"a236854ef92e097de18c5ceeec6624d4"
+],
+"turret_boss_drill.png": [
+2198,
+712,
+258,
+192,
+"95725406c675685369944d8d14b110e3"
+],
+"turret_boss_drill_paint.png": [
+2458,
+712,
+258,
+192,
+"4edd920ac5981cbc7341556afdd1e7ce"
+],
+"turret_boss_drill_shadow.png": [
+2718,
+712,
+258,
+192,
+"cc89d74eb038a1a65d068dbcc63b62a8"
+],
+"turret_boss_fortress.png": [
+3663,
+1658,
+195,
+102,
+"f6cf594fc4b4a3502aef5f3599e8d7e4"
+],
+"turret_boss_fortress_paint.png": [
+3860,
+1658,
+195,
+102,
+"670b6f60d8e0aca64f4f9900fed13a33"
+],
+"turret_boss_fortress_shadow.png": [
+0,
+1762,
+195,
+102,
+"0ec99fe3d3ddd9ed86789b331c40862e"
+],
+"turret_boss_hive.png": [
+1130,
+1512,
+195,
+126,
+"7cd3acb742ad8f4a4b8b1db85412bab9"
+],
+"turret_boss_hive_paint.png": [
+1327,
+1512,
+195,
+126,
+"b0fa8f45224484fea761e26a884c0e43"
+],
+"turret_boss_hive_shadow.png": [
+1524,
+1512,
+195,
+126,
+"fe1f093a8be43a452b9e46574cd54395"
+],
+"turret_boss_mirage.png": [
+2978,
+712,
+300,
+192,
+"7fcd44bc8d84efabb57f7fc8815ce20d"
+],
+"turret_boss_mirage_paint.png": [
+3280,
+712,
+300,
+192,
+"d4227828bcfa17540d4b9dc90b5b25ba"
+],
+"turret_boss_mirage_shadow.png": [
+3582,
+712,
+300,
+192,
+"19226e6aafb184eda4ad7d9d996669df"
+],
+"turret_boss_pylon.png": [
+3884,
+712,
+192,
+192,
+"f0866688e7edcb082ad08cb9fa716fa6"
+],
+"turret_boss_pylon_shadow.png": [
+0,
+1002,
+192,
+192,
+"0166e54525557c5c0bb079e97682992a"
+],
+"turret_boss_tesla.png": [
+796,
+712,
+282,
+288,
+"88ad5944c786d836f3461aa46026fe1c"
+],
+"turret_boss_tesla_shadow.png": [
+1080,
+712,
+282,
+288,
+"8dc149d6cbfb09bbb74ea012b2d4f93a"
+],
+"turret_boss_twin_a.png": [
+194,
+1002,
+282,
+192,
+"589deac185b5339dfa816d7d3abb7c35"
+],
+"turret_boss_twin_a_paint.png": [
+478,
+1002,
+282,
+192,
+"bd038c1b38e0543a027ffdb9be28cb26"
+],
+"turret_boss_twin_a_shadow.png": [
+762,
+1002,
+282,
+192,
+"1d3b9082123ac222b84b981fb93d48b5"
+],
+"turret_boss_twin_b.png": [
+1046,
+1002,
+402,
+192,
+"c00d636cb54f3d216f9a2a78782a29d1"
+],
+"turret_boss_twin_b_paint.png": [
+1450,
+1002,
+402,
+192,
+"60b6ceac3f4a90f51ad571d60ee774b2"
+],
+"turret_boss_twin_b_shadow.png": [
+1854,
+1002,
+402,
+192,
+"3f579a9a3bf7ec46dd49e26f892ac71e"
+],
+"turret_buckshot.png": [
+3383,
+1762,
+213,
+96,
+"3578fe920b492ebd0d3ae8c034b79072"
+],
+"turret_buckshot_paint.png": [
+3598,
+1762,
+213,
+96,
+"c15076fb3c339bc3dd3b2f886218b367"
+],
+"turret_buckshot_shadow.png": [
+3813,
+1762,
+213,
+96,
+"474e3a902a773994486d9234f19cdb31"
+],
+"turret_emplacement.png": [
+0,
+1866,
+213,
+96,
+"b8a6b39818c480c4f375ae1fff4864e2"
+],
+"turret_emplacement_paint.png": [
+215,
+1866,
+213,
+96,
+"93156bc5437d785266d8698be5e465d7"
+],
+"turret_emplacement_shadow.png": [
+430,
+1866,
+213,
+96,
+"b8b2af46ce712fcdd862abd7cee28bdd"
+],
+"turret_hive.png": [
+645,
+1866,
+96,
+96,
+"fb6e0596839ba59da4c516b1823aa4e9"
+],
+"turret_hive_paint.png": [
+743,
+1866,
+96,
+96,
+"bdc1b134855acde8889396e2ababae37"
+],
+"turret_hive_shadow.png": [
+841,
+1866,
+96,
+96,
+"70be4797992612f39805a110f5ac0632"
+],
+"turret_mini.png": [
+939,
+1866,
+213,
+96,
+"aa1ef9f93274e1da3925b8d2f57b8daf"
+],
+"turret_mini_paint.png": [
+1154,
+1866,
+213,
+96,
+"ca492233ad2b896c0ff00063322dab3c"
+],
+"turret_mini_shadow.png": [
+1369,
+1866,
+213,
+96,
+"f1401d76a450f00d8bcf71a285ba4a3f"
+],
+"turret_mortar.png": [
+1584,
+1866,
+213,
+96,
+"613845c673c715e62dff75c6dd5c6a88"
+],
+"turret_mortar_paint.png": [
+1799,
+1866,
+213,
+96,
+"5d004aae4c5e5956bb0eee1057a2bc1e"
+],
+"turret_mortar_shadow.png": [
+2014,
+1866,
+213,
+96,
+"8cf55c32235fd17bcdee063e552f875b"
+],
+"turret_paint.png": [
+2229,
+1866,
+213,
+96,
+"d8fac7d46305cab522940512dd221b0f"
+],
+"turret_phantom.png": [
+2444,
+1866,
+213,
+96,
+"83ab0a15e76aede624042b9fc4caf484"
+],
+"turret_phantom_paint.png": [
+2659,
+1866,
+213,
+96,
+"eec3e6738cae7a2e49cc4845c53629aa"
+],
+"turret_phantom_shadow.png": [
+2874,
+1866,
+213,
+96,
+"b559c3905c29d9238e44a7195931bcb0"
+],
+"turret_shadow.png": [
+3089,
+1866,
+213,
+96,
+"2697ffadce07f76bcc6ab403e6f42961"
+],
+"turret_sniper.png": [
+3304,
+1866,
+213,
+96,
+"8de2844c4e99b1f184ced9663f92112c"
+],
+"turret_sniper_paint.png": [
+3519,
+1866,
+213,
+96,
+"da223f93c6453f34601ed9c036a348fb"
+],
+"turret_sniper_shadow.png": [
+3734,
+1866,
+213,
+96,
+"292aa4b2b59cca71b0023a89e117f800"
+],
+"wagon.png": [
+478,
+1964,
+96,
+90,
+"0a134622ead4852252dc817d6cead4d8"
+],
+"wagon_gun.png": [
+2452,
+2056,
+78,
+48,
+"cefb011576af8e2478e167dc9c202bfe"
+],
+"wagon_gun_paint.png": [
+2532,
+2056,
+78,
+48,
+"18a92139c19669c482aba5ec5cd8f676"
+],
+"wagon_gun_shadow.png": [
+2612,
+2056,
+78,
+48,
+"123bf38a0aa2c67ef899cab20de840f5"
+],
+"wagon_paint.png": [
+576,
+1964,
+96,
+90,
+"04f63e62fdfedc8058255c3e0ec03019"
+],
+"wagon_shadow.png": [
+674,
+1964,
+96,
+90,
+"77444f591b9e9a6293707b24aa6b331f"
+]
+}

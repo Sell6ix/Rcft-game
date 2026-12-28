@@ -5,11 +5,13 @@ extends Node
 signal style_changed
 
 const ROOT := "res://art/sprites"
+const ATLAS := "res://art/atlas"
 const SHADOW := Vector2(4, 5)
 
 var style := "cartoon"
 var manifest: Dictionary = {}
 var _cache: Dictionary = {}
+var _sheets: Dictionary = {}  # стиль -> [лист, где на нём какая картинка]
 var _parts: Dictionary = {}   # часть -> [основа, тень, краска, масштаб, центр]: рисуем их сотни раз за кадр
 var _queue: Array = []        # что ещё подгрузить заранее, чтобы первый босс или новая карточка не дёргали картинку
 
@@ -117,10 +119,31 @@ func tex(part: String, layer: String = "base") -> Texture2D:
 	var t: Texture2D = null
 	var file: String = info(part).get("files", {}).get(layer, "")
 	if file != "":
-		var path := "%s/%s/%s" % [ROOT, _style_of(part), file]
-		if ResourceLoader.exists(path):
-			t = load(path)
+		t = _from_sheet(_style_of(part), file)
+		if t == null:
+			var path := "%s/%s/%s" % [ROOT, _style_of(part), file]
+			if ResourceLoader.exists(path):
+				t = load(path)
 	_cache[key] = t
+	return t
+
+
+## Картинка с общего листа (tools/atlas.py): соседние картинки с одного листа видеокарта рисует одним вызовом.
+func _from_sheet(st: String, file: String) -> Texture2D:
+	if not _sheets.has(st):
+		var where = null
+		var f := FileAccess.open("%s/%s.json" % [ATLAS, st], FileAccess.READ)
+		if f:
+			where = JSON.parse_string(f.get_as_text())
+		var png := "%s/%s.png" % [ATLAS, st]
+		_sheets[st] = [load(png) if where is Dictionary and ResourceLoader.exists(png) else null, where if where is Dictionary else {}]
+	var sheet: Array = _sheets[st]
+	if sheet[0] == null or not sheet[1].has(file):
+		return null
+	var q: Array = sheet[1][file]
+	var t := AtlasTexture.new()
+	t.atlas = sheet[0]
+	t.region = Rect2(q[0], q[1], q[2], q[3])
 	return t
 
 
@@ -212,6 +235,20 @@ func draw_light(ci: CanvasItem, pos: Vector2, r: float, c: Color) -> void:
 		ci.draw_texture_rect(t, Rect2(pos - Vector2(r, r), Vector2(r, r) * 2.0), false, c)
 
 
+## Ровный белый кружок. Много мелких кругов этой картинкой видеокарта рисует одним вызовом, а draw_circle — по вызову на круг.
+var _dot: Texture2D
+
+func draw_dot(ci: CanvasItem, pos: Vector2, r: float, c: Color) -> void:
+	if _dot == null:
+		var im := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+		for y in 64:
+			for x in 64:
+				im.set_pixel(x, y, Color(1, 1, 1, clampf(31.5 - Vector2(x - 31.5, y - 31.5).length(), 0.0, 1.0)))
+		im.generate_mipmaps()
+		_dot = ImageTexture.create_from_image(im)
+	ci.draw_texture_rect(_dot, Rect2(pos - Vector2(r, r), Vector2(r, r) * 2.0), false, c)
+
+
 ## Украшения, которые идут к полу n (0–2).
 const DECO := {"cartoon": [[1, 1, 2, 3, 3], [2], [2]], "pixel": [[1, 2, 3, 4], [1, 2, 3], [2, 3, 4]], "neon": [[1, 3, 4], [1, 4], [1, 3, 4]]}
 const POOL := {"cartoon": ["fff2b0", 0.16], "pixel": ["ffc890", 0.14], "neon": ["8a5cff", 0.22]}
@@ -295,6 +332,8 @@ func icon(card_id: String) -> Texture2D:
 	if card_id.begins_with("syn_"):
 		var c: Dictionary = Cards.get_card(card_id)
 		id = c.get("needs", ["twin"])[0]
+	elif card_id.begins_with("tk_"):   # у событий и реликвий «Похода» картинки общие с похожими карточками
+		id = Cards.get_card(card_id).get("icon", card_id)
 	return tex("icon_" + id)
 
 

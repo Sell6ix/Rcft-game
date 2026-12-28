@@ -26,6 +26,7 @@ var _map: Control
 var _shop: Control
 var _info: Label
 var _hint: Label
+var _news: Label             # чем кончилось событие и чего ждать дальше
 var _go: Button
 var _nodes: Dictionary = {}  # "ряд/номер" -> кнопка
 var _sel := -1
@@ -74,6 +75,8 @@ func _ready() -> void:
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	_hint.add_theme_color_override("font_color", UiTheme.MUTED)
+	_news = _label(Rect2(40, 684, 1200, 28), 18, HORIZONTAL_ALIGNMENT_LEFT)
+	_news.add_theme_color_override("font_color", Color("ffd84a"))
 	_go = Button.new()
 	_go.add_theme_font_size_override("font_size", 24)
 	_go.focus_mode = Control.FOCUS_NONE
@@ -123,7 +126,8 @@ func refresh() -> void:
 	_map.visible = not shopping
 	_land.visible = not shopping
 	_shop.visible = shopping
-	_title.text = tr("Поход: акт %d") % trek.act + (tr(" из %d") % trek.acts if trek.acts > 0 else "")
+	_title.text = tr("Поход: акт %d") % trek.act + (tr(" из %d") % trek.acts if trek.acts > 0 else "") + ("   ·   " + tr(trek.DANGERS[trek.danger - 1][0]) if trek.danger > 1 else "")
+	_news.text = "" if shopping else (trek.news_text() + "  " + trek.omen_text()).strip_edges()
 	_purse.text = tr("Запчасти: %d     Запасных танков: %d") % [int(trek.parts.get(_me(), 0)), trek.spares]
 	if _stage_was != trek.stage:
 		game.pad_nav.restart()   # новый экран: подсветка снова на первом месте
@@ -189,6 +193,10 @@ func _add_node(r: int, i: int) -> void:
 	b.mouse_entered.connect(func() -> void: _hover(r, i, true))
 	b.mouse_exited.connect(func() -> void: _hover(r, i, false))
 	b.pressed.connect(_press.bind(r, i))
+	if game.ControlsScript.touch:   # пальцем не навести: касание рассказывает и про дальние остановки
+		b.gui_input.connect(func(ev: InputEvent) -> void:
+			if ev is InputEventMouseButton and ev.pressed:
+				_hover(r, i, true))
 	b.set_meta("pad_focus", func() -> void:
 		if _sel != i:
 			_press(r, i))
@@ -200,6 +208,8 @@ var _look := []   # на какую остановку навели мышь: м
 
 
 func _hover(r: int, i: int, on: bool) -> void:
+	if not on and game.ControlsScript.touch:
+		return   # палец убрали — рассказ остаётся до следующего касания
 	_look = [r, i] if on else []
 	_refresh_info()
 
@@ -249,10 +259,12 @@ func _refresh_info() -> void:
 	var voted: bool = trek.votes.has(_me())
 	_go.visible = true
 	_go.disabled = _sel < 0 or (voted and int(trek.votes[_me()]) == _sel)
-	_go.text = "В путь" if trek.humans().size() < 2 else ("Голос отдан" if _go.disabled and voted else "Голосовать")
+	if game.ControlsScript.touch and not _look.is_empty() and _look != [trek.row + 1, _sel]:
+		_go.disabled = true   # читают про дальнюю остановку: туда ещё не едут
+	_go.text = "В путь" if trek.humans().size() < 2 else ("Голос отдан" if voted and int(trek.votes[_me()]) == _sel else "Голосовать")
 	if at.is_empty() or at[0] >= trek.rows.size() or at[1] >= trek.rows[at[0]].size():
 		_info.text = "Куда едем?"
-		_hint.text = tr("Выберите одну из подсвеченных остановок. Наведите на любую, чтобы узнать, что там.") + sec
+		_hint.text = game.ControlsScript.kt("Выберите одну из подсвеченных остановок. Наведите на любую, чтобы узнать, что там.") + sec
 		return
 	var t := describe(trek.rows[at[0]][at[1]])
 	_info.text = t[0]
@@ -266,7 +278,7 @@ func arena_offers_empty() -> bool:
 ## [заголовок, что там и что дадут].
 func describe(n: Dictionary) -> Array:
 	var k: String = n["k"]
-	var pay: int = TrekMap.parts_for(k, trek.act)
+	var pay: int = trek.pay_for(_me(), k)
 	match k:
 		"fight":
 			return [tr("Бой: %s") % tr(TrekMap.FIGHTS[n["v"]]["name"]), tr(TrekMap.FIGHTS[n["v"]]["hint"]) + "\n" + tr("Награда: карточка, запчасти: %d.") % pay]
@@ -400,6 +412,9 @@ func _icon(n: Dictionary, c: Vector2, rad: float, dim: float) -> void:
 		"camp":
 			_map.draw_line(c + Vector2(-13, 0), c + Vector2(13, 0), w, 8.0)
 			_map.draw_line(c + Vector2(0, -13), c + Vector2(0, 13), w, 8.0)
+		"event":
+			_map.draw_line(c + Vector2(0, -15), c + Vector2(0, 5), w, 7.0)
+			_map.draw_circle(c + Vector2(0, 14), 4.5, w)
 		"deal":
 			_map.draw_string(ThemeDB.fallback_font, c + Vector2(-20, 13), "?", HORIZONTAL_ALIGNMENT_CENTER, 40, 38, w)
 		"boss":

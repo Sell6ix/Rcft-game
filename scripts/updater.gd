@@ -2,9 +2,14 @@ extends Control
 ## Автообновление (только сборка для Windows): при запуске читает version.json на ветке
 ## загрузки, предлагает «Обновить» / «Позже», качает архив, проверяет sha256, распаковывает
 ## и после выхода из игры заменяет файлы небольшим скриптом PowerShell, затем запускает игру.
+## На телефоне свой файл версии (сборки для ПК и телефона выходят отдельно): игра качает APK, сверяет
+## sha256 и открывает установщик Android. Чужую подпись и более старую сборку Android не поставит сам.
 
 const INFO_URL := "https://raw.githubusercontent.com/Sell6ix/Rcft-game/claude/project-thread-bh5zi4/version.json"
+const PHONE_INFO_URL := "https://raw.githubusercontent.com/Sell6ix/Rcft-game/claude/project-thread-37o6dt/version_android.json"
 const DIR := "user://update"
+const APK := DIR + "/Rcft.apk"
+const RECHECK_MS := 1800000   # телефон держит игру в фоне сутками: вернулись в меню — проверяем снова
 
 var game: Node
 var info: Dictionary = {}
@@ -16,6 +21,9 @@ var _text: Label
 var _bar: ProgressBar
 var _go: Button
 var _later: Button
+var _web: Button       # телефон: скачать браузером, если из игры не вышло
+var _checked := 0      # когда спрашивали в последний раз
+var _apk_ok := false   # APK уже скачан и проверен
 var _test := false      # --update-test: всё, кроме замены файлов и перезапуска
 var _info_url := INFO_URL
 
@@ -86,6 +94,13 @@ func setup() -> void:
 		_dl.cancel_request()
 		visible = false)
 	row.add_child(_later)
+	_web = Button.new()
+	_web.text = "Через браузер"
+	_web.visible = false
+	_web.custom_minimum_size = Vector2(200, 48)
+	_web.add_theme_font_size_override("font_size", 20)
+	_web.pressed.connect(func() -> void: OS.shell_open(str(info["url"])))
+	row.add_child(_web)
 	_http = HTTPRequest.new()
 	_http.timeout = 10.0
 	add_child(_http)
@@ -96,14 +111,27 @@ func setup() -> void:
 	_dl.request_completed.connect(_on_downloaded)
 
 
+func _phone() -> bool:
+	return Profile.on_phone() or (_test and game.ControlsScript.touch)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_RESUMED and _checked != 0 and not visible \
+			and game.phase == game.Phase.MENU and Time.get_ticks_msec() - _checked > RECHECK_MS:
+		check(_test)
+
+
 ## Проверка при запуске. В редакторе и не на Windows не обновляемся (кроме теста).
 func check(test := false) -> void:
 	_test = test
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--update-url="):
 			_info_url = a.substr(13)
-	if not _test and (OS.get_name() != "Windows" or OS.has_feature("editor")):
+	if not _test and (not OS.get_name() in ["Windows", "Android"] or OS.has_feature("editor")):
 		return
+	if _phone() and _info_url == INFO_URL:
+		_info_url = PHONE_INFO_URL
+	_checked = Time.get_ticks_msec()
 	_http.request(_info_url + "?t=%d" % Time.get_unix_time_from_system())
 
 
@@ -116,6 +144,9 @@ func _on_info(result: int, code: int, _h: PackedStringArray, body: PackedByteArr
 	if typeof(d) != TYPE_DICTIONARY or not d.has("version") or not d.has("url"):
 		return
 	info = d
+	if _phone():
+		_offer_phone()
+		return
 	var v := str(d["version"])
 	if _test:
 		print("[update] на сервере %s, у нас %s, новее: %s" % [v, Profile.GAME_VERSION, newer(v, Profile.GAME_VERSION)])
@@ -131,16 +162,61 @@ func _on_info(result: int, code: int, _h: PackedStringArray, body: PackedByteArr
 	move_to_front()
 
 
+# ---------- Телефон ----------
+
+func _offer_phone() -> void:
+	var build := int(info.get("build", 0))
+	if _test:
+		print("[update] телефон: на сервере проба %d, у нас %d" % [build, Profile.ANDROID_BUILD])
+	if build <= Profile.ANDROID_BUILD or str(info.get("sha256", "")).length() != 64:
+		if FileAccess.file_exists(APK):
+			DirAccess.remove_absolute(APK)   # уже установлено: 60+ МБ больше не нужны
+		return
+	if game.phase != game.Phase.MENU:
+		_checked = -RECHECK_MS   # матч уже идёт: спросим, когда вернутся в игру
+		return
+	_apk_ok = FileAccess.file_exists(APK) and FileAccess.get_sha256(APK) == str(info["sha256"])
+	_title.text = tr("Вышла новая версия: v%s") % str(info["version"])
+	if _apk_ok:
+		_text.text = tr("Обновление уже скачано. Нажмите «Установить» и подтвердите установку в окне Android. Профиль и настройки сохранятся.")
+	else:
+		_text.text = tr("У вас v%s. Что нового: %s\n\nИгра скачает обновление (около %d МБ) и откроет установку, её нужно подтвердить в окне Android. Профиль и настройки сохранятся.") % [Profile.GAME_VERSION, str(info.get("notes", "")), int(float(info.get("size", 0)) / 1048576.0)]
+	_go.text = "Установить" if _apk_ok else "Обновить"
+	_go.disabled = false
+	_web.visible = false
+	_bar.visible = false
+	visible = true
+	move_to_front()
+
+
+func _install_apk() -> void:
+	_apk_ok = true
+	_bar.visible = false
+	_go.disabled = false
+	_go.text = "Установить"
+	_web.visible = true
+	_text.text = tr("Подтвердите установку в окне Android. В первый раз телефон попросит разрешить Rcft устанавливать приложения: включите переключатель и вернитесь назад.\n\nЕсли окно не появилось, нажмите «Установить» ещё раз или скачайте через браузер.")
+	var path := ProjectSettings.globalize_path(APK)
+	if _test:
+		print("[update] APK проверен, открываем: ", path)
+		return
+	if OS.shell_open(path) != OK:
+		_fail(tr("Не получилось открыть установку. Скачайте обновление через браузер."))
+
+
 func _start_download() -> void:
+	if _phone() and _apk_ok:
+		_install_apk()
+		return
 	DirAccess.make_dir_recursive_absolute(DIR)
-	_dl.download_file = DIR + "/rcft_windows.zip"
+	_dl.download_file = APK if _phone() else DIR + "/rcft_windows.zip"
 	var err := _dl.request(str(info["url"]))
 	if err != OK:
 		_text.text = tr("Не удалось начать загрузку (%d).") % err
 		return
 	_go.disabled = true
 	_bar.visible = true
-	_text.text = tr("Скачиваем обновление…")
+	_text.text = tr("Скачиваем обновление…") if not _phone() else tr("Скачиваем обновление… Не сворачивайте игру.")
 
 
 func _process(_d: float) -> void:
@@ -151,6 +227,13 @@ func _process(_d: float) -> void:
 func _on_downloaded(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray) -> void:
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
 		_fail(tr("Загрузка не удалась (%d/%d). Попробуйте позже или скачайте по ссылке вручную.") % [result, code])
+		return
+	if _phone():
+		if FileAccess.get_sha256(APK) != str(info["sha256"]):
+			DirAccess.remove_absolute(APK)
+			_fail(tr("Файл повреждён при загрузке (не совпала контрольная сумма). Попробуйте ещё раз."))
+			return
+		_install_apk()
 		return
 	var zpath := DIR + "/rcft_windows.zip"
 	var want := str(info.get("sha256", ""))
@@ -222,6 +305,7 @@ func _fail(msg: String) -> void:
 	_text.text = msg
 	_bar.visible = false
 	_go.disabled = false
+	_web.visible = _phone()
 	if _test:
 		print("[update] ошибка: ", msg)
 

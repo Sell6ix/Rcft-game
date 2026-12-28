@@ -43,7 +43,12 @@ func refresh() -> void:
 			tab = i
 			refresh())
 		b.custom_minimum_size = Vector2(0, 38)
-		b.add_theme_font_size_override("font_size", 15)
+		b.add_theme_font_size_override("font_size", 14)
+		for st in ["normal", "hover", "pressed", "hover_pressed"]:   # поля уже: все вкладки должны войти в одну строку
+			var sb: StyleBox = tab_bar.get_theme_stylebox(st, "Button").duplicate()
+			sb.content_margin_left = 9.0
+			sb.content_margin_right = 9.0
+			b.add_theme_stylebox_override(st, sb)
 		tab_bar.add_child(b)
 	_clear(slot_row)
 	for i in Profile.LOOK_SLOTS:

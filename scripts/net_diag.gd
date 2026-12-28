@@ -169,6 +169,7 @@ func _mode_text() -> String:
 	match Net.mode:
 		"steam": return "Steam"
 		"enet": return "по IP"
+		"relay": return "по коду"
 	return "одиночная игра"
 
 

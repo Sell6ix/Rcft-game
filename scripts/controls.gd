@@ -23,6 +23,7 @@ static var _primary: Dictionary = {}   # действие -> клавиша, ч�
 
 
 static func setup() -> void:
+	touch = OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--touch")
 	for action in ACTIONS:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action)
@@ -166,8 +167,10 @@ const PAD_WORDS := {
 		["быстрый клик", "быстрое нажатие"], ["нажмите Tab", "нажмите Y"], ["Tab", "Y"], ["Shift —", "A —"],
 		["Esc → «", "Start → «"], ["F3 — скрыть", "Back — скрыть"],
 		["Продолжить (Esc)", "Продолжить (Start)"],
-		["«Канонада»: зажмите левую кнопку мыши и тяните от танка — направление и сила выстрела. Пробел — огонь.\nСтрелки — точная наводка, A / D — проехать немного в свой ход, колёсико или 1–9 и 0 — снаряд. Ветер сносит снаряды, взрывы роют холмы, упасть с высоты больно. Набор оружия каждый раунд новый.",
-			"«Канонада»: правый стик — направление, левый стик вверх и вниз — сила, RT — огонь.\nКрестовина — точная наводка, левый стик вбок — проехать немного в свой ход, LB / RB — снаряд. Ветер сносит снаряды, взрывы роют холмы, упасть с высоты больно. Набор оружия каждый раунд новый."],
+		["«Канонада»: зажмите ЛКМ и тяните от танка — направление и сила. Пробел — огонь.\nКолёсико — выбор снаряда, A / D — проехать.",
+			"«Канонада»: правый стик — направление, левый вверх и вниз — сила, RT — огонь.\nLB / RB — выбор снаряда, левый стик вбок — проехать."],
+		["поставьте ЛКМ на своей базе", "поставьте на своей базе (левый стик — место, A — поставить)"],
+		["ЛКМ — огонь", "RT — огонь"],
 		["Пробел", "RT"],
 		["Нажмите на звёздочку на карточке режима", "Нажмите Y на карточке режима"],
 		["Тяните мышью от танка: направление и сила.", "Правый стик — направление, левый — сила."],
@@ -193,8 +196,10 @@ const PAD_WORDS := {
 		["quick click", "quick press"], ["Tab", "Y"], ["Shift —", "A —"],
 		["Esc → «", "Start → «"], ["F3 — hide", "Back — hide"],
 		["Resume (Esc)", "Resume (Start)"],
-		["«Cannonade»: hold the left mouse button and drag away from the tank: direction and power. Space — fire.\nArrows — fine aim, A / D — drive a little on your turn, wheel or 1–9 and 0 — shell. Wind pushes shells, blasts dig the hills, and falling hurts. The set of weapons is new every round.",
-			"«Cannonade»: right stick — direction, left stick up and down — power, RT — fire.\nD-pad — fine aim, left stick sideways — drive a little on your turn, LB / RB — shell. Wind pushes shells, blasts dig the hills, and falling hurts. The set of weapons is new every round."],
+		["Cannonade: hold LMB and drag away from the tank — direction and power. Space — fire.\nMouse wheel — choose a shell, A / D — move.",
+			"Cannonade: right stick — direction, left stick up and down — power, RT — fire.\nLB / RB — choose a shell, left stick sideways — move."],
+		["place it on your base with LMB", "place it on your base (left stick — move, A — place)"],
+		["LMB to fire", "RT to fire"],
 		["Space", "RT"],
 		["Click the star on a mode card", "Press Y on a mode card"],
 		["Drag the mouse from your tank to set direction and power.", "Right stick — direction, left stick — power."],
@@ -202,11 +207,118 @@ const PAD_WORDS := {
 }
 
 
+static var touch := false                # играют пальцами: телефон или флаг --touch
+
+## То же самое для телефона: вместо клавиш — кнопки на экране (touch.gd).
+const TOUCH_WORDS := {
+	"ru": [
+		["ЛКМ — огонь, ПКМ или E — щит", "правый палец — огонь, кнопка со значком — щит"],
+		["\nКолёсико мыши (G) — метка для напарника.", ""],
+		["(Tab или после гибели)", "(кнопка со списком вверху или после гибели)"],
+		["Shift — ускорение.", "Кнопка со стрелками — ускорение."],
+		["применить — ЛКМ или E", "применить — большая кнопка справа"],
+		["Shift в повороте — занос: отпустите", "Кнопка «Занос» в повороте: отпустите"],
+		["Shift в повороте — занос с рывком", "Кнопка «Занос» в повороте даёт рывок"],
+		["«Канонада»: зажмите ЛКМ и тяните от танка — направление и сила. Пробел — огонь.\nКолёсико — выбор снаряда, A / D — проехать.", "«Канонада»: ведите пальцем от танка — направление и сила. Огонь — красная кнопка внизу.\nСнаряд выбирают внизу, стрелки слева — проехать."],
+		["поставьте ЛКМ на своей базе", "ведите пальцем по своей базе и отпустите, где строить"],
+		["быстрый клик", "быстрое касание"],
+		["WASD — езда · мышь — прицел · ЛКМ/пробел — огонь · ПКМ/E — способность · R — перезарядка · Shift — ускорение (арена) · Tab — таблица",
+			"Левый палец — езда · правый — прицел, дотянуть до края — огонь · кнопки справа — способность, перезарядка, ускорение"],
+		["или соберите друзей в лобби (Steam / IP)", "или с друзьями в одной сети Wi-Fi"],
+		["Нет предмета · Shift в повороте — занос", "Нет предмета"],
+		["Shift в повороте — занос, заносы дают ускорение", "Заносы в поворотах дают ускорение"],
+		["Наведите на любую", "Коснитесь любой"],
+		["WASD — езда, мышь — прицел, ЛКМ — огонь", "Левый палец — езда, правый — прицел и огонь"],
+		["W / S — вперёд и назад, A / D — поворот.", "Ведите левым пальцем: танк едет туда, куда показывает стик."],
+		["Целься мышью и стреляй ЛКМ (или пробелом)", "Целься правым стиком и дотяни его до края — танк стреляет"],
+		["Выбери одну мышью", "Коснись одной и нажми «Взять»"],
+		["Нажми R —", "Нажми кнопку со стрелкой по кругу —"],
+		["ставьте ЛКМ на своей базе (ПКМ или R — повернуть стену)", "ведите пальцем по своей базе и отпустите, где строить"],
+		["ЛКМ — поставить на своей базе (в кругу), ПКМ или R — повернуть стену, ещё раз на кнопку — отмена", "ведите пальцем по своей базе и отпустите, где строить; ещё раз на кнопку — отмена"],
+		[" Колёсико мыши (G) — метка: нажать — «Сюда/Враг», держать — меню.", ""],
+		[" Колёсико мыши (G) — метка для союзников.", ""],
+		[" Колёсико (G) — метка союзникам.", ""],
+		["Клавиши 1–8 или панель слева — прокачка", "Панель слева — прокачка"],
+		[" (клавиши 1–8)", ""],
+		["(выбор — Tab или после гибели)", "(выбор — кнопка со списком вверху или после гибели)"],
+		["новый класс (Tab)", "новый класс (кнопка со списком вверху)"],
+		["Shift — рывок", "Кнопка со стрелками — рывок"],
+		["Shift — ускорение за энергию", "Кнопка со стрелками — ускорение за энергию"],
+		["Держите Tab — таблица: счёт и карточки всех игроков.", "Держите кнопку со списком вверху — таблица: счёт и карточки всех игроков."],
+		["ПКМ или E — способность.", "Кнопка со значком — способность."],
+		["ПКМ / E — ", ""],
+		[" (ПКМ / E)", ""],
+		[" (ПКМ)", ""],
+		["ПКМ или E — способность танка", "Кнопка со значком справа — способность танка"],
+		["способность с карточки: ПКМ или E", "способность с карточки: та же кнопка со значком"],
+		["[ПКМ] ", ""],
+		["ЛКМ / E — ", ""],
+		["ЛКМ / Пробел — следующий", "коснитесь экрана — следующий"],
+		["нажмите Tab коротко", "коснитесь кнопки со списком"],
+		["нажмите Tab", "кнопка со списком вверху"],
+		["(или Tab)", "(или кнопка со списком вверху)"],
+		["Улучшение ждёт выбора — Tab", "Улучшение ждёт выбора — кнопка со списком вверху"],
+		["Продолжить (Esc)", "Продолжить"],
+		["F3 — скрыть", ""],
+		["Тяните мышью от танка: направление и сила.", "Ведите пальцем от танка: направление и сила."],
+		["Нажмите на звёздочку на карточке режима", "Коснитесь звёздочки на карточке режима"],
+		["(ПКМ)", ""],
+		["Пробел", ""],
+	],
+	"en": [
+		["LMB to fire, RMB or E for the shield", "right finger to fire, the icon button for the shield"],
+		["\nMouse wheel (G) — a mark for your teammate.", ""],
+		["(Tab or after death)", "(the list button at the top or after death)"],
+		["Shift — boost.", "The arrows button — boost."],
+		["use them with LMB or E", "use them with the big button on the right"],
+		["Shift in a turn — drift: release it", "The Drift button in a turn: release it"],
+		["Shift in a turn — a drift with a boost", "The Drift button in a turn gives a boost"],
+		["Cannonade: hold LMB and drag away from the tank — direction and power. Space — fire.\nMouse wheel — choose a shell, A / D — move.", "Cannonade: drag your finger away from the tank — direction and power. The red button below — fire.\nChoose a shell at the bottom, arrows on the left — move."],
+		["place it on your base with LMB", "drag over your base and release where to build"],
+		["quick click", "quick tap"],
+		["WASD — drive · mouse — aim · LMB/space — fire · RMB/E — ability · R — reload · Shift — boost (arena) · Tab — scoreboard",
+			"Left thumb — drive · right thumb — aim, pull to the edge — fire · buttons on the right — ability, reload, boost"],
+		["or gather friends in a lobby (Steam / IP)", "or with friends on the same Wi-Fi"],
+		["No item · Shift in a turn = drift", "No item"],
+		["Shift in a turn — drift, drifts give a boost", "Drifting in turns gives a boost"],
+		["Hover over any stop", "Tap any stop"],
+		["WASD — drive, mouse — aim, LMB — fire", "Left thumb — drive, right thumb — aim and fire"],
+		["W / S — forward and back, A / D — turn.", "Slide your left thumb: the tank drives where the stick points."],
+		["Aim with the mouse and fire with LMB (or space)", "Aim with the right stick and pull it to the edge to fire"],
+		["Pick one with the mouse", "Tap one and press Take"],
+		["Press R to", "Tap the round arrow button to"],
+		["place it with LMB on your base (RMB or R — rotate wall)", "drag on your base and release where to build"],
+		["LMB — place on your base (in the circle), RMB or R — rotate wall, click the button again — cancel", "drag on your base and release where to build; tap the button again — cancel"],
+		[" Mouse wheel (G) — ping: tap — «Here/Enemy», hold — menu.", ""],
+		["Keys 1–8 or the left panel — upgrade", "Left panel — upgrade"],
+		[" (keys 1–8)", ""],
+		["RMB / E — ", ""],
+		[" (RMB / E)", ""],
+		[" (RMB)", ""],
+		["[RMB] ", ""],
+		["LMB / E — ", ""],
+		["LMB / Space", "tap the screen"],
+		["RMB or E", "the icon button"],
+		["LMB or E", "the big button on the right"],
+		["Resume (Esc)", "Resume"],
+		["F3 — hide", ""],
+		["Tab", "the list button"],
+		["Shift", "the arrows button"],
+		["Drag the mouse from your tank to set direction and power.", "Drag from your tank to set direction and power."],
+		["Click the star on a mode card", "Tap the star on a mode card"],
+		["hold the left mouse button and drag away from the tank: direction and power. Space — fire.\nArrows — fine aim, A / D — drive a little on your turn, wheel or 1–9 and 0 — shell.", "touch the field and drag away from the tank: direction and power. Fire is the red button below.\nAngle and Power buttons — fine aim, arrows on the left — drive a little on your turn, pick a shell below."],
+		["(RMB)", ""],
+		["Space", ""],
+	],
+}
+
+
 ## Перевод подсказки с названиями кнопок под то, чем сейчас играют.
 static func kt(text: String) -> String:
 	var t := str(TranslationServer.translate(text))
-	if not pad:
+	if not pad and not touch:
 		return t
-	for w in PAD_WORDS["en" if TranslationServer.get_locale().begins_with("en") else "ru"]:
+	var words: Dictionary = PAD_WORDS if pad else TOUCH_WORDS
+	for w in words["en" if TranslationServer.get_locale().begins_with("en") else "ru"]:
 		t = t.replace(w[0], w[1])
 	return t

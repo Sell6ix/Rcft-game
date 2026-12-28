@@ -5,6 +5,8 @@ extends Control
 
 const ISSUE_URL := "https://github.com/Sell6ix/Rcft-game/issues/new"
 const DIR := "user://bug_reports"
+const URL_MAX := 7000          # длиннее GitHub не открывает
+const C := preload("res://scripts/controls.gd")
 
 var game: Node
 var _shot: Image
@@ -34,6 +36,8 @@ func setup() -> void:
 	box.add_child(t)
 	var h := Label.new()
 	h.text = "Что случилось и что вы делали перед этим? Скриншот, логи и версия игры приложатся сами."
+	if C.touch:
+		h.text = "Что случилось и что вы делали перед этим? Версия игры, телефон и конец лога подставятся сами."
 	h.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	h.custom_minimum_size = Vector2(800, 0)
 	h.modulate = Color(1, 1, 1, 0.7)
@@ -47,13 +51,13 @@ func setup() -> void:
 	row.add_theme_constant_override("separation", 16)
 	box.add_child(row)
 	var send := Button.new()
-	send.text = "Собрать отчёт и открыть GitHub"
+	send.text = "Открыть GitHub" if C.touch else "Собрать отчёт и открыть GitHub"
 	send.custom_minimum_size = Vector2(360, 46)
 	send.add_theme_font_size_override("font_size", 18)
 	send.pressed.connect(func() -> void: make_report(_edit.text, true))
 	row.add_child(send)
 	var only := Button.new()
-	only.text = "Только сохранить архив"
+	only.text = "Отправить архив…" if C.touch else "Только сохранить архив"
 	only.custom_minimum_size = Vector2(250, 46)
 	only.add_theme_font_size_override("font_size", 18)
 	only.pressed.connect(func() -> void: make_report(_edit.text, false))
@@ -83,7 +87,8 @@ func open() -> void:
 	_status.text = ""
 	visible = true
 	move_to_front()
-	_edit.grab_focus()
+	if not C.touch:         # на телефоне сразу вылезла бы клавиатура
+		_edit.grab_focus()
 
 
 func make_report(desc: String, open_github: bool) -> String:
@@ -111,6 +116,9 @@ func make_report(desc: String, open_github: bool) -> String:
 	if game.autotest or OS.get_cmdline_user_args().has("--bug-test"):
 		print("[bug] архив: %s (%d байт)" % [abs, FileAccess.open(path, FileAccess.READ).get_length()])
 		return abs
+	if C.touch:
+		_from_phone(desc, abs, open_github)
+		return abs
 	OS.shell_show_in_file_manager(abs)
 	if open_github:
 		var first := desc.strip_edges().split("\n")[0].left(60)
@@ -121,6 +129,71 @@ func make_report(desc: String, open_github: bool) -> String:
 	else:
 		_status.text = tr("Архив сохранён: %s (папка открыта).") % abs
 	return abs
+
+
+# ---------- Телефон ----------
+# До папки игры на телефоне не добраться, поэтому перетащить архив нельзя: на GitHub уходит текст
+# (версия, телефон, конец лога), а архив целиком отдаём через системное окно «Поделиться».
+
+func _from_phone(desc: String, abs: String, open_github: bool) -> void:
+	if open_github:
+		OS.shell_open(issue_url(desc))
+		_status.text = "Открыта страница GitHub: проверьте текст и нажмите «Submit new issue». Если нет аккаунта — «Отправить архив…» отдаст отчёт в любой чат."
+	elif _share(abs):
+		_status.text = "Выберите, куда отправить архив: чат, почта или «Файлы»."
+	else:
+		DisplayServer.clipboard_set("Rcft: %s\n\n%s\n\n%s" % [desc.strip_edges(), _info_text(desc), _log_tail(6000)])
+		_status.text = "Окно «Поделиться» не открылось, поэтому текст отчёта скопирован: вставьте его в любой чат."
+
+
+func issue_url(desc: String) -> String:
+	var first := desc.strip_edges().split("\n")[0].left(60)
+	var head := "%s?title=%s&body=" % [ISSUE_URL, ("[Баг] " + (first if first != "" else "без описания")).uri_encode()]
+	var body := "%s\n\n---\n%s" % [desc.strip_edges().left(500), _info_text("").split("\n", true, 2)[2]]
+	# русская буква в адресе — шесть знаков: лога кладём столько, сколько ещё влезает
+	var tail := _log_tail(4000)
+	while true:
+		var full := head + (body + ("\n```\n%s\n```" % tail if tail != "" else "")).uri_encode()
+		if full.length() <= URL_MAX or tail == "":
+			return full
+		tail = tail.right(int(tail.length() * 0.8)) if tail.length() > 40 else ""
+	return ""
+
+
+func _log_tail(n: int) -> String:
+	var fa := FileAccess.open("user://logs/godot.log", FileAccess.READ)
+	if fa == null:
+		return ""
+	var cut := fa.get_length() > n
+	fa.seek(maxi(0, fa.get_length() - n))
+	var data := fa.get_buffer(n)
+	if cut:
+		data = data.slice(data.find(10) + 1)   # начало обрезано посередине строки, а то и буквы
+	return data.get_string_from_utf8().strip_edges()
+
+
+## Системное окно «Поделиться». false — не вышло (не Android или система отказала).
+func _share(abs: String) -> bool:
+	if not OS.has_feature("android") or not Engine.has_singleton("AndroidRuntime"):
+		return false
+	var act = Engine.get_singleton("AndroidRuntime").getActivity()
+	var File = JavaClassWrapper.wrap("java.io.File")
+	var Provider = JavaClassWrapper.wrap("androidx.core.content.FileProvider")
+	var Intent = JavaClassWrapper.wrap("android.content.Intent")
+	if act == null or File == null or Provider == null or Intent == null:
+		return false
+	var uri = Provider.getUriForFile(act, str(act.getPackageName()) + ".fileprovider", File.File(abs))
+	if uri == null or JavaClassWrapper.get_exception() != null:
+		return false
+	var it = Intent.Intent()
+	if it == null:
+		return false
+	it.setAction("android.intent.action.SEND")
+	it.setType("application/zip")
+	it.putExtra("android.intent.extra.STREAM", uri)
+	it.addFlags(1)   # FLAG_GRANT_READ_URI_PERMISSION
+	act.startActivity(Intent.createChooser(it, "Rcft"))
+	return JavaClassWrapper.get_exception() == null
 
 
 func _add(zp: ZIPPacker, name: String, data: PackedByteArray) -> void:

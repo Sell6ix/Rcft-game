@@ -57,6 +57,7 @@ var submode := "ffa"             # ffa — каждый сам за себя, co
 var wave := 0
 var bosses: Dictionary = {}
 var _wave_pending := false
+var coop_spare := 0        # «Оборона» в одиночку: запасной танк, новый — после каждого босса
 var _enemy_counter := 0
 # события арены
 var zone_active := false
@@ -203,6 +204,7 @@ func _host_launch(ids: Array, names: Dictionary, p_sub: String) -> void:
 	Net.api.record[&"rpc_trek_fight"] = []   # бой прошлого похода вернувшемуся не нужен
 	if p_sub == "trek":
 		rinfo["acts"] = game.rules.lim("acts", 3)
+		rinfo["danger"] = game.rules.lim("danger", 1)
 	rpc_arena_start.rpc(ids, names, seed, spawns, orb_list, p_sub, rinfo)
 	if p_sub == "trek":
 		trek.host_begin()
@@ -253,6 +255,7 @@ func rpc_arena_start(ids: Array, names: Dictionary, seed: int, spawns: Array, or
 	bosses.clear()
 	boss.reset()
 	trek.stop()
+	coop_spare = 1
 	if submode == "coop":
 		for id in ids:
 			game.teams[id] = 0
@@ -319,7 +322,7 @@ func rpc_arena_start(ids: Array, names: Dictionary, seed: int, spawns: Array, or
 		if multiplayer.is_server():
 			siege.host_bot_build()
 	elif p_sub == "trek":
-		trek.local_start(ids, int(rinfo.get("acts", 3)))
+		trek.local_start(ids, int(rinfo.get("acts", 3)), int(rinfo.get("danger", 1)))
 	else:
 		game.start_countdown(2.0)
 	game.refresh_arena_hud()
@@ -949,7 +952,7 @@ func rpc_arena_pick(card_id: String) -> void:
 		_send_offers(sender)
 		return
 	pending[sender].remove_at(found)
-	rpc_arena_card.rpc(sender, card_id)
+	rpc_arena_card.rpc(sender, trek.resolve(card_id) if submode == "trek" else card_id)
 	_send_offers(sender)
 
 
@@ -1382,6 +1385,11 @@ func _coop_humans() -> Array:
 	return out
 
 
+## Играет один: спасти его некому.
+func coop_solo() -> bool:
+	return submode == "coop" and _coop_humans().size() == 1
+
+
 func _coop_enemies_alive() -> int:
 	var n := 0
 	for id in game.tanks:
@@ -1399,6 +1407,8 @@ func _host_coop() -> void:
 	if wave > _cleared_wave:
 		# волна отбита: всем по карточке (после 5-й — класс), павшие возвращаются
 		_cleared_wave = wave
+		if wave % 5 == 0:
+			coop_spare = 1
 		rpc_wave_cleared.rpc(wave)
 		for id in _coop_humans():
 			var opts: Array = game.class_pool_for(id) if (wave == Cards.CLASS_LEVEL and game.stats[id]["class"] == "" and not game.class_pool_for(id).is_empty()) else Cards.random_options(game.pick_count(), rng, game.cards_taken.get(id, []), game.card_pool_for(id), Cards.RARE_CHANCE)
@@ -1439,7 +1449,7 @@ func _host_coop() -> void:
 		active = false
 		rpc_coop_over.rpc(wave, score, kills, 1)
 		return
-	# пауза между волнами: минимум 4 с, и ждём, пока люди выберут карточки (не дольше 45 с)
+	# пауза между волнами: минимум 2 с (и ещё 3 с отсчёта), и ждём, пока люди выберут карточки (не дольше 45 с)
 	var waited := 0.0
 	var gen: int = game.world_gen
 	while waited < 45.0:
@@ -1451,7 +1461,7 @@ func _host_coop() -> void:
 		for id in _coop_humans():
 			if not game.ai_driven(id) and not pending.get(id, []).is_empty():
 				picking = true
-		if waited >= 4.0 and not picking:
+		if waited >= 2.0 and not picking:
 			break
 	if not active:
 		return
@@ -1481,6 +1491,30 @@ func _team_center(t: int) -> Vector2:
 
 
 var debug_start_wave := 0
+
+const WAVE_NEAR := 760.0   # ближе враги появились бы прямо на экране
+const WAVE_FAR := 1150.0   # дальше их пришлось бы искать по всей карте
+
+## Где появится враг волны: сразу за краем экрана у кого-то из игроков, но ни к кому не вплотную.
+func _wave_spawn() -> Vector2:
+	var best := Vector2.INF
+	var best_miss := INF
+	for i in 24:
+		var p := _random_free_point()
+		if wall_rects.any(func(w) -> bool: return w.grow(40).has_point(p)):
+			continue
+		var d := INF
+		for id in _coop_humans():
+			if not game.tanks[id].dead:
+				d = minf(d, p.distance_to(game.tanks[id].position))
+		var miss := maxf(0.0, maxf(WAVE_NEAR - d, d - WAVE_FAR))
+		if miss < best_miss:
+			best_miss = miss
+			best = p
+		if miss == 0.0:
+			break
+	return best if best != Vector2.INF else find_spawn(0)
+
 
 
 func _spawn_wave(w: int) -> void:
@@ -1514,7 +1548,7 @@ func _spawn_wave(w: int) -> void:
 		s["damage"] *= 0.735 + 0.055 * w
 		if solo:
 			s["max_hp"] *= 0.8
-			s["damage"] *= 0.7
+			s["damage"] *= 0.6
 		s["speed"] *= 0.85
 		s["cooldown"] *= 1.4
 		s["reload"] *= 1.3
@@ -1536,7 +1570,7 @@ func _spawn_wave(w: int) -> void:
 			if not c.is_empty():
 				owned.append(c[0])
 				Cards.apply(s, c[0])
-		list.append([game.BOT_ID + 100 + _enemy_counter, find_spawn(0), s, false, title])
+		list.append([game.BOT_ID + 100 + _enemy_counter, _wave_spawn(), s, false, title])
 	if special == "meteors":
 		_meteor_left = 22.0
 	rpc_spawn_wave.rpc(w, list, special)
@@ -1693,6 +1727,13 @@ func _coop_on_death(victim: int, attacker: int) -> void:
 	for id in _coop_humans():
 		if not game.tanks[id].dead:
 			return
+	if coop_solo() and coop_spare > 0:
+		coop_spare -= 1
+		var g2: int = game.world_gen
+		get_tree().create_timer(2.5).timeout.connect(func() -> void:
+			if active and g2 == game.world_gen and game.tanks.has(victim) and game.tanks[victim].dead:
+				rpc_arena_respawn.rpc(victim, find_spawn(1), false))
+		return
 	active = false
 	rpc_coop_over.rpc(wave, score, kills, 0)
 

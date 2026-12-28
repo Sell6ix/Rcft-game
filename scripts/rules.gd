@@ -4,6 +4,7 @@ extends Node
 ## Предел матча и здоровье запоминаются для каждой группы режимов, список карточек общий.
 ## Здесь же продление матча («Продолжить») после того, как предел достигнут.
 
+const TrekScript := preload("res://scripts/trek.gd")
 const UiTheme := preload("res://scripts/ui_theme.gd")
 
 ## Пределы: [подпись плитки, варианты]. 0 — без конца.
@@ -12,6 +13,7 @@ const LIMITS := {
 	"time": ["Длина матча", [3, 5, 10, 15, 20, 0]],       # минуты
 	"waves": ["Сколько волн", [5, 10, 15, 20, 30, 0]],
 	"acts": ["Сколько актов", [1, 2, 3, 0]],
+	"danger": ["Сложность похода", [1, 2, 3, 4, 5]],            # «Поход»; следующий уровень открывает победа (open_danger)
 	"laps": ["Кругов в заезде", [1, 2, 3, 5, 8]],
 	"tracks": ["Трасс в Гран-при", [3, 4, 5, 8]],
 	"pts": ["Очков за раунд", [10, 20, 30, 50]],
@@ -27,7 +29,7 @@ const GROUPS := {
 	"duel": {"limits": {"wins": 5, "picks": PICKS, "zone": 60}, "hp": true, "cards": COMMON + ["syn", "rare"]},
 	"ffa": {"limits": {"time": 5, "wins": 0, "picks": PICKS}, "hp": true, "cards": COMMON + ["wagon", "class", "syn", "rare"]},
 	"coop": {"limits": {"waves": 0, "picks": PICKS}, "hp": true, "cards": COMMON + ["wagon", "class", "syn", "rare"]},
-	"trek": {"limits": {"acts": 3, "picks": PICKS}, "hp": true, "cards": COMMON + ["class", "syn", "rare"]},
+	"trek": {"limits": {"acts": 3, "danger": 1, "picks": PICKS}, "hp": true, "cards": COMMON + ["class", "syn", "rare"]},
 	"poly": {"limits": {"time": 10}, "hp": true, "cards": []},
 	"siege": {"limits": {"wins": 3}, "hp": true, "cards": COMMON + ["syn"]},
 	"race": {"limits": {"wins": 3, "laps": 2, "tracks": 4}, "hp": false, "cards": ["race"]},
@@ -119,7 +121,14 @@ static func group_of(mode_idx: int) -> String:
 static func limit_for(group: String, key: String) -> int:
 	var def: int = GROUPS[group]["limits"][key]
 	var v := int(Profile.rules[key].get(group, def))
+	if key == "danger":
+		v = mini(v, open_danger())
 	return v if LIMITS[key][1].has(v) else def
+
+
+## До какой сложности «Поход» открыт этому игроку: на один уровень выше пройденного.
+static func open_danger() -> int:
+	return clampi(1 + int(Profile.stats.get("best_danger", 0)), 1, LIMITS["danger"][1].size())
 
 
 static func limits_for(group: String) -> Dictionary:
@@ -141,6 +150,8 @@ func shown_limits(group: String, rounds: bool) -> Array:
 static func limit_text(key: String, v: int) -> String:
 	if key == "zone":
 		return "выключена" if v == 0 else TranslationServer.translate("через %d с") % v
+	if key == "danger":
+		return TrekScript.DANGERS[clampi(v, 1, TrekScript.DANGERS.size()) - 1][0]
 	if v == 0:
 		return "без конца"
 	return TranslationServer.translate("%d мин") % v if key == "time" else str(v)
@@ -352,6 +363,8 @@ func build_tiles(parent: Control, on_change: Callable, current_mode: Callable, t
 				_show_cards(g, Profile.rules["off"], false)
 				return
 			var choices: Array = HP_CHOICES if key == "hp" else LIMITS[key][1]
+			if key == "danger":
+				choices = choices.slice(0, open_danger())
 			var cur: int = hp_for(g) if key == "hp" else limit_for(g, key)
 			Profile.rules[key][g] = choices[(choices.find(cur) + 1) % choices.size()]
 			Profile.save()
@@ -381,12 +394,24 @@ func refresh_tiles(set: Dictionary, mode_idx: int) -> void:
 		if shown.has(key):
 			var v := limit_for(g, key)
 			set["caps"][key].text = limit_caption(g, key)
-			_set_tile(set["btns"][key], limit_text(key, v), v != int(info["limits"][key]))
+			var txt := limit_text(key, v)
+			if key == "danger":
+				set["btns"][key].tooltip_text = danger_hint()
+			_set_tile(set["btns"][key], txt, v != int(info["limits"][key]))
 	set["tiles"]["hp"].visible = info.get("hp", false)
 	set["tiles"]["cards"].visible = has_cards and not (g == "race" and game.race_kind == 2)   # на время карточек нет
 	var n := off_in(g, Profile.rules["off"]).size()
 	_set_tile(set["btns"]["hp"], str(hp_for(g)), hp_for(g) != 100)
 	_set_tile(set["btns"]["cards"], tr("все") if n == 0 else tr("выключено: %d") % n, n > 0)
+
+
+## Что значит каждый уровень «Похода» и какие ещё закрыты.
+func danger_hint() -> String:
+	var out: Array = [tr("Каждый уровень добавляет правило к прежним. Следующий открывается, когда пройдёте три акта.")]
+	for i in range(1, TrekScript.DANGERS.size()):
+		var d: Array = TrekScript.DANGERS[i]
+		out.append("%d. %s: %s%s" % [i + 1, tr(d[0]), tr(d[1]), "" if i < open_danger() else tr(" (закрыто)")])
+	return "\n".join(out)
 
 
 ## Изменённое правило подсвечено жёлтым.

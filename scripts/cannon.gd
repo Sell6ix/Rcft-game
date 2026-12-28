@@ -711,6 +711,7 @@ func _key(k: int) -> bool:
 
 
 var _hold := 0.0
+var touch_point := Vector2.INF     # палец на поле (touch.gd), иначе прицел ведёт мышь
 
 
 func _control(delta: float) -> void:
@@ -734,6 +735,10 @@ func _control(delta: float) -> void:
 		var rs: Vector2 = C.pad_aim()
 		if rs != Vector2.ZERO:
 			d["a"] = lerp_angle(d["a"], rs.angle(), 1.0 - exp(-delta * 7.0))
+	elif C.touch:
+		da = game.touch.cannon_axis.x
+		dp = game.touch.cannon_axis.y
+		dx = game.touch.cannon_axis.z
 	else:
 		da = float(_key(KEY_RIGHT)) - float(_key(KEY_LEFT))
 		dp = float(_key(KEY_UP)) - float(_key(KEY_DOWN)) + float(_key(C.primary("move_fwd"))) - float(_key(C.primary("move_back")))
@@ -746,7 +751,7 @@ func _control(delta: float) -> void:
 	else:
 		_hold = 0.0
 	if _drag:
-		var v := get_global_mouse_position() - pivot(t)
+		var v := (touch_point if touch_point != Vector2.INF else get_global_mouse_position()) - pivot(t)
 		if v.length() > 14.0:
 			d["a"] = v.angle()
 			d["p"] = v.length() / DRAG_FULL * 100.0

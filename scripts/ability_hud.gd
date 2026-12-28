@@ -13,7 +13,7 @@ func _draw() -> void:
 	if game == null:
 		return
 	var t: Node2D = game.tanks.get(multiplayer.get_unique_id())
-	if game.cannon.on or t == null or t.dead or (game.siege_panel != null and game.siege_panel.visible):
+	if (game.ControlsScript.touch and not game.ControlsScript.pad) or game.cannon.on or t == null or t.dead or (game.siege_panel != null and game.siege_panel.visible):
 		return
 	# поле видно целиком или камера упёрлась в край карты — плашка не прячет танки и мяч
 	var sm: Node2D = game.score_mode()
@@ -51,7 +51,7 @@ func _draw_race(t: Node2D) -> void:
 	var gap := 8.0
 	var bottom := size.y
 	var x := (size.x - big - (slots - 1) * (small + gap)) / 2.0
-	for i in slots:
+	for i in (0 if game.race.kind == "tt" else slots):   # на время предметов нет — пустой ячейки тоже
 		var s := big if i == 0 else small
 		_draw_slot(Rect2(x, bottom - s, s, s), str(held[i]) if i < held.size() else "", i == 0)
 		x += s + gap

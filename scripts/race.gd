@@ -210,6 +210,10 @@ func wins_needed() -> int:
 	return WINS
 
 
+func _ready() -> void:
+	_make_ground()
+
+
 func cur() -> Dictionary:
 	return TRACKS[track]
 
@@ -1282,15 +1286,15 @@ func _process(_delta: float) -> void:
 		queue_redraw()
 
 
-func _curb(r: Rect2) -> void:
+func _curb(ci: Node2D, r: Rect2) -> void:
 	var k := 0
 	var step := 28.0
 	var x := r.position.x
 	while x < r.end.x:
 		var wdt := minf(step, r.end.x - x)
 		var c := Art.tone("d8443a") if k % 2 == 0 else Art.tone("f2f2f2")
-		draw_rect(Rect2(x, r.position.y, wdt, 9), c)
-		draw_rect(Rect2(x, r.end.y - 9, wdt, 9), c)
+		ci.draw_rect(Rect2(x, r.position.y, wdt, 9), c)
+		ci.draw_rect(Rect2(x, r.end.y - 9, wdt, 9), c)
 		x += step
 		k += 1
 	k = 0
@@ -1298,90 +1302,113 @@ func _curb(r: Rect2) -> void:
 	while y < r.end.y:
 		var hgt := minf(step, r.end.y - y)
 		var c2 := Art.tone("d8443a") if k % 2 == 0 else Art.tone("f2f2f2")
-		draw_rect(Rect2(r.position.x, y, 9, hgt), c2)
-		draw_rect(Rect2(r.end.x - 9, y, 9, hgt), c2)
+		ci.draw_rect(Rect2(r.position.x, y, 9, hgt), c2)
+		ci.draw_rect(Rect2(r.end.x - 9, y, 9, hgt), c2)
 		y += step
 		k += 1
 
 
 ## Газон внутри трассы: полосы покоса, деревья, покрышки по углам, трибуна со зрителями — чтобы не было пустого зелёного поля.
-func _infield(r: Rect2) -> void:
+func _infield(ci: Node2D, r: Rect2) -> void:
 	var inner := r.grow(-24)
 	var stripe := 90.0
 	var k := 0
 	var x := inner.position.x
 	while x < inner.end.x:
 		if k % 2 == 0:
-			draw_rect(Rect2(x, inner.position.y, minf(stripe, inner.end.x - x), inner.size.y), Art.tone("427a45"))
+			ci.draw_rect(Rect2(x, inner.position.y, minf(stripe, inner.end.x - x), inner.size.y), Art.tone("427a45"))
 		x += stripe
 		k += 1
 	# трибуна у верхнего края
 	var stand := Rect2(inner.position.x + inner.size.x * 0.2, inner.position.y + 20, inner.size.x * 0.6, 70)
-	draw_rect(stand, Art.tone("5a5f6b"))
+	ci.draw_rect(stand, Art.tone("5a5f6b"))
 	for row in 3:
-		draw_rect(Rect2(stand.position.x, stand.position.y + row * 23, stand.size.x, 3), Art.tone("3e424b"))
+		ci.draw_rect(Rect2(stand.position.x, stand.position.y + row * 23, stand.size.x, 3), Art.tone("3e424b"))
 	var rr := RandomNumberGenerator.new()
 	rr.seed = int(r.position.x * 13 + r.position.y * 7)
-	var cols := [Color("ff6b6b"), Color("ffd84a"), Color("5ec8ff"), Color("f2f2f2"), Color("a3ff6b"), Color("ff8a3d")]
+	# покрышки по углам
+	for c in [inner.position + Vector2(30, 30), Vector2(inner.end.x - 30, inner.position.y + 30), inner.end - Vector2(30, 30), Vector2(inner.position.x + 30, inner.end.y - 30)]:
+		for j in 3:
+			var tp: Vector2 = c + Vector2(j * 18 - 18, 0)
+			Art.draw_dot(ci, tp, 10.0, Art.tone("1d1f24"))
+			Art.draw_dot(ci, tp, 4.0, Art.tone("3a3d44"))
+	# деревья
+	for i in int(inner.get_area() / 90000.0):
+		var tp2 := Vector2(rr.randf_range(inner.position.x + 60, inner.end.x - 60), rr.randf_range(inner.position.y + 130, inner.end.y - 60))
+		Art.draw_dot(ci, tp2 + Vector2(6, 8), 26.0, Color(0, 0, 0, 0.2))
+		Art.draw_dot(ci, tp2, 26.0, Art.tone("2d6a34"))
+		Art.draw_dot(ci, tp2 + Vector2(-7, -7), 14.0, Art.tone("3f8a45"))
+
+
+## Зрители на трибуне прыгают, поэтому рисуются каждый кадр — но только когда их видно.
+func _crowd(r: Rect2) -> void:
+	var inner := r.grow(-24)
+	var stand := Rect2(inner.position.x + inner.size.x * 0.2, inner.position.y + 20, inner.size.x * 0.6, 70)
+	if not (game.view as Rect2).intersects(stand):
+		return
+	var rr := RandomNumberGenerator.new()
+	rr.seed = int(r.position.x * 13 + r.position.y * 7)
 	var now := Time.get_ticks_msec() / 1000.0
 	var cx := stand.position.x + 8.0
 	while cx < stand.end.x - 8.0:
 		for row in 3:
 			var jump := maxf(0.0, sin(now * 6.0 + cx * 0.05 + row)) * 3.0
-			draw_circle(Vector2(cx + rr.randf_range(-3, 3), stand.position.y + 12 + row * 23 - jump), 5.0, cols[rr.randi() % cols.size()])
+			var p := Vector2(cx + rr.randf_range(-3, 3), stand.position.y + 12 + row * 23 - jump)
+			Art.draw_dot(self, p, 5.0, CROWD[rr.randi() % CROWD.size()])
 		cx += 14.0
-	# покрышки по углам
-	for c in [inner.position + Vector2(30, 30), Vector2(inner.end.x - 30, inner.position.y + 30), inner.end - Vector2(30, 30), Vector2(inner.position.x + 30, inner.end.y - 30)]:
-		for j in 3:
-			var tp: Vector2 = c + Vector2(j * 18 - 18, 0)
-			draw_circle(tp, 10.0, Art.tone("1d1f24"))
-			draw_circle(tp, 4.0, Art.tone("3a3d44"))
-	# деревья
-	for i in int(inner.get_area() / 90000.0):
-		var tp2 := Vector2(rr.randf_range(inner.position.x + 60, inner.end.x - 60), rr.randf_range(inner.position.y + 130, inner.end.y - 60))
-		draw_circle(tp2 + Vector2(6, 8), 26.0, Color(0, 0, 0, 0.2))
-		draw_circle(tp2, 26.0, Art.tone("2d6a34"))
-		draw_circle(tp2 + Vector2(-7, -7), 14.0, Art.tone("3f8a45"))
 
 
-func _draw() -> void:
+const CROWD := [Color("ff6b6b"), Color("ffd84a"), Color("5ec8ff"), Color("f2f2f2"), Color("a3ff6b"), Color("ff8a3d")]
+
+var _ground: Node2D      # неподвижная часть трассы: рисуется один раз, а не каждый кадр
+var _ground_key := []
+
+
+func _make_ground() -> void:
+	_ground = Node2D.new()
+	_ground.show_behind_parent = true
+	_ground.draw.connect(_draw_track)
+	add_child(_ground)
+
+
+## Перерисовать неподвижное, только если сменились трасса или вид игры.
+func _refresh_ground() -> void:
+	var key := [on and game.mode == "duel", track, kind, Art.style]
+	if key != _ground_key:
+		_ground_key = key
+		_ground.queue_redraw()
+
+
+func _draw_track() -> void:
 	if not on or game.mode != "duel":
 		return
+	var ci := _ground
 	var t: Dictionary = cur()
 	var w := wps()
 	var sz: Vector2 = t["size"]
-	var now := Time.get_ticks_msec() / 1000.0
-	draw_rect(Rect2(Vector2.ZERO, sz), Art.tone("3a3d44"))
+	ci.draw_rect(Rect2(Vector2.ZERO, sz), Art.tone("3a3d44"))
 	# покрытия
 	for r in t["mud"]:
-		draw_rect(r, Art.tone("6b4a2b"))
+		ci.draw_rect(r, Art.tone("6b4a2b"))
 		var rr := RandomNumberGenerator.new()
 		rr.seed = int(r.position.x * 7 + r.position.y)
 		for i in int(r.get_area() / 1800.0):
-			draw_circle(r.position + Vector2(rr.randf() * r.size.x, rr.randf() * r.size.y), rr.randf_range(4, 10), Art.tone("543820"))
+			Art.draw_dot(ci, r.position + Vector2(rr.randf() * r.size.x, rr.randf() * r.size.y), rr.randf_range(4, 10), Art.tone("543820"))
 	for r in t["ice"]:
-		draw_rect(r, Art.tone("a9d8ee"))
+		ci.draw_rect(r, Art.tone("a9d8ee"))
 		for i in int(r.size.x / 70.0):
 			var x0: float = r.position.x + 20 + i * 70
-			draw_line(Vector2(x0, r.position.y + 10), Vector2(x0 + 40, r.position.y + r.size.y * 0.4), Color(1, 1, 1, 0.5), 2.0)
+			ci.draw_line(Vector2(x0, r.position.y + 10), Vector2(x0 + 40, r.position.y + r.size.y * 0.4), Color(1, 1, 1, 0.5), 2.0)
 	for pd in t["pads"]:
-		var pr: Rect2 = pd[0]
-		draw_rect(pr, Art.tone("2a2f3a"))
-		var dir := Vector2.RIGHT.rotated(float(pd[1]))
-		var ph := fmod(now * 2.0, 1.0)
-		for j in 3:
-			var cc: Vector2 = pr.get_center() + dir * (-30.0 + 30.0 * j)
-			var a := (0.35 + 0.65 * absf(sin((ph + j * 0.33) * PI)))
-			var o := dir.orthogonal() * 22.0
-			draw_polyline(PackedVector2Array([cc - dir * 10 + o, cc + dir * 12, cc - dir * 10 - o]), Color(1.0, 0.8, 0.2, a), 6.0)
+		ci.draw_rect(pd[0], Art.tone("2a2f3a"))
 	# газон внутри ограждений
 	for r in t["walls"]:
-		draw_rect(r, Art.tone("2f5a33"))
+		ci.draw_rect(r, Art.tone("2f5a33"))
 		if r.size.x > 40 and r.size.y > 40:
-			draw_rect(r.grow(-9), Art.tone("3c6e3f"))
+			ci.draw_rect(r.grow(-9), Art.tone("3c6e3f"))
 		if r.get_area() > 100000.0:
-			_infield(r)
-		_curb(r)
+			_infield(ci, r)
+		_curb(ci, r)
 	# пунктир по середине трассы
 	for i in w.size():
 		var a2: Vector2 = w[i]
@@ -1389,13 +1416,13 @@ func _draw() -> void:
 		var segs := int(a2.distance_to(b2) / 60.0)
 		for j in segs:
 			if j % 2 == 0:
-				draw_line(a2.lerp(b2, float(j) / segs), a2.lerp(b2, float(j + 1) / segs), Color(1, 1, 1, 0.1), 4.0)
+				ci.draw_line(a2.lerp(b2, float(j) / segs), a2.lerp(b2, float(j + 1) / segs), Color(1, 1, 1, 0.1), 4.0)
 	# линия старта/финиша
 	var f: Vector2 = cp_pos(0)
 	for i in 20:
 		for j in 2:
 			var c := Color(0.95, 0.95, 0.95, 0.8) if (i + j) % 2 == 0 else Color(0.08, 0.08, 0.1, 0.8)
-			draw_rect(Rect2(f.x - 20 + j * 20, 20 + i * 20, 20, 20), c)
+			ci.draw_rect(Rect2(f.x - 20 + j * 20, 20 + i * 20, 20, 20), c)
 	# трамплины: светлая плита со стрелками
 	for rp in ramps():
 		var rr2: Rect2 = rp[0]
@@ -1404,17 +1431,39 @@ func _draw() -> void:
 		var hw := rr2.size.length() * 0.36
 		var o2 := rd.orthogonal() * hw
 		var plate := PackedVector2Array([c0 - rd * hw + o2, c0 + rd * hw + o2, c0 + rd * hw - o2, c0 - rd * hw - o2])
-		draw_colored_polygon(plate, Art.tone("6f7685"))
-		draw_colored_polygon(PackedVector2Array([c0 + rd * hw * 0.55 + o2, c0 + rd * hw + o2, c0 + rd * hw - o2, c0 + rd * hw * 0.55 - o2]), Art.tone("9aa3b5"))
+		ci.draw_colored_polygon(plate, Art.tone("6f7685"))
+		ci.draw_colored_polygon(PackedVector2Array([c0 + rd * hw * 0.55 + o2, c0 + rd * hw + o2, c0 + rd * hw - o2, c0 + rd * hw * 0.55 - o2]), Art.tone("9aa3b5"))
 		plate.append(plate[0])
-		draw_polyline(plate, Art.tone("ffd84a"), 3.0)
+		ci.draw_polyline(plate, Art.tone("ffd84a"), 3.0)
 		for j in 2:
 			var cc2: Vector2 = c0 + rd * (-14.0 + 22.0 * j)
-			draw_polyline(PackedVector2Array([cc2 - rd * 8 + rd.orthogonal() * 14, cc2 + rd * 8, cc2 - rd * 8 - rd.orthogonal() * 14]), Color(1, 1, 1, 0.85), 4.0)
-	# катящиеся валуны: колея и сам валун с шипами
+			ci.draw_polyline(PackedVector2Array([cc2 - rd * 8 + rd.orthogonal() * 14, cc2 + rd * 8, cc2 - rd * 8 - rd.orthogonal() * 14]), Color(1, 1, 1, 0.85), 4.0)
+	# колеи валунов
+	for r3 in rollers():
+		ci.draw_line(r3[0], r3[1], Color(0, 0, 0, 0.25), ROLLER_R * 2.0)
+
+
+func _draw() -> void:
+	_refresh_ground()
+	if not on or game.mode != "duel":
+		return
+	var t: Dictionary = cur()
+	var now := Time.get_ticks_msec() / 1000.0
+	for pd in t["pads"]:
+		var pr: Rect2 = pd[0]
+		var dir := Vector2.RIGHT.rotated(float(pd[1]))
+		var ph := fmod(now * 2.0, 1.0)
+		for j in 3:
+			var cc: Vector2 = pr.get_center() + dir * (-30.0 + 30.0 * j)
+			var a := (0.35 + 0.65 * absf(sin((ph + j * 0.33) * PI)))
+			var o := dir.orthogonal() * 22.0
+			draw_polyline(PackedVector2Array([cc - dir * 10 + o, cc + dir * 12, cc - dir * 10 - o]), Color(1.0, 0.8, 0.2, a), 6.0)
+	for r in t["walls"]:
+		if r.get_area() > 100000.0:
+			_crowd(r)
+	# катящиеся валуны с шипами
 	for ri in rollers().size():
 		var r3: Array = rollers()[ri]
-		draw_line(r3[0], r3[1], Color(0, 0, 0, 0.25), ROLLER_R * 2.0)
 		var rpp := roller_pos(ri)
 		var ang := (rpp - (r3[0] as Vector2)).length() / ROLLER_R
 		draw_circle(rpp + Vector2(5, 7), ROLLER_R, Color(0, 0, 0, 0.35))

@@ -8,10 +8,12 @@ extends Node
 
 const TrekMap := preload("res://scripts/trek_map.gd")
 const OrbsScript := preload("res://scripts/orbs.gd")
+const NightScript := preload("res://scripts/trek_night.gd")
 
 const WORLD := Rect2(0, 0, 1700, 1150)
 const TEAM_MAX := 3
-const INSTANT := ["tk_repair", "tk_parts", "tk_spare", "tk_skip"]   # срабатывают сразу и в карточках танка не остаются
+const INSTANT := ["tk_repair", "tk_parts", "tk_spare", "tk_skip", "tk_e_top", "tk_e_reforge", "tk_e_help", "tk_e_cargo", "tk_e_curse", "tk_e_heal",
+	"tk_e_notes", "tk_e_buy", "tk_e_swap", "tk_e_search_ok", "tk_e_search_bad", "tk_e_bet_ok", "tk_e_bet_bad", "tk_e_dare_ok", "tk_e_dare_bad"]   # срабатывают сразу и в карточках танка не остаются
 const SPARES_START := 1          # запасных танков в начале; одиночке на один больше — спасать его некому
 const SPARES_MAX := 3
 const BACK_TIME := 3.0           # через сколько возвращается запасной танк
@@ -38,6 +40,24 @@ const BOSS_HP_ACT := 0.2          # и за каждый следующий ак
 const BOSS_DMG := 0.6
 const HOLD_TIME := 35.0
 const BANNED := ["nova", "cls_hive"]   # «Последний довод» — взрыв при гибели, «Улей» — вагончики: в походе от них нет толку
+## Уровни сложности: каждый добавляет своё правило к прежним. Первый — обычный поход, остальные открывает победа.
+const DANGERS := [
+	["обычная", ""],
+	["тяжёлая", "враги на 15% крепче"],
+	["суровая", "ремонт после боя вдвое слабее"],
+	["беспощадная", "боссы на 25% крепче и злее"],
+	["безумная", "в каждом бою есть командир"],
+]
+const DANGER_XP := 0.2            # прибавка к опыту за каждый уровень выше первого
+## События (TrekMap.EVENTS) и реликвии
+const RELICS := ["tk_r_tools", "tk_r_magnet", "tk_r_coupon", "tk_r_dome", "tk_r_medic", "tk_r_banner", "tk_r_medal"]
+const GAMBLES := ["tk_e_search", "tk_e_bet", "tk_e_dare"]   # исход решает хост: «_ok» или «_bad»
+const HP_FLOOR := 0.1             # события не добивают
+const CURSE := 0.15
+const POINT_R := 150.0            # «Высота»: круг…
+const POINT_TIME := 22.0          # …и сколько в нём простоять
+const NIGHT_R := 380.0            # «Ночь»: что видно вокруг своих
+const NIGHT_LAMP := 75.0          # и вокруг чужих
 const PRICE := {"card": 22, "ability": 20, "repair": 15, "armor": 18, "spare": 45, "reroll": 6}
 
 var arena: Node
@@ -47,7 +67,8 @@ var on := false
 
 # --- состояние похода (одинаково у всех, см. FIELDS) ---
 const FIELDS := ["crew", "stage", "src", "act", "acts", "row", "col", "rows", "path", "parts", "spares", "hp", "votes", "left", "shop",
-	"spent_phoenix", "fight_no", "won_fights", "deaths", "fight", "fight_t", "bosses_seen"]
+	"spent_phoenix", "fight_no", "won_fights", "deaths", "fight", "fight_t", "bosses_seen",
+	"event", "events_seen", "omens", "curse", "news", "danger"]
 var crew: Array = []              # кто идёт в поход: люди и боты-союзники
 var stage := ""                   # pick — берут карточки, map — выбор пути, shop, fight, won, over
 var src := ""                     # откуда карточки: kit, fight, elite, boss, chest, camp, deal
@@ -71,16 +92,26 @@ var fight: Dictionary = {}        # описание идущего боя
 var fight_t := 0.0
 var bosses_seen: Array = []
 var rescue: Dictionary = {}       # id подбитого -> 0..1
+var event := ""                   # что случилось на этой остановке (TrekMap.EVENTS)
+var events_seen: Array = []
+var omens: Dictionary = {}        # чем обернётся следующий бой: {"lead": командиров, "wave": лишних волн}
+var curse := 0                    # проклятие монолита, до конца акта
+var news: Dictionary = {}         # id -> [строка, вставки]: чем кончился выбор
+var danger := 1                   # уровень сложности, с единицы
+var point_k := 0.0                # «Высота»: сколько удержали, 0..1
 
 # --- только у хоста ---
 var _queue: Array = []            # волны, которые ещё не вышли
 var _wave_t := 0.0
 var _back: Dictionary = {}        # id -> когда вернётся на запасном танке
 var _extra: Dictionary = {}       # id -> сколько карточек ещё предложить
+var _src_of: Dictionary = {}      # id -> откуда добавочные карточки, если не src
 var _nests: Array = []
+var _leads: Array = []            # «Охота»: кого надо уничтожить
 var _boss_down := false
 var _nest_t := 0.0
 var _hold_t := 0.0
+var _point_t := 0.0
 var _timer := 0.0                 # общий таймер ожидания; < 0 — не идёт
 var _rescue_t := 0.0
 var _was := ""                    # на чём остановились, если хост закончил матч сам
@@ -89,6 +120,7 @@ var _marks: Node2D
 var _seen := ""                   # последняя показанная остановка: новая ли она для самоигры
 var log_on := OS.get_cmdline_user_args().has("--trek-log")   # замер баланса: ход похода в консоль
 var debug_act := 0                # отладка: --trek-act=N
+var debug_event := ""             # отладка: --trek-event=вид
 var debug_fight := ""             # отладка: --trek-fight=вид
 
 
@@ -107,10 +139,17 @@ func alive(id: int) -> bool:
 
 
 ## У всех, в конце rpc_arena_start: чистый поход, танки стоят, бой не идёт.
-func local_start(ids: Array, p_acts: int) -> void:
+func local_start(ids: Array, p_acts: int, p_danger := 1) -> void:
 	on = true
 	crew = ids.duplicate()
 	acts = p_acts
+	danger = clampi(p_danger, 1, DANGERS.size())
+	event = ""
+	events_seen = []
+	omens = {}
+	curse = 0
+	news = {}
+	point_k = 0.0
 	stage = ""
 	src = ""
 	act = 1
@@ -168,6 +207,7 @@ func host_begin() -> void:
 	_queue.clear()
 	_back.clear()
 	_extra.clear()
+	_src_of.clear()
 	_timer = -1.0
 	act = maxi(1, debug_act)
 	_new_act()
@@ -199,6 +239,7 @@ func _new_act() -> void:
 	row = -1
 	col = 0
 	path = []
+	curse = 0
 	spent_phoenix = []
 	# первый босс — из тех, кого проще понять; за поход никто не повторяется
 	var all: Array = arena.boss.FIRST if act == 1 else arena.boss.KINDS.keys()
@@ -285,7 +326,7 @@ func _bot_choice(o: Array) -> int:
 	var bw := -INF
 	for c in o:
 		var k: String = rows[row + 1][c]["k"]
-		var w: float = {"fight": 1.0, "elite": 1.6 if worst > 0.75 else -2.0, "chest": 1.5, "shop": 1.4, "camp": 0.4 + 3.0 * (1.0 - worst), "deal": 0.9}.get(k, 1.0)
+		var w: float = {"fight": 1.0, "elite": 1.6 if worst > 0.75 else -2.0, "chest": 1.5, "shop": 1.4, "camp": 0.4 + 3.0 * (1.0 - worst), "deal": 0.9, "event": 1.4}.get(k, 1.0)
 		w += arena.rng.randf() * 0.8
 		if w > bw:
 			bw = w
@@ -329,6 +370,9 @@ func _go() -> void:
 	_timer = -1.0
 	left = 0.0
 	votes = {}
+	news = {}
+	event = ""
+	_src_of.clear()
 	row += 1
 	col = best[arena.rng.randi_range(0, best.size() - 1)]
 	path.append([row, col])
@@ -341,6 +385,8 @@ func _go() -> void:
 		"shop":
 			_open_shop()
 		_:
+			if k == "event":
+				_new_event()
 			src = k
 			stage = "pick"
 			for id in team():
@@ -383,22 +429,146 @@ func _some(list: Array, n: int) -> Array:
 ## Что предложить игроку на этой остановке.
 func _make_offer(id: int) -> Array:
 	var owned: Array = game.cards_taken.get(id, [])
-	match src:
+	match str(_src_of.get(id, src)):
+		"event":
+			return event_options(id)
+		"relic":
+			var left_r := _relics_for(id)
+			if not left_r.is_empty():
+				return _some(left_r, 3)
+		"rare":
+			var free := _rares_for(id)
+			if not free.is_empty():
+				return _some(free, 3)
 		"kit":
 			var cls: Array = game.class_pool_for(id).filter(func(c): return not BANNED.has(c))
 			if not cls.is_empty() and game.stats[id]["class"] == "":
 				return cls
 		"boss":
-			var rares: Array = Cards.CARDS.map(func(c): return str(c["id"])).filter(func(c): return Cards.is_rare(c) and not owned.has(c) and not Cards.off.has(c))
-			if owned.filter(Cards.is_rare).size() < RARES and not rares.is_empty():
+			var rares := _rares_for(id)
+			if not rares.is_empty():
 				return _some(rares, 3)
 		"chest":
-			return _ability_options(id, 1) + card_options(id, 1) + (["tk_spare"] if spares < SPARES_MAX and arena.rng.randf() < 0.35 else ["tk_parts"])
+			return _ability_options(id, 1) + card_options(id, 1) + _chest_extra(id)
 		"camp":
 			return ["tk_repair", "tk_armor", "tk_parts"]
 		"deal":
 			return ["tk_pact", "tk_loan", "tk_skip"]
 	return card_options(id, game.pick_count())
+
+
+## Третья вещь в сундуке: запасной танк, реликвия или запчасти.
+func _chest_extra(id: int) -> Array:
+	if spares < SPARES_MAX and arena.rng.randf() < 0.3:
+		return ["tk_spare"]
+	var left_r := _relics_for(id)
+	return _some(left_r, 1) if not left_r.is_empty() and arena.rng.randf() < 0.65 else ["tk_parts"]
+
+
+func _rares_for(id: int) -> Array:
+	var owned: Array = game.cards_taken.get(id, [])
+	if owned.filter(Cards.is_rare).size() >= RARES:
+		return []
+	return Cards.CARDS.map(func(c): return str(c["id"])).filter(func(c): return Cards.is_rare(c) and not owned.has(c) and not Cards.off.has(c))
+
+
+func has_relic(id: int, r: String) -> bool:
+	return game.cards_taken.get(id, []).has(r)
+
+
+func _relics_for(id: int) -> Array:
+	return RELICS.filter(func(r): return not has_relic(id, r) and (r != "tk_r_medic" or team().size() > 1))
+
+
+# ---------- События ----------
+
+func _new_event() -> void:
+	var pool: Array = TrekMap.EVENTS.keys().filter(func(e): return not events_seen.has(e))
+	if pool.is_empty():
+		events_seen = []
+		pool = TrekMap.EVENTS.keys()
+	event = debug_event if debug_event != "" else str(pool[arena.rng.randi_range(0, pool.size() - 1)])
+	events_seen.append(event)
+
+
+## Варианты события: чего игрок сейчас не может, того и не предлагаем.
+func event_options(id: int) -> Array:
+	var out: Array = TrekMap.EVENTS[event][2].filter(func(c): return _can(id, c))
+	if out.size() < 2:   # выбирать всегда есть из чего
+		out.append("tk_e_top")
+	return out
+
+
+func _can(id: int, c: String) -> bool:
+	match c:
+		"tk_e_bet":
+			return int(parts.get(id, 0)) >= 30
+		"tk_e_heal":
+			return int(parts.get(id, 0)) >= 20 and float(hp.get(id, 1.0)) < 0.95
+		"tk_e_buy":
+			return int(parts.get(id, 0)) >= 25 and not _relics_for(id).is_empty()
+		"tk_e_swap":
+			return last_card(id) != "" and not _relics_for(id).is_empty()
+		"tk_e_reforge":
+			return last_card(id) != ""
+		"tk_e_curse":
+			return not _rares_for(id).is_empty()
+		"tk_e_help":
+			return spares < SPARES_MAX
+	return true
+
+
+## Последняя обычная карточка: класс, редкие, синергии и вещи похода не отбирают.
+func last_card(id: int) -> String:
+	var own: Array = arena.perm.get(id, [])
+	for i in range(own.size() - 1, -1, -1):
+		var c := str(own[i])
+		if not Cards.is_rare(c) and not ["cls_", "syn_", "tk_"].any(func(p): return c.begins_with(p)):
+			return c
+	return ""
+
+
+func _lose_last(id: int) -> void:
+	var c := last_card(id)
+	if c == "":
+		return
+	var own: Array = arena.perm[id]
+	own.remove_at(own.rfind(c))
+	arena._apply_perm(id)
+	if own.is_empty():
+		game.stats[id] = Cards.base_stats()
+		game.cards_taken[id] = []
+
+
+## Хост: чем кончился выбор. У рискованных вариантов исход решает случай.
+func resolve(card: String) -> String:
+	return card + ("_ok" if arena.rng.randf() < 0.5 else "_bad") if GAMBLES.has(card) else card
+
+
+## Хост: выдать выбранное.
+func _give(id: int, card: String) -> void:
+	arena.rpc_arena_card.rpc(id, resolve(card))
+
+
+func _more(id: int, n: int, from: String) -> void:
+	_extra[id] = int(_extra.get(id, 0)) + n
+	_src_of[id] = from
+
+
+func _pay(id: int, n: int) -> void:
+	parts[id] = maxi(0, int(parts.get(id, 0)) - n)
+
+
+func _hurt(id: int, share: float) -> void:
+	hp[id] = maxf(minf(HP_FLOOR, float(hp.get(id, 1.0))), float(hp.get(id, 1.0)) - share)
+
+
+## Хост: две случайные карточки из пробирки.
+func _vial(id: int) -> void:
+	for i in 2:
+		var o := card_options(id, 1)
+		if not o.is_empty():
+			arena.rpc_arena_card.rpc(id, o[0])
 
 
 func _offer(id: int) -> void:
@@ -410,7 +580,7 @@ func _offer(id: int) -> void:
 		var c: String = opts[arena.rng.randi_range(0, opts.size() - 1)]
 		if c == "tk_parts" and float(hp.get(id, 1.0)) < 0.6 and opts.has("tk_repair"):
 			c = "tk_repair"
-		arena.rpc_arena_card.rpc(id, c)
+		_give(id, c)
 		return
 	arena.pending[id].append(opts)
 	if id == multiplayer.get_unique_id():
@@ -458,10 +628,60 @@ func take(id: int, card: String) -> void:
 		"tk_parts": parts[id] = int(parts.get(id, 0)) + 25
 		"tk_loan": parts[id] = int(parts.get(id, 0)) + 60
 		"tk_spare": spares = mini(SPARES_MAX, spares + 1)
-		"tk_pact": _extra[id] = int(_extra.get(id, 0)) + 2
+		"tk_pact": _more(id, 2, "cards")
+		"tk_e_search_ok":
+			parts[id] = int(parts.get(id, 0)) + 55
+			news[id] = ["В кузове нашлось 55 запчастей.", []]
+		"tk_e_search_bad":
+			_hurt(id, 0.3)
+			news[id] = ["В кузове была мина: −30%% здоровья.", []]
+		"tk_e_top": parts[id] = int(parts.get(id, 0)) + 20
+		"tk_e_reforge":
+			news[id] = ["Кузнец забрал карточку «%s».", [last_card(id)]]
+			_lose_last(id)
+			_more(id, 2, "cards")
+		"tk_e_help":
+			spares = mini(SPARES_MAX, spares + 1)
+			omens["lead"] = mini(2, int(omens.get("lead", 0)) + 1)
+		"tk_e_cargo":
+			parts[id] = int(parts.get(id, 0)) + 45
+			omens["wave"] = 1
+		"tk_e_bet_ok":
+			parts[id] = int(parts.get(id, 0)) + 50
+			news[id] = ["Автомат выдал 80 запчастей!", []]
+		"tk_e_bet_bad":
+			_pay(id, 30)
+			news[id] = ["Автомат проглотил 30 запчастей и замолчал.", []]
+		"tk_e_dare_ok":
+			_hurt(id, 0.2)
+			_more(id, 1, "cards")
+			news[id] = ["Автомат выдал карточку!", []]
+		"tk_e_dare_bad":
+			_hurt(id, 0.2)
+			news[id] = ["Автомат ударил током и ничего не дал.", []]
+		"tk_e_curse":
+			curse = mini(2, curse + 1)
+			_more(id, 1, "rare")
+		"tk_e_heal":
+			_pay(id, 20)
+			hp[id] = 1.0
+		"tk_e_graft": _hurt(id, 0.35)
+		"tk_e_notes":
+			_hurt(id, 0.2)
+			_more(id, 1, "cards")
+		"tk_e_buy":
+			_pay(id, 25)
+			_more(id, 1, "relic")
+		"tk_e_swap":
+			news[id] = ["Коллекционер забрал карточку «%s».", [last_card(id)]]
+			_lose_last(id)
+			_more(id, 1, "relic")
+		"tk_e_vial":
+			if multiplayer.is_server():
+				_vial(id)
+				var got: Array = arena.perm[id].slice(-2)
+				news[id] = ["В пробирке оказались «%s» и «%s».", got] if got.size() == 2 and not got.has("tk_e_vial") else ["Пробирка была пустой.", []]
 	if multiplayer.is_server() and stage == "pick":
-		if card == "tk_pact":
-			src = "deal_cards"
 		_check_picked.call_deferred()
 
 
@@ -471,8 +691,12 @@ func pick_title() -> String:
 		return "Поход начинается: выберите танк"
 	if first == "tk_pact":
 		return "Сделка: чем платить и что взять"
+	if first.begins_with("tk_r_") and src == "event":
+		return "Выберите реликвию"
+	if src == "event" and event != "" and first.begins_with("tk_"):
+		return tr(TrekMap.EVENTS[event][0]) + ": " + tr(TrekMap.EVENTS[event][1])
 	if first != "" and Cards.is_rare(first):
-		return "Босс повержен: редкая карточка"
+		return "Босс повержен: редкая карточка" if src == "boss" else "Дар монолита: редкая карточка"
 	return {"chest": "Сундук: возьмите одно", "camp": "Привал: на что потратить время", "elite": "Элита разбита: добыча"}.get(src, "Новая карточка")
 
 
@@ -501,8 +725,16 @@ func _shop_items(id: int, services: bool) -> Array:
 	for c in _ability_options(id, 1):
 		out.append([c, int(PRICE["ability"]) + arena.rng.randi_range(-2, 5), false])
 	if services:
-		out.append_array([["tk_repair", PRICE["repair"], false], ["tk_armor", PRICE["armor"], false], ["tk_spare", PRICE["spare"], false], ["reroll", PRICE["reroll"], false]])
+		for s in [["tk_repair", "repair"], ["tk_armor", "armor"], ["tk_spare", "spare"], ["reroll", "reroll"]]:
+			out.append([s[0], int(PRICE[s[1]]), false])
+	for it in out:
+		it[1] = _cut(id, it[1])
 	return out
+
+
+## Цена с учётом скидочной карты.
+func _cut(id: int, price: int) -> int:
+	return int(ceil(price * 0.75)) if has_relic(id, "tk_r_coupon") else price
 
 
 ## Что купит бот: сначала ремонт, потом случайные карточки, пока хватает.
@@ -605,14 +837,17 @@ func _launch() -> void:
 	var def := {"k": n["k"], "v": v, "seed": seed, "no": fight_no, "ids": team(), "live": _live_def(v, rng), "goal": 0.0}
 	if v == "hold" and n["k"] != "boss":
 		def["goal"] = HOLD_TIME
+	def["night"] = v == "night" and n["k"] != "boss"
 	fight = def
 	stage = "fight"
 	src = ""
 	fight_t = 0.0
 	_back.clear()
 	_nests.clear()
+	_leads.clear()
 	_queue.clear()
 	_boss_down = false
+	point_k = 0.0
 	rescue = {}
 	# точки появления: команда рядом, слева; враги выйдут с другой стороны
 	arena.WORLD = WORLD
@@ -654,6 +889,8 @@ func _reserved(def: Dictionary) -> Array:
 	for m in def["live"].get("movers", []):
 		var r: Rect2 = m["r"]
 		out.append(r.merge(Rect2(r.position + m["to"], r.size)).grow(50.0))
+	if def["v"] == "point":
+		out.append(Rect2(WORLD.get_center() - Vector2.ONE * POINT_R, Vector2.ONE * POINT_R * 2.0))
 	return out
 
 
@@ -702,15 +939,21 @@ func rpc_trek_fight(def: Dictionary, st: Dictionary) -> void:
 		game.live._build(def["live"])
 	_new_ground()
 	var spots: Array = def["spawns"].values()
-	game.spawn_props(int(def["seed"]) + 1, 20, 9, WORLD.grow(-60), arena.wall_rects + _reserved(def), spots)
+	var depot: bool = def["v"] == "depot"
+	game.spawn_props(int(def["seed"]) + 1, 8 if depot else 20, 42 if depot else 9, WORLD.grow(-60), arena.wall_rects + _reserved(def), spots)
 	for id in ids:
 		game.spawn_tank(id, def["spawns"][id], 0.0)
 		arena._apply_perm(id)
 		var t: Node2D = game.tanks[id]
+		if has_relic(id, "tk_r_banner"):
+			t.st["damage"] *= 1.0 + 0.015 * won_fights
+		if has_relic(id, "tk_r_medal"):
+			t.st["max_hp"] += 2.0 * won_fights
 		t.hp = maxf(1.0, float(t.st["max_hp"]) * float(hp.get(id, 1.0)))
 		t.phoenix_used = spent_phoenix.has(id)
 	arena.active = true
 	fight_t = 0.0
+	point_k = 0.0
 	rescue = {}
 	_music("boss" if def["k"] == "boss" else "expedition")
 	game.start_countdown(2.6)
@@ -738,6 +981,11 @@ func _new_ground() -> void:
 	_marks.name = "TrekMarks"
 	game.world.add_child(_marks)
 	_marks.draw.connect(_draw_marks)
+	if fight.get("night", false):
+		var dark: Node2D = NightScript.new()
+		dark.name = "TrekNight"
+		dark.trek = self
+		game.world.add_child(dark)
 
 
 ## Заголовок боя для отсчёта и верхней строки.
@@ -771,6 +1019,8 @@ func _enemy(type: String, hp_k := 1.0) -> Array:
 	if size == 1:
 		s["max_hp"] *= 0.85
 		s["damage"] *= 0.8
+	s["max_hp"] *= (1.0 + CURSE * curse) * (1.15 if danger >= 2 else 1.0)
+	s["damage"] *= 1.0 + CURSE * curse
 	s["speed"] *= 0.85
 	s["cooldown"] *= 1.4
 	s["reload"] *= 1.3
@@ -797,9 +1047,17 @@ func _enemy(type: String, hp_k := 1.0) -> Array:
 			s["ammo"] = 0
 			s["ability"] = "none"
 			s["nest"] = 1
+		"Цель":
+			s["max_hp"] *= 3.2
+			s["damage"] *= 1.1
+			s["shots"] = 2
+			s["ammo"] = 4
+			s["lead"] = 1
+		"Двойник":
+			_copy_cards(s)
 		_:
 			arena._type_stats(s, type)
-	if not type in ["Гнездо", "Трутень", "Рой"]:
+	if not type in ["Гнездо", "Трутень", "Рой", "Двойник"]:
 		var pool: Array = Cards.enabled(arena.ENEMY_CARDS)
 		var owned: Array = []
 		for i in (act - 1 + (1 + act if type == "Командир" else 0) if not pool.is_empty() else 0):
@@ -809,6 +1067,24 @@ func _enemy(type: String, hp_k := 1.0) -> Array:
 				Cards.apply(s, c[0])
 	arena._enemy_counter += 1
 	return [game.BOT_ID + 100 + arena._enemy_counter, _spawn_spot(), s, false, type]
+
+
+## Двойник: карточки случайного игрока, но сила — как у обычного врага, иначе сильная сборка убила бы хозяина.
+func _copy_cards(s: Dictionary) -> void:
+	var own: Array = team().map(func(id): return arena.perm.get(id, []))
+	var hp0: float = s["max_hp"]
+	var dmg0: float = s["damage"]
+	var cd0: float = s["cooldown"]
+	var rl0: float = s["reload"]
+	for c in own[arena.rng.randi_range(0, own.size() - 1)]:
+		if not str(c).begins_with("tk_") and str(c) != "phoenix":
+			Cards.apply(s, c)
+	s["max_hp"] = hp0 * 1.25
+	s["damage"] = clampf(s["damage"], dmg0 * 0.7, dmg0 * 1.15)
+	s["cooldown"] = maxf(s["cooldown"], cd0 * 0.8)
+	s["reload"] = maxf(s["reload"], rl0 * 0.8)
+	s["shots"] = mini(int(s["shots"]), 2)
+	s["shield"] = mini(int(s["shield"]), 1)
 
 
 func _spawn_spot() -> Vector2:
@@ -846,10 +1122,23 @@ func _plan(def: Dictionary) -> void:
 	_wave_t = 0.0
 	_nest_t = 2.0
 	_hold_t = 0.0
+	var more := omens.duplicate()
+	omens = {}
+	var lead: Array = []
+	for i in int(more.get("lead", 0)):
+		lead.append(["Командир", 1.0])
+	if danger >= 5 and def["k"] != "boss":
+		lead.append(["Командир", 0.35 if act == 1 else 0.65])   # полный командир в каждом бою не пускал дальше первого акта
 	if def["k"] == "boss":
-		_queue = [[["БОСС", 1.0]]]
+		_queue = [[["БОСС", 1.0]] + lead + (_mix(n, some) if more.has("wave") else [])]
 		return
 	match str(def["v"]):
+		"hunt":
+			_queue = [[["Цель", 1.0]] + _mix(maxi(1, n - 1), some)]
+		"point":
+			_queue = [_mix(maxi(1, n - 1), some)]
+		"mirror":
+			_queue = [_mix(maxi(1, n - 2), ["Двойник"]), _mix(maxi(2, n - 1), ["Двойник"])]
 		"swarm":
 			_queue = [_mix(n + 1, ["Рой"]), _mix(n + 2, ["Рой"]), _mix(n + 3, ["Рой"])]
 		"nests":
@@ -868,19 +1157,29 @@ func _plan(def: Dictionary) -> void:
 		_:
 			_queue = [_mix(n, some), _mix(n, some), _mix(n + 1, some)]
 	if def["k"] == "elite":
-		_queue[-1].append(["Командир", 1.0])
+		lead.append(["Командир", 1.0])
+	if more.has("wave"):
+		_queue.append(_mix(n, some))
+	if not lead.is_empty():
+		if _queue.is_empty():
+			_queue = [lead]
+		else:
+			_queue[-1].append_array(lead)
 
 
 func _spawn(list: Array) -> void:
 	var out: Array = []
 	for e in list:
 		if e[0] == "БОСС":
-			arena.boss.host_spawn(fight["v"], act * 2 - 1, team().size(), Vector2(WORLD.size.x - 300, WORLD.size.y / 2.0), {"hp": BOSS_HP + BOSS_HP_ACT * (act - 1), "dmg": BOSS_DMG})
+			var k := (1.0 + CURSE * curse) * (1.25 if danger >= 4 else 1.0)
+			arena.boss.host_spawn(fight["v"], act * 2 - 1, team().size(), Vector2(WORLD.size.x - 300, WORLD.size.y / 2.0), {"hp": (BOSS_HP + BOSS_HP_ACT * (act - 1)) * k, "dmg": BOSS_DMG * k})
 			continue
 		var x := _enemy(e[0], e[1])
 		if e[0] == "Гнездо":
 			x[1] = _nest_spot(_nests.size())
 			_nests.append(x[0])
+		if e[0] == "Цель":
+			_leads.append(x[0])
 		out.append(x)
 	if not out.is_empty():
 		arena.rpc_add_enemies.rpc(out)
@@ -909,6 +1208,8 @@ func _physics_process(delta: float) -> void:
 	if not on or not arena.active:
 		return
 	if game.phase == game.Phase.FIGHT and stage == "fight":
+		if fight_t == 0.0:
+			game.toast(fight_hint(), 6.0)   # за отсчёт правило прочитать не успевают
 		fight_t += delta
 	if not multiplayer.is_server() or _timer < 0.0 or not stage in ["pick", "map", "shop"]:
 		return
@@ -930,7 +1231,7 @@ func _physics_process(delta: float) -> void:
 func _pick_for_slow() -> void:
 	for id in picking():
 		for opts in arena.pending[id].duplicate():
-			arena.rpc_arena_card.rpc(id, opts[arena.rng.randi_range(0, opts.size() - 1)])
+			_give(id, opts[arena.rng.randi_range(0, opts.size() - 1)])
 		arena.pending[id] = []
 		arena._send_offers(id)
 	_timer = PICK_WAIT
@@ -950,6 +1251,7 @@ func host_tick(delta: float) -> void:
 	arena._host_meteors(delta)
 	_tick_nests(delta)
 	_tick_hold(delta)
+	_tick_point(delta)
 	_tick_back()
 	_tick_rescue(delta)
 	if _is_won():
@@ -975,14 +1277,34 @@ func _tick_nests(delta: float) -> void:
 
 
 func _tick_hold(delta: float) -> void:
-	if float(fight["goal"]) <= 0.0:
+	var goal := float(fight["goal"])
+	if goal <= 0.0 and (fight["k"] != "fight" or not fight["v"] in ["hunt", "point"]):
 		return
 	_hold_t -= delta
 	if _hold_t > 0.0:
 		return
-	_hold_t = 1.6
-	if enemies_left() < 2 + team().size() + int(power() / 5.0) and fight_t < float(fight["goal"]) - 3.0:
+	_hold_t = 1.6 if goal > 0.0 else 3.2
+	if enemies_left() < 2 + team().size() + int(power() / 5.0) and (goal <= 0.0 or fight_t < goal - 3.0):
 		_spawn(_mix(1, ["Враг", "Скаут"] + (["Штурмовик"] if power() > 7 else []), 0.75))
+
+
+## «Высота»: круг заполняется, пока в нём кто-то из своих, и медленно пустеет без них.
+func _tick_point(delta: float) -> void:
+	if fight["k"] != "fight" or fight["v"] != "point":
+		return
+	var c := WORLD.get_center()
+	var held: bool = team().any(func(id): return alive(id) and game.tanks[id].position.distance_to(c) < POINT_R)
+	var was := point_k
+	point_k = clampf(point_k + (delta / POINT_TIME if held else -delta / POINT_TIME * 0.4), 0.0, 1.0)
+	_point_t -= delta
+	if was != point_k and (_point_t <= 0.0 or point_k >= 1.0):
+		_point_t = 0.2
+		rpc_point.rpc(point_k)
+
+
+@rpc("authority", "call_remote", "reliable")
+func rpc_point(k: float) -> void:
+	point_k = k
 
 
 func _is_won() -> bool:
@@ -994,12 +1316,21 @@ func _is_won() -> bool:
 		return _boss_down
 	if fight["v"] == "nests":
 		return not _nests.any(func(id): return alive(id))
+	if fight["v"] == "hunt":
+		return not _leads.any(func(id): return alive(id))
+	if fight["v"] == "point":
+		return point_k >= 1.0
 	return enemies_left() == 0
 
 
 ## Урон вне боя ничего не решает: враг добит, а его снаряд ещё летит.
 func safe() -> bool:
 	return stage != "fight"
+
+
+## Сколько запчастей получит этот игрок.
+func pay_for(id: int, k: String) -> int:
+	return int(round(TrekMap.parts_for(k, act) * (1.4 if has_relic(id, "tk_r_magnet") else 1.0)))
 
 
 func _win() -> void:
@@ -1011,9 +1342,9 @@ func _win() -> void:
 	arena._meteor_left = 0.0
 	for id in team():
 		var t: Node2D = game.tanks[id]
-		var share: float = DOWNED_HP if t.dead else minf(1.0, t.hp / float(t.st["max_hp"]) + AFTER_FIGHT)
+		var share: float = DOWNED_HP if t.dead else minf(1.0, t.hp / float(t.st["max_hp"]) + AFTER_FIGHT * (0.5 if danger >= 3 else 1.0) + (0.2 if has_relic(id, "tk_r_tools") else 0.0))
 		hp[id] = 1.0 if k == "boss" else share
-		parts[id] = int(parts.get(id, 0)) + TrekMap.parts_for(k, act)
+		parts[id] = int(parts.get(id, 0)) + pay_for(id, k)
 		if t.phoenix_used and k != "boss" and not spent_phoenix.has(id):
 			spent_phoenix.append(id)
 		_extra[id] = 2 if k == "elite" else 1
@@ -1054,7 +1385,7 @@ func rpc_won(st: Dictionary) -> void:
 	game.progress.event("trek_fight")
 	if k == "boss":
 		game.progress.event("trek_boss")
-	game.flash_text((tr("Акт %d пройден!") % act if k == "boss" else tr("Бой выигран!")) + tr("   Запчасти: +%d") % TrekMap.parts_for(k, act), 1.5)
+	game.flash_text((tr("Акт %d пройден!") % act if k == "boss" else tr("Бой выигран!")) + tr("   Запчасти: +%d") % pay_for(multiplayer.get_unique_id(), k), 1.5)
 	Sfx.play("level", null, -4.0)
 
 
@@ -1116,11 +1447,13 @@ func _tick_rescue(delta: float) -> void:
 		if alive(id) or _back.has(id):
 			rescue.erase(id)
 			continue
-		var near: bool = team().any(func(m): return m != id and alive(m) and game.tanks[m].position.distance_to(game.tanks[id].position) < RESCUE_R)
-		rescue[id] = clampf(float(rescue.get(id, 0.0)) + (delta / RESCUE_TIME if near else -delta / RESCUE_TIME), 0.0, 1.0)
+		var by: Array = team().filter(func(m): return m != id and alive(m) and game.tanks[m].position.distance_to(game.tanks[id].position) < RESCUE_R)
+		var near := not by.is_empty()
+		var medic: bool = by.any(func(m): return has_relic(m, "tk_r_medic"))
+		rescue[id] = clampf(float(rescue.get(id, 0.0)) + (delta / RESCUE_TIME * (2.0 if medic else 1.0) if near else -delta / RESCUE_TIME), 0.0, 1.0)
 		if rescue[id] >= 1.0:
 			rescue.erase(id)
-			rpc_revive.rpc(id, game.tanks[id].position, RESCUE_HP)
+			rpc_revive.rpc(id, game.tanks[id].position, RESCUE_HP * (2.0 if medic else 1.0))
 	_rescue_t -= delta
 	if was.keys() != rescue.keys() or (_rescue_t <= 0.0 and was != rescue):
 		_rescue_t = 0.15
@@ -1156,7 +1489,36 @@ func ai_goal(from: Vector2, id: int) -> Variant:
 	for d in rescue:
 		if d != id and game.tanks.has(d) and from.distance_to(game.tanks[d].position) < 900.0:
 			return game.tanks[d].position
+	if stage == "fight" and fight.get("k", "") == "fight" and fight["v"] == "point":
+		return WORLD.get_center() + Vector2(POINT_R * 0.55, 0).rotated(fight_t * 0.7 + id * 2.1)
 	return null
+
+
+## Чем опасна следующая драка, для подписи на карте.
+func omen_text() -> String:
+	var out: Array = []
+	if omens.has("lead"):
+		out.append(tr("врагов ведёт командир"))
+	if omens.has("wave"):
+		out.append(tr("врагов больше обычного"))
+	if curse > 0:
+		out.append(tr("враги прокляты и сильнее"))
+	return "" if out.is_empty() else tr("Впереди: %s.") % ", ".join(out)
+
+
+func news_text() -> String:
+	var n: Array = news.get(multiplayer.get_unique_id(), [])
+	if n.is_empty():
+		return ""
+	return tr(n[0]) % n[1].map(func(c): return tr(str(Cards.get_card(str(c)).get("name", ""))))
+
+
+## Правила выбранной сложности одной строкой.
+static func danger_text(level: int) -> String:
+	var out: Array = []
+	for i in range(1, clampi(level, 1, DANGERS.size())):
+		out.append(TranslationServer.translate(DANGERS[i][1]))
+	return ", ".join(out)
 
 
 func death_text() -> String:
@@ -1183,6 +1545,10 @@ func hud_text() -> String:
 			t += tr("   продержаться: %d с") % int(ceil(maxf(0.0, float(fight["goal"]) - fight_t)))
 		elif fight.get("v", "") == "nests" and fight["k"] == "fight":
 			t += tr("   гнёзд: %d") % game.teams.keys().filter(func(id): return game.teams[id] == 1 and alive(id) and int(game.stats[id].get("nest", 0)) > 0).size()
+		elif fight.get("v", "") == "hunt" and fight["k"] == "fight":
+			t += tr("   цель: командир")
+		elif fight.get("v", "") == "point" and fight["k"] == "fight":
+			t += tr("   удержано: %d%%") % int(point_k * 100.0)
 		else:
 			t += tr("   врагов: %d") % enemies_left()
 	return t + tr("   запасных танков: %d") % spares
@@ -1190,6 +1556,23 @@ func hud_text() -> String:
 
 ## Круг вокруг подбитого союзника: видно, где встать и сколько осталось.
 func _draw_marks() -> void:
+	if stage == "fight" and fight.get("k", "") == "fight":
+		match str(fight["v"]):
+			"point":
+				var c := WORLD.get_center()
+				_marks.draw_circle(c, POINT_R, Color(1, 0.85, 0.3, 0.1))
+				_marks.draw_arc(c, POINT_R, 0, TAU, 72, Color(1, 0.85, 0.3, 0.6), 3.0)
+				if point_k > 0.0:
+					_marks.draw_arc(c, POINT_R, -PI / 2.0, -PI / 2.0 + TAU * point_k, 72, Color("ffd84a"), 9.0)
+			"hunt":
+				for id in game.teams:
+					if game.teams[id] == 1 and alive(id) and int(game.stats[id].get("lead", 0)) > 0:
+						var q: Vector2 = game.tanks[id].position
+						var r := 52.0 + 4.0 * sin(Time.get_ticks_msec() * 0.006)
+						_marks.draw_arc(q, r, 0, TAU, 40, Color("ff4d4d"), 4.0)
+						for i in 4:
+							var v := Vector2.RIGHT.rotated(i * PI / 2.0)
+							_marks.draw_line(q + v * (r - 10.0), q + v * (r + 12.0), Color("ff4d4d"), 5.0)
 	for id in rescue:
 		if not game.tanks.has(id):
 			continue
