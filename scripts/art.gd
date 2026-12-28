@@ -13,6 +13,7 @@ const POP_FONT := "res://art/fonts/rubik_%s.woff2"
 const PopWall := preload("res://scripts/pop_wall.gd")
 
 var style := "cartoon"
+var lite := false           # видеокарта не успевает (main._watch_speed): «Сочная» рисует землю и стены проще
 var manifest: Dictionary = {}
 var _cache: Dictionary = {}
 var _sheets: Dictionary = {}  # стиль -> [лист, где на нём какая картинка]
@@ -345,6 +346,8 @@ func _draw_pop_ground(ci: CanvasItem, rect: Rect2, n: int, seed: int) -> void:
 			draw_floor(ci, q, n)
 			ci.draw_rect(q, Color(POP_SHADE, 0.35))
 	draw_floor(ci, rect, n)
+	if lite:
+		return
 	var area := rect.size.x * rect.size.y
 	var taken: Array = []
 	for i in clampi(int(area / 62000.0), 6, 130):

@@ -1023,6 +1023,8 @@ func _handle_cmdline() -> void:
 			# отладка: размер окна для скриншотов на разных разрешениях
 			var wh := a.substr(6).split("x")
 			get_window().call_deferred("set_size", Vector2i(int(wh[0]), int(wh[1])))
+		elif a == "--lite":
+			Art.lite = true
 		elif a.begins_with("--land="):
 			debug_land = int(a.substr(7))
 		elif a.begins_with("--shots="):
@@ -1670,8 +1672,22 @@ func _fade_hud(delta: float) -> void:
 			c.modulate.a = move_toward(c.modulate.a, 0.3 if hid else 1.0, delta * 5.0)
 
 
+## «Сочная» дороже для слабой видеокарты. Если в бою шесть секунд подряд кадров заметно меньше нужного,
+## земля и стены до выхода из игры рисуются проще — со следующего раунда, чтобы картинка не менялась посреди боя.
+var _slow := 0.0
+
+func _watch_speed(delta: float) -> void:
+	if Art.lite or Art.style != "pop" or not Profile.fx_low or phase != Phase.FIGHT or not get_window().has_focus():
+		_slow = 0.0
+		return
+	var want := 60.0 if Profile.fps_cap <= 0 else minf(60.0, Profile.fps_cap)
+	_slow = _slow + delta if Engine.get_frames_per_second() < want * 0.75 else 0.0
+	Art.lite = _slow > 6.0
+
+
 func _process(delta: float) -> void:
 	_fade_hud(delta)
+	_watch_speed(delta)
 	_tick_room(delta)
 	if fps_label and fps_label.visible:
 		fps_label.text = "FPS %d" % Engine.get_frames_per_second()

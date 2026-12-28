@@ -17,7 +17,10 @@ func _draw() -> void:
 	var sh: AtlasTexture = Art.tex("wall_shadow")
 	if wall == null or half == null or sh == null:
 		return
-	_nine(sh, Rect2(Vector2(5, 7), size).grow(8.0), 20.0, 20.0, Color(Art.POP_SHADE, 0.42))
+	if Art.lite:   # одна плоская тень вместо мягкой
+		draw_texture_rect_region(sh.atlas, Rect2(Vector2(5, 7), size), Rect2(sh.region.get_center(), Vector2.ONE), Color(Art.POP_SHADE, 0.42))
+	else:
+		_nine(sh, Rect2(Vector2(5, 7), size).grow(8.0), 20.0, 20.0, Color(Art.POP_SHADE, 0.42))
 	var nx := maxi(1, int(round(size.x / BLOCK)))
 	var ny := maxi(1, int(round(size.y / BLOCK)))
 	var cell := Vector2(size.x / nx, size.y / ny)
@@ -26,6 +29,8 @@ func _draw() -> void:
 	for x in nx:
 		for y in ny:
 			_block(stone, Rect2(Vector2(x, y) * cell, cell))
+	if Art.lite:
+		return
 	# мох, песок или снег на части блоков; место зависит только от самой стены
 	var rg := RandomNumberGenerator.new()
 	rg.seed = hash(global_position.round())
