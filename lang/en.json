@@ -1403,7 +1403,7 @@
  "КЛАСС, ур. 30\nShift — рывок,\nв рывке неуязвим\n−45 здоровья": "CLASS, lv. 30\nShift — dash,\ninvulnerable while dashing\n−45 health",
  "КЛАСС, ур. 30\n+3 вагона,\nвагоны стреляют ×2": "CLASS, lv. 30\n+3 wagons,\nwagons fire ×2",
  "КЛАСС, ур. 30\nмины вдвое чаще\n+60% урона, вагоны ×1.5\n+50 здоровья": "CLASS, lv. 30\nmines twice as often\n+60% damage, wagons ×1.5\n+50 health",
- "КЛАСС, ур. 45\n+2 ствола вперёд, +3 назад\nзалп сильнее на треть\n−25% здоровья": "CLASS, lv. 45\n+2 barrels front, +3 back\nvolley a third stronger\n−25% health",
+ "КЛАСС, ур. 45\n+2 ствола вперёд, +3 назад\nзалп сильнее на 20%\n−25% здоровья": "CLASS, lv. 45\n+2 barrels front, +3 back\nvolley 20% stronger\n−25% health",
  "КЛАСС, ур. 45\n+70 здоровья, +15% урона\nкрупнее, −25% хода": "CLASS, lv. 45\n+70 health, +15% damage\nbigger, −25% speed",
  "КЛАСС, ур. 45\n+25% хода\nудар корпусом +15\nспособности ×2 чаще\n−30 здоровья": "CLASS, lv. 45\n+25% speed\nbody slam +15\nabilities ×2 as often\n−30 health",
  "Комета": "Comet",

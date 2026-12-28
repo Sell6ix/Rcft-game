@@ -633,6 +633,10 @@ func _handle_cmdline() -> void:
 			profiles = {}
 			var cl := a.substr(12).split(":")
 			clab.call_deferred("start", int(cl[0]), int(cl[1]) if cl.size() > 1 else 3, Array(cl[2].split(",", false)) if cl.size() > 2 else [])
+		elif a == "--poly-record":
+			arena.record = load("res://scripts/poly_record.gd").new()
+			arena.record.game = self
+			add_child(arena.record)
 		elif a.begins_with("--poly-lab"):
 			autotest = true
 			autopilot = true
@@ -3788,6 +3792,8 @@ func host_damage(victim: int, dmg: float, attacker: int, dot: bool = false, veno
 		return false
 	dmg = arena.boss.filter(victim, _burst_guard(t, dmg, attacker, dot))
 	var new_hp: float = t.hp - dmg
+	if arena.record:
+		arena.record.on_hit(attacker, victim, minf(dmg, t.hp), arena.ramming, new_hp <= 0.0 and int(t.st.get("phoenix", 0)) == 0)
 	recap.on_damage(attacker, victim, minf(dmg, maxf(0.0, t.hp)))
 	if new_hp <= 0.0 and int(t.st.get("phoenix", 0)) > 0 and not t.phoenix_used:
 		_host_phoenix(victim)

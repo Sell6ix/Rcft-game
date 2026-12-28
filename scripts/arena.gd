@@ -95,6 +95,8 @@ var wall_rects: Array = []
 var rng := RandomNumberGenerator.new()
 var _topup_timer := 0.0
 var _ram_cd: Dictionary = {}
+var record: Node = null   # poly_record.gd: статистика матча
+var ramming := false      # сейчас наносится урон корпусом
 var _respawn_at: Dictionary = {}
 var _boost_acc: Dictionary = {}
 var _crate_timer := 0.0
@@ -701,7 +703,9 @@ const RAM_WEAK := 0.5        # доля урона у самого слабог�
 const RAM_PUSH := 520.0      # отбрасывание жертвы
 const RAM_RECOIL := 330.0    # отдача самому тарану
 const RAM_DAZE := [0.74, 0.45]  # после удара таран на миг теряет ход (доля, секунд): жертва у стены успевает выскочить
-const RAM_POLY := [0.8, 0.6]  # «Полигон»: пауза короче, разлёт меньше, без оглушения — у сборки тарана почти нет пушки
+const RAM_POLY := 0.7        # «Полигон»: разлёт меньше и без оглушения — у сборки тарана почти нет пушки
+const RAM_CAP := 0.3         # один удар снимает не больше этой доли полного здоровья: прокачанный таран не убивает за два касания
+const RAM_PHASE := 0.65      # неуязвимый в ускорении («Мираж», «Призрак») бьёт корпусом слабее
 var _ram_v: Dictionary = {}     # id -> [где был, сглаженная скорость]
 var _ram_next: Dictionary = {}  # таран -> {жертва: когда можно ударить снова}
 
@@ -731,12 +735,18 @@ func _host_ram_hit(id: int, oid: int, ram: float) -> bool:
 	var k := lerpf(RAM_WEAK, 1.0, clampf((closing - RAM_MIN) / (RAM_FULL - RAM_MIN), 0.0, 1.0))
 	if not _ram_next.has(id):
 		_ram_next[id] = {}
-	var soft: Array = RAM_POLY if submode == "poly" else [1.0, 1.0]
-	_ram_next[id][oid] = clock + RAM_PAUSE * float(soft[0])
-	var kick := maxf(k, 0.75) * float(soft[1])   # разлетаются и после слабого удара: у жертвы есть миг уйти
+	_ram_next[id][oid] = clock + RAM_PAUSE
+	var kick := maxf(k, 0.75) * (RAM_POLY if submode == "poly" else 1.0)   # разлетаются и после слабого удара: у жертвы есть миг уйти
 	game.rpc_status.rpc(oid, 0.0, 0.0, 0.0, dir * RAM_PUSH * kick)
 	game.rpc_status.rpc(id, RAM_DAZE[0], 0.0 if submode == "poly" else RAM_DAZE[1], 0.0, -dir * RAM_RECOIL * kick)
-	game.host_damage(oid, ram * k * (1.0 - float(o.st.get("ram_res", 0.0))), id)
+	if t.boosting and int(t.st.get("phase_boost", 0)) > 0:
+		k *= RAM_PHASE
+	var dmg := ram * k * (1.0 - float(o.st.get("ram_res", 0.0)))
+	if submode == "poly":   # в «Арене» и «Обороне» удар и так не больше 40
+		dmg = minf(dmg, float(o.st["max_hp"]) * RAM_CAP)
+	ramming = true
+	game.host_damage(oid, dmg, id)
+	ramming = false
 	if lab:
 		lab.on_ram(id, ram * k)
 	return true

@@ -377,6 +377,12 @@ var _bot_builds: Dictionary = {}   # id -> сборка
 ## Сборка бота на этот матч: у всех разные, пока есть из чего выбирать.
 func _bot_build(id: int) -> String:
 	if not _bot_builds.has(id):
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--poly-force="):
+				for k in a.substr(13).split(","):
+					if not _bot_builds.values().has(k) and id < 0:
+						_bot_builds[id] = k
+						return k
 		var free: Array = BUILDS.keys().filter(func(k): return not _bot_builds.values().has(k))
 		if free.is_empty():
 			free = BUILDS.keys()
