@@ -32,6 +32,8 @@ func setup(key: String, id: String, title: String, selected: bool) -> void:
 	l.offset_bottom = -4
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.add_theme_font_size_override("font_size", 13)
+	l.add_theme_color_override("font_outline_color", Color(0.09, 0.1, 0.14))   # подпись лежит поверх танка
+	l.add_theme_constant_override("outline_size", 6)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(l)
 	if not open:

@@ -88,22 +88,58 @@ func _draw_star() -> void:
 	_star.draw_polyline(pts, Color(1, 0.9, 0.5) if hot or _fav else Color(1, 1, 1, 0.55), 1.5, true)
 
 
+## Лежачая карточка «Сочной»: скруглённая, со скосом снизу и бликом на цветном окне.
+func _pop_plate(r: Rect2, head: float, full: bool, mod: Color) -> void:
+	var rad := 12 if full else 9
+	if selected:
+		CardButton.outline(self, r.grow(4), Color("ffcf3d"), 5, rad + 4)
+	elif _hover and not disabled:
+		CardButton.outline(self, r.grow(4), Color("ffe68a"), 4, rad + 4)
+	var one := [rad, rad, rad, rad]
+	_plate(Rect2(r.position + Vector2(2, 4), r.size), Color(Art.POP_SHADE, 0.4), one)
+	_plate(r, Color(Art.POP_SHADE) * mod, one)
+	var i := rad - 3
+	_plate(r.grow(-3), Color("e3c9a4") * mod, [i, i, i, i])
+	_plate(Rect2(3, 3, wide.x - 6.0, wide.y - 9.0), Color("fffaf0") * mod, [i, i, i, i])
+	var win := Rect2(3, 3, head + 5.0, head + 1.0)
+	var corners := [i, 0, 0, 0 if full else i]
+	_plate(win, tint * mod, corners)
+	_plate(Rect2(win.position, Vector2(win.size.x, win.size.y * 0.45)), Color(1, 1, 1, 0.2), [i, 0, 0, 0])
+	if full:
+		draw_rect(Rect2(3, head + 1.0, wide.x - 6.0, 4.0), tint.darkened(0.25) * mod)
+	else:
+		draw_rect(Rect2(head + 6.0, 3, 3, head + 2.0), tint.darkened(0.25) * mod)
+
+
+func _plate(r: Rect2, col: Color, radii: Array) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = col
+	sb.corner_radius_top_left = radii[0]
+	sb.corner_radius_top_right = radii[1]
+	sb.corner_radius_bottom_right = radii[2]
+	sb.corner_radius_bottom_left = radii[3]
+	draw_style_box(sb, r)
+
+
 ## Лежачая карточка: когда режимов много, они встают в два ряда. В низкой (лобби) — без описания.
 func _draw_wide() -> void:
 	var r := Rect2(Vector2.ZERO, wide)
 	var mod := Color(0.55, 0.55, 0.55) if disabled else Color.WHITE
-	if selected:
-		var slim := wide.y < 50.0
-		draw_rect(r.grow(2 if slim else 5), Color(1, 0.78, 0.25), false, 4.0 if slim else 6.0)
-	elif _hover and not disabled:
-		draw_rect(r.grow(4), Color(1, 0.9, 0.4, 0.8), false, 4.0)
-	draw_rect(Rect2(r.position + Vector2(3, 5), r.size), Color(0, 0, 0, 0.35))
-	draw_rect(r, Color("1c1814") * mod)
-	draw_rect(r.grow(-4), Color("efe6d2") * mod)
 	var full := wide.y > 110.0
 	var head := 60.0 if full else wide.y - 8.0
-	draw_rect(Rect2(4, 4, head + 4.0, head), tint * mod)
-	draw_rect(Rect2(4, head, wide.x - 8.0, 4.0) if full else Rect2(head + 6.0, 4, 3, head), tint.darkened(0.25) * mod)
+	if Art.style == "pop":
+		_pop_plate(r, head, full, mod)
+	else:
+		if selected:
+			var slim := wide.y < 50.0
+			draw_rect(r.grow(2 if slim else 5), Color(1, 0.78, 0.25), false, 4.0 if slim else 6.0)
+		elif _hover and not disabled:
+			draw_rect(r.grow(4), Color(1, 0.9, 0.4, 0.8), false, 4.0)
+		draw_rect(Rect2(r.position + Vector2(3, 5), r.size), Color(0, 0, 0, 0.35))
+		draw_rect(r, Color("1c1814") * mod)
+		draw_rect(r.grow(-4), Color("efe6d2") * mod)
+		draw_rect(Rect2(4, 4, head + 4.0, head), tint * mod)
+		draw_rect(Rect2(4, head, wide.x - 8.0, 4.0) if full else Rect2(head + 6.0, 4, 3, head), tint.darkened(0.25) * mod)
 	var ic := Art.icon(icon_id)
 	if ic:
 		draw_texture_rect(ic, Rect2(10, 6, head - 6.0, head - 6.0) if full else Rect2(9, 7, head - 6.0, head - 6.0), false, mod)
@@ -134,7 +170,13 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(k, k))
 	var r := Rect2(Vector2.ZERO, Vector2(200, 290))
 	var mod := Color(0.55, 0.55, 0.55) if disabled else Color.WHITE
-	if selected:
+	if Art.style == "pop":
+		var edge := Rect2(3.6, 3.9, 187.4, 276.5)   # карточка на картинке, без тени
+		if selected:
+			CardButton.outline(self, edge.grow(9), Color("ffcf3d"), 9, 27)
+		elif _hover and not disabled:
+			CardButton.outline(self, edge.grow(6), Color("ffe68a"), 6, 24)
+	elif selected:
 		draw_rect(r.grow(8), Color(1, 0.78, 0.25), false, 8.0)
 	elif _hover and not disabled:
 		draw_rect(r.grow(6), Color(1, 0.9, 0.4, 0.8), false, 5.0)

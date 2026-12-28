@@ -16,6 +16,7 @@ const MAX_GUESTS = 7;
 const MAX_FRAME = 512 * 1024;
 const MAX_RATE = 150; // сообщений в секунду с одного соединения
 const SILENT_MS = 12000; // игра шлёт пинг дважды в секунду; молчит дольше — связь пропала
+const AWAY_MS = 300000; // до начала матча ждём дольше: игрок ушёл в мессенджер отправить код, телефон усыпил игру
 const REFRESH_MS = 60000;
 const STALE_MS = 150000;
 
@@ -130,6 +131,11 @@ export class Room extends DurableObject {
     }
     if (++s.n > MAX_RATE || (msg.byteLength ?? msg.length) > MAX_FRAME) return this.drop(id, "limit");
     this.sweep(now);
+    // хост отошёл и молчит: гость слышит посредника и ждёт, а не решает, что связь пропала
+    if (id !== 1 && now - (this.seen.get(1)?.t ?? now) > 3000 && now - (s.w ?? 0) > 2000) {
+      s.w = now;
+      this.tell(id, { t: "wait" });
+    }
     if (typeof msg === "string") return this.control(id, msg);
     if (id === 1) this.fromHost(msg);
     else this.fromGuest(id, msg);
@@ -243,7 +249,7 @@ export class Room extends DurableObject {
     for (const id of [...this.byId.keys()]) {
       const s = this.seen.get(id);
       if (!s) this.seen.set(id, { t: now, n: 0, s: 0 }); // объект просыпался заново
-      else if (now - s.t > SILENT_MS) this.drop(id, "silent");
+      else if (now - s.t > (this.meta?.open ? AWAY_MS : SILENT_MS)) this.drop(id, "silent");
     }
   }
 

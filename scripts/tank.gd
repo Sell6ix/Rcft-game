@@ -1057,8 +1057,12 @@ func _draw_body() -> void:
 	var hpk := clampf(hp / maxhp, 0, 1)
 	if game != null and game.mode == "arena":
 		hpk = game.arena.boss.hp_share(peer_id, hpk)
-	draw_rect(Rect2(-w / 2, top, w, 6), Color(0, 0, 0, 0.6))
-	draw_rect(Rect2(-w / 2, top, w * hpk, 6), color.lightened(0.1))
+	if Art.style == "pop":
+		w = 54.0
+		_draw_pop_bar(Rect2(-w / 2, top - 2, w, 8), hpk)
+	else:
+		draw_rect(Rect2(-w / 2, top, w, 6), Color(0, 0, 0, 0.6))
+		draw_rect(Rect2(-w / 2, top, w * hpk, 6), color.lightened(0.1))
 	if poisoned and poison_pending > 0.0:
 		# «обречённое» здоровье: столько ещё снимет яд; полоски видны и без различения цветов
 		var hx := w * clampf(hp / maxhp, 0, 1)
@@ -1078,7 +1082,9 @@ func _draw_body() -> void:
 		draw_marker(self, Vector2(-w / 2 - 10, top + 3), marker, color, 6.0 * Profile.ui_scale)
 	if display_name != "":
 		var fs := int(round(13 * Profile.ui_scale))
-		draw_string(ThemeDB.fallback_font, Vector2(-80, top - 4), display_name, HORIZONTAL_ALIGNMENT_CENTER, 160, fs, Color(1, 1, 1, 0.85))
+		if Art.style == "pop":
+			draw_string_outline(ThemeDB.fallback_font, Vector2(-80, top - 8), display_name, HORIZONTAL_ALIGNMENT_CENTER, 160, fs, 5, Art.POP_SHADE)
+		draw_string(ThemeDB.fallback_font, Vector2(-80, top - (8 if Art.style == "pop" else 4)), display_name, HORIZONTAL_ALIGNMENT_CENTER, 160, fs, Color(1, 1, 1, 0.85))
 	# магазин
 	var n := int(st["ammo"])
 	var bottom := 22.0 * size_k + 12.0
@@ -1104,6 +1110,18 @@ func _draw_body() -> void:
 	if reload_left > 0.0:
 		var k := 1.0 - reload_left / float(st["reload"])
 		draw_rect(Rect2(-w / 2, bottom + 6, w * k, 3), Color(1, 1, 1, 0.6))
+
+
+## Полоска здоровья «Сочной»: толстая, с контуром; белый хвост показывает, сколько только что сняли.
+var _hp_tail := 1.0
+
+func _draw_pop_bar(r: Rect2, k: float) -> void:
+	_hp_tail = maxf(k, _hp_tail - get_process_delta_time() * 0.7)
+	draw_rect(r.grow(2.5), Art.POP_SHADE)
+	draw_rect(r, Color("5a4668"))
+	draw_rect(Rect2(r.position, Vector2(r.size.x * _hp_tail, r.size.y)), Color.WHITE)
+	draw_rect(Rect2(r.position, Vector2(r.size.x * k, r.size.y)), color)
+	draw_rect(Rect2(r.position, Vector2(r.size.x * k, r.size.y * 0.4)), Color(1, 1, 1, 0.35))
 
 
 ## Яд: зелёная дымка и пузыри с тёмным контуром, которые всплывают и лопаются.

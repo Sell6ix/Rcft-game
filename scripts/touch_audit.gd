@@ -30,6 +30,15 @@ static func _walk(n: Node, view: Rect2, k: float, out: Callable) -> void:
 				var side := minf(r.size.x, r.size.y) * k
 				if side < BTN_MM and not (c is Button and c.disabled) and c.mouse_filter != Control.MOUSE_FILTER_IGNORE:
 					out.call("кнопка", c, side, t if t != "" else str(c.name))
+			# надпись шире своего места: у кнопки режется, у подписи налезает на соседей
+			if t != "" and (c is Button and c.clip_text or c is Label and c.autowrap_mode == TextServer.AUTOWRAP_OFF and c.clip_text):
+				var box: StyleBox = c.get_theme_stylebox("normal")
+				var room: float = c.size.x - box.get_minimum_size().x
+				var need := 0.0
+				for line in c.tr(t).split("\n"):
+					need = maxf(need, c.get_theme_font("font").get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, c.get_theme_font_size("font_size")).x)
+				if need > room + 1.0:
+					out.call("обрезано", c, need - room, t)
 			if t != "" and (c is Label or c is Button):
 				var fs: float = c.get_theme_font_size("font_size") * xf.get_scale().y * k
 				if fs < TEXT_MM:

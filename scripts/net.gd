@@ -162,12 +162,13 @@ func tune_timeout(id: int) -> void:
 
 const RelayPeer := preload("res://scripts/relay_peer.gd")
 ## Адрес посредника (папка server/): он не секретный. Пусто — кнопок «по коду» в игре нет.
-const RELAY_URL := ""
+const RELAY_URL := "wss://rcft-online.rcft-tanks.workers.dev"
 signal rooms_loaded(rooms: Array, ok: bool)
 var relay_url := RELAY_URL
 var relay_test := false
 var room_code := ""
 var room_public := true
+var room_mine := false   # комнату создали мы: если связь пропадёт, «хост отключился» — неправда
 var _room_meta := {}
 var _rooms_http: HTTPRequest
 
@@ -198,6 +199,7 @@ func _start_relay(code: String) -> bool:
 	relay_error = ""
 	join_addr = code
 	room_code = code
+	room_mine = code == ""
 	_room_meta = {}
 	mode = "relay"
 	status.emit("Создаём комнату…" if code == "" else tr("Входим в комнату %s…") % code)

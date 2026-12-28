@@ -70,6 +70,15 @@ static func fit_size(lines: PackedStringArray, width: float, size: int) -> int:
 	return size
 
 
+static func outline(ci: CanvasItem, r: Rect2, col: Color, width: int, radius: int) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.draw_center = false
+	sb.border_color = col
+	sb.set_border_width_all(width)
+	sb.set_corner_radius_all(radius)
+	ci.draw_style_box(sb, r)
+
+
 func _draw() -> void:
 	if not Art.enabled() or card_id == "":
 		return
@@ -79,7 +88,14 @@ func _draw() -> void:
 	var paint := Art.tex("card_frame", "paint")
 	var rect := Rect2(Vector2.ZERO, Vector2(220, 300))
 	var mod := Color(0.55, 0.55, 0.55) if disabled and not view_only else Color.WHITE
-	if selected:
+	var edge := rect
+	if Art.style == "pop":
+		edge = Rect2(4, 4, 206, 286)   # сама карточка на картинке, без тени: обводка идёт по её скруглению
+		if selected:
+			outline(self, edge.grow(9), Color("5fe06a"), 9, 29)
+		elif _hover and not disabled:
+			outline(self, edge.grow(6), Color("ffd84a"), 6, 26)
+	elif selected:
 		draw_rect(rect.grow(7), Color(0.35, 1.0, 0.4), false, 7.0)
 	elif _hover and not disabled:
 		draw_rect(rect.grow(4), Color(1, 0.9, 0.4, 0.9), false, 4.0)
@@ -89,7 +105,10 @@ func _draw() -> void:
 		draw_texture_rect(paint, rect, false, Color(card["color"]) * mod)
 	if Cards.is_rare(card_id):
 		# редкая: рамка и подпись — узнаётся не только по цвету
-		draw_rect(rect.grow(-3), RARE_COL * mod, false, 5.0)
+		if Art.style == "pop":
+			outline(self, edge.grow(-4), RARE_COL * mod, 5, 17)
+		else:
+			draw_rect(rect.grow(-3), RARE_COL * mod, false, 5.0)
 		draw_string(ThemeDB.fallback_font, Vector2(10, 262), tr("★ РЕДКАЯ ★"), HORIZONTAL_ALIGNMENT_CENTER, 200, 14, RARE_COL.darkened(0.25) * mod)
 	var ic := Art.icon(card_id)
 	if ic:
@@ -102,14 +121,17 @@ func _draw() -> void:
 		draw_string(ThemeDB.fallback_font, cc + Vector2(-38, 15), tr(str(card["name"])).trim_prefix("★ ").substr(0, 1), HORIZONTAL_ALIGNMENT_CENTER, 76, 44, Color.WHITE * mod)
 	var font := ThemeDB.fallback_font
 	var title: String = tr(str(card["name"]))
-	var tsize := fit_size([title], 200.0, 19 if title.length() <= 18 else 16)
-	draw_string(font, Vector2(10, 157), title, HORIZONTAL_ALIGNMENT_CENTER, 200, tsize, (Color("a8740a") if card_id.begins_with("syn_") else Color(0.1, 0.09, 0.08)) * mod)
+	# поля текста: у «Сочной» рамка толще
+	var tx := 15.0 if Art.style == "pop" else 10.0
+	var tw := 184.0 if Art.style == "pop" else 200.0
+	var tsize := fit_size([title], tw, 19 if title.length() <= 18 else 16)
+	draw_string(font, Vector2(tx, 157), title, HORIZONTAL_ALIGNMENT_CENTER, tw, tsize, (Color("a8740a") if card_id.begins_with("syn_") else Color(0.1, 0.09, 0.08)) * mod)
 	var lines: PackedStringArray = ControlsScript.kt(Cards.desc(card_id)).split("\n")
 	var y := 192.0
-	var dsize := fit_size(lines, 196.0, 14)
+	var dsize := fit_size(lines, tw - 4.0, 14)
 	var step := 19.0 if lines.size() <= 4 else 16.0
 	for line in lines:
-		draw_string(font, Vector2(12, y), line, HORIZONTAL_ALIGNMENT_CENTER, 196, dsize, line_color(line) * mod)
+		draw_string(font, Vector2(tx + 2.0, y), line, HORIZONTAL_ALIGNMENT_CENTER, tw - 4.0, dsize, line_color(line) * mod)
 		y += step
 	if ribbon != "":
 		var rr := Rect2(4, -15, 212, 26)
@@ -117,4 +139,4 @@ func _draw() -> void:
 		draw_rect(rr, ribbon_col, false, 2.0)
 		draw_string(font, Vector2(8, 3), ribbon, HORIZONTAL_ALIGNMENT_CENTER, 204, fit_size([ribbon], 200.0, 14), ribbon_col)
 	if key_hint != "" and not ControlsScript.pad and not ControlsScript.touch:
-		draw_string(font, Vector2(10, 280), tr("клавиша %s") % key_hint, HORIZONTAL_ALIGNMENT_CENTER, 200, 13, Color(0.4, 0.37, 0.33) * mod)
+		draw_string(font, Vector2(10, 274 if Art.style == "pop" else 280), tr("клавиша %s") % key_hint, HORIZONTAL_ALIGNMENT_CENTER, 200, 13, Color(0.4, 0.37, 0.33) * mod)

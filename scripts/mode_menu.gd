@@ -34,6 +34,8 @@ var _hint: Label
 var _lobby := false
 var _selected := -1
 var _shown: Array = []            # какие любимые сейчас в ряду
+var _shown_style := ""   # ширина надписей зависит от шрифта стиля
+var _cap: Label
 var _width := WIDTH
 
 
@@ -97,6 +99,7 @@ func _build_top() -> void:
 	cap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	cap.size_flags_vertical = Control.SIZE_FILL
 	top.add_child(cap)
+	_cap = cap
 	chips = HBoxContainer.new()
 	chips.add_theme_constant_override("separation", CHIP_GAP)
 	top.add_child(chips)
@@ -186,9 +189,11 @@ func refresh(selected := _selected) -> void:
 	for mi in cards:
 		cards[mi].selected = mi == selected and mi != TOUR
 		cards[mi].set_fav(favs.has(mi))
+	roulette_btn.icon = Art.icon("mode_random")   # до расчёта места под любимые: значок входит в ширину кнопки
 	var n := favs.size()
-	if _shown != favs:
+	if _shown != favs or _shown_style != Art.style:
 		_shown = favs.duplicate()
+		_shown_style = Art.style
 		_fill_chips(favs)
 	for i in n:
 		chips.get_child(i).selected = favs[i] == selected
@@ -196,7 +201,6 @@ func refresh(selected := _selected) -> void:
 	chips.visible = n > 0
 	_hint.visible = n == 0
 	_hint.text = C.kt("Нажмите на звёздочку на карточке режима, и он встанет сюда")
-	roulette_btn.icon = Art.icon("mode_random")
 
 
 func _fill_chips(favs: Array) -> void:
@@ -205,7 +209,8 @@ func _fill_chips(favs: Array) -> void:
 		c.queue_free()
 	var n := favs.size()
 	# место между подписью и кнопкой справа
-	var free := _width - 90.0 - (roulette_btn.custom_minimum_size.x) - TOUR_W - 4 * CHIP_GAP
+	# ширину надписей меряем: у «Сочной» шрифт шире
+	var free := _width - ceilf(_cap.get_combined_minimum_size().x) - roulette_btn.get_combined_minimum_size().x - TOUR_W - 4 * CHIP_GAP
 	var w := minf(CHIP.x, floorf((free - CHIP_GAP * (n - 1)) / maxi(n, 1)))
 	var tiny := w < 120.0
 	if tiny:

@@ -2,8 +2,8 @@ extends Node
 
 ## Версия игры: у всех игроков в лобби должна совпадать (иначе хост не пустит).
 ## Повышать при каждой новой сборке: X.Y.Z — Y для новых режимов/механик, Z для правок.
-const GAME_VERSION := "0.25.0"
-const ANDROID_BUILD := 4            # номер пробной сборки для телефона; вместе с version/code в export_presets.cfg
+const GAME_VERSION := "0.26.0"
+const ANDROID_BUILD := 6            # номер пробной сборки для телефона; вместе с version/code в export_presets.cfg
 const BUILD_DATE := "28.12.2026"
 var sent_version := GAME_VERSION   # отладка: --fake-version=X
 
@@ -94,7 +94,7 @@ var xp := 0
 var tokens := ShopItems.START   # жетоны магазина
 var owned: Array = []          # купленное: «ключ/деталь» из shop_items.gd
 var granted: Array = []        # выдано извне (например, дополнение Steam); в файл не пишется
-var gfx_style := "cartoon"   # cartoon | pixel | neon | classic
+var gfx_style := "pop"       # pop | cartoon | pixel | neon | classic
 var music_on := true
 # настройки
 var vol_master := 0.9
@@ -153,7 +153,9 @@ func _ready() -> void:
 		xp = cfg.get_value("p", "xp", 0)
 		tokens = maxi(0, int(cfg.get_value("shop", "tokens", ShopItems.START + mini(xp, ShopItems.OLD_XP_MAX))))
 		owned = cfg.get_value("shop", "owned", [])
-		gfx_style = cfg.get_value("p", "gfx_style", gfx_style)
+		# «Сочная» стала основной: один раз включаем её всем, дальше уважаем выбор из настроек
+		if cfg.get_value("p", "pop_offered", false):
+			gfx_style = cfg.get_value("p", "gfx_style", gfx_style)
 		music_on = cfg.get_value("p", "music_on", music_on)
 		vol_master = cfg.get_value("s", "vol_master", vol_master)
 		vol_music = cfg.get_value("s", "vol_music", vol_music)
@@ -235,6 +237,7 @@ func save() -> void:
 	cfg.set_value("shop", "tokens", tokens)
 	cfg.set_value("shop", "owned", owned)
 	cfg.set_value("p", "gfx_style", gfx_style)
+	cfg.set_value("p", "pop_offered", true)
 	cfg.set_value("p", "music_on", music_on)
 	cfg.set_value("s", "vol_master", vol_master)
 	cfg.set_value("s", "vol_music", vol_music)

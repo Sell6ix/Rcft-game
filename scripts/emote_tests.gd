@@ -86,7 +86,15 @@ func start(mi: int) -> bool:
 	await wait(0.2)
 	game.debug_god = true
 	game.call(game.MENU_MODES[mi][4])
-	return await until(func(): return game.phase == game.Phase.FIGHT, 60.0)
+	var t: Node = game.arena.trek
+	return await until(func():
+		if t.on and not game.arena.my_offers.is_empty():
+			game.arena.choose(0)
+		if t.on and t.stage == "map" and t.votes.is_empty():   # «Поход» ждёт, пока игрок выберет путь: едем в бой
+			var c: int = t.options()[0]
+			t.rows[t.row + 1][c]["k"] = "fight"
+			t.vote(c)
+		return game.phase == game.Phase.FIGHT, 60.0)
 
 
 func said() -> String:

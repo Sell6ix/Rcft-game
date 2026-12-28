@@ -13,6 +13,7 @@ const SEND_EVERY := 0.03             # не чаще 33 сообщений в с
 const BACKLOG := 24576               # столько байт не ушло — связь не успевает, неважное пропускаем
 const CONNECT_WAIT := 12.0
 const SILENT := 10.0                 # от посредника ничего нет: связь пропала
+const HERE_EVERY := 4.0              # долго нечего отправить: подаём голос, иначе посредник сочтёт нас пропавшими
 
 var ws := WebSocketPeer.new()
 var code := ""
@@ -85,6 +86,9 @@ func _poll() -> void:
 	if not _peers.is_empty() and now() - _heard > SILENT:
 		_end("network")
 		return
+	if now() - _sent_at >= HERE_EVERY:
+		_sent_at = now()
+		say({"t": "here"})
 	if not _out.is_empty() and now() - _sent_at >= SEND_EVERY:
 		_flush()
 

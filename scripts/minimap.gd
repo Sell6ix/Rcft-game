@@ -14,10 +14,13 @@ func _draw() -> void:
 		return
 	var wr: Rect2 = game.world_rect
 	var k := minf(size.x / wr.size.x, size.y / wr.size.y)
-	draw_rect(Rect2(Vector2.ZERO, wr.size * k), Color(0.02, 0.03, 0.05, 0.9))
+	var pop := Art.style == "pop"
+	if pop:
+		draw_rect(Rect2(Vector2.ZERO, wr.size * k).grow(4.0), Art.POP_SHADE)
+	draw_rect(Rect2(Vector2.ZERO, wr.size * k), Color(0.02, 0.03, 0.05, 0.9) if not pop else [Color("4f8f3a"), Color("b9814a"), Color("6f9fc4")][Art.ground])
 	draw_rect(Rect2(Vector2.ZERO, wr.size * k), Color(1, 1, 1, 0.25), false, 1.0)
 	for w in game.arena.wall_rects:
-		draw_rect(Rect2(w.position * k, w.size * k), Color(1, 1, 1, 0.18))
+		draw_rect(Rect2(w.position * k, w.size * k), Color(1, 1, 1, 0.18) if not pop else Color("fff3d6"))
 	if game.arena.orbs_node:
 		for id in game.arena.orbs_node.crates:
 			draw_rect(Rect2(game.arena.orbs_node.crates[id][0] * k - Vector2(2, 2), Vector2(4, 4)), Color("7ee081"))
