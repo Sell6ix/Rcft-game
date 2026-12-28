@@ -3,7 +3,7 @@ extends Node
 ## «Продолжить» сохраняет карточки и счёт, хост может закончить матч в любой момент,
 ## итог засчитывается один раз. Код выхода 1, если что-то не сошлось.
 
-const ALL := ["ffa", "duel", "teams", "football", "hill", "cannon", "race", "endless", "draw", "arena", "rounds", "poly", "coop", "trek", "siege", "locked", "table", "livemap", "many"]
+const ALL := ["ffa", "duel", "teams", "football", "hill", "cannon", "race", "endless", "draw", "arena", "rounds", "poly", "coop", "trek", "siege", "locked", "table", "livemap", "many", "ram"]
 
 var game: Node
 var only := ""
@@ -586,3 +586,68 @@ func test_many() -> void:
 			if game.phase != game.Phase.FIGHT:
 				break
 	print("[limit] карточек %d: расчёт кадра в среднем %.1f мс, худший %.1f мс, снарядов до %d" % [count, sum / n, top, bullets])
+
+
+## Таран без пушки прижимает неподвижный танк: удары с паузой, танки разлетаются, на ответ есть секунды.
+func test_ram() -> void:
+	game._start_bot_arena()
+	await until(func(): return game.phase == game.Phase.FIGHT, 30.0)
+	var a: Node = game.arena
+	var ids: Array = game.tanks.keys()
+	var ram: int = ids.filter(func(i): return i < 0)[0]
+	var prey: int = me()
+	for corner in [false, true]:
+		var hits: Array = []
+		var far := 0.0
+		for id in ids:
+			game.stats[id] = Cards.base_stats()
+			if id != ram and id != prey:
+				game.rpc_tank_died(id, 0)
+				a._respawn_at.erase(id)
+		Cards.apply(game.stats[ram], "cls_ram")
+		game.stats[ram]["damage"] = 0.0
+		game.stats[prey]["speed"] = 0.0
+		game.stats[prey]["damage"] = 0.0
+		var spot: Vector2 = a.WORLD.position + Vector2(40, 40) if corner else a._near_free_point(a.WORLD.get_center())
+		a._respawn_at.clear()
+		a.rpc_arena_respawn(prey, spot, false)
+		var from := _clear_from(spot)
+		a.rpc_arena_respawn(ram, from, false)
+		var p: Node2D = game.tanks[prey]
+		var r: Node2D = game.tanks[ram]
+		p.protect_left = 0.0
+		a.orbs_node.orbs.clear()
+		var hp: float = p.hp
+		var t := 0.0
+		var tries := 0
+		while t < 30.0 and not p.dead:
+			await get_tree().physics_frame
+			t += get_physics_process_delta_time()
+			if hits.is_empty() and t > 6.0:   # бот застрял за ящиком: ставим его заново
+				t = 0.0
+				tries += 1
+				if tries > 6:
+					break
+				a.rpc_arena_respawn(ram, _clear_from(spot), false)
+			if p.hp < hp - 1.0 or p.dead:
+				hits.append(t)
+				hp = p.hp
+			if not hits.is_empty():
+				far = maxf(far, p.position.distance_to(r.position) - p.radius - r.radius)
+		var gaps: Array = []
+		for i in range(1, hits.size()):
+			gaps.append(snappedf(hits[i] - hits[i - 1], 0.01))
+		var name := "таран, жертва %s" % ("в углу" if corner else "на открытом месте")
+		ok(name + ": гибнет не быстрее чем за 2 с от первого удара", p.dead and hits.size() >= 3 and hits[-1] - hits[0] >= 1.95, "удары %s паузы %s" % [hits.map(func(h): return snappedf(h, 0.01)), gaps])
+		ok(name + ": после удара танки разлетаются", far > (8.0 if corner else 20.0), "%.0f" % far)
+	game._back_to_menu("")
+
+
+## Место рядом, откуда до точки нет стен.
+func _clear_from(spot: Vector2) -> Vector2:
+	var out := spot + Vector2(130, 130)
+	for i in 60:
+		var c: Vector2 = game.arena._near_free_point(spot + Vector2(randf_range(120, 260), 0).rotated(randf_range(0.1, 1.4)))
+		if c.distance_to(spot) > 90.0 and game.world.get_world_2d().direct_space_state.intersect_ray(PhysicsRayQueryParameters2D.create(c, spot, 1)).is_empty():
+			return c
+	return out

@@ -733,7 +733,7 @@ func _ai_think(delta: float) -> Array:
 			_ai_goal_timer = randf_range(0.3, 0.6)  # у турелей цель устаревает быстро
 		if poly and enemy and position.distance_to(enemy.position) < 700.0:
 			_ai_goal_timer = randf_range(0.25, 0.5)  # в бою цель меняется быстро
-	if st.get("class", "") in ["cls_ram", "cls_buckshot"] and enemy and position.distance_to(enemy.position) < 500.0:
+	if st.get("class", "") in ["cls_ram", "cls_buckshot"] and enemy and position.distance_to(enemy.position) < (1200.0 if game.arena.lab and game.arena.lab.boost else 500.0):
 		_ai_goal = enemy.position  # таран идёт в лобовую
 	_ai_gate_cd -= delta
 	if game.live.on and enemy and _ai_gate_cd <= 0.0 and not gate_lock:
@@ -768,10 +768,12 @@ func _ai_think(delta: float) -> Array:
 		_ai_goal = Vector2(randf_range(r2.position.x, r2.end.x), randf_range(r2.position.y, r2.end.y))
 		_ai_goal_timer = 2.0
 	var boost := enemy != null and position.distance_to(enemy.position) < 250.0 and hp < float(st["max_hp"]) * 0.4
+	if game.arena.lab and game.arena.lab.boost and enemy != null and str(st.get("class", "")) == "cls_ram":
+		boost = boost or position.distance_to(enemy.position) < 420.0
 	if poly and enemy != null and int(st.get("boost_cheap", 0)) > 0:
 		# таран разгоняется перед ударом, остальные — чтобы уйти от тарана
 		var ed := position.distance_to(enemy.position)
-		boost = boost or (ed < 420.0 and game.arena.poly.ai_distance(peer_id) <= 0.0) or (ed < 260.0 and float(enemy.st.get("ram_dmg", 0.0)) >= 45.0)
+		boost = boost or (ed < 420.0 and game.arena.poly.ai_distance(peer_id) <= 0.0) or (ed < 260.0 and float(enemy.st.get("ram_dmg", 0.0)) >= game.arena.poly.RAM_BUILD)
 	var ab := false
 	if ability_cd <= 0.0 and enemy != null and randf() < delta * 1.5:
 		var d := position.distance_to(enemy.position)
@@ -1020,7 +1022,7 @@ func _draw_body() -> void:
 		_draw_phoenix_wings()
 	if overdrive_left > 0.0:
 		draw_arc(Vector2.ZERO, 26.0 * size_k, 0, TAU, 32, Color(1, 0.6, 0.1, 0.8), 2.0)
-	if slow_left > 0.0:
+	if slow_left > 0.0 and (game == null or slow_amt != game.arena.RAM_DAZE[0]):   # оглушение тарана — не лёд
 		draw_circle(Vector2.ZERO, 27.0 * size_k, Color(0.6, 0.9, 1.0, 0.22))
 		draw_arc(Vector2.ZERO, 27.0 * size_k, 0, TAU, 24, Color(0.75, 0.95, 1.0, 0.8), 2.0)
 	if burn_left > 0.0:

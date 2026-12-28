@@ -39,6 +39,11 @@ func _ready() -> void:
 		if a.begins_with("--relay="):   # отладка: свой посредник, например ws://127.0.0.1:8787
 			relay_url = a.substr(8)
 			relay_test = true
+		elif a == "--no-direct":   # отладка: только через посредника
+			Profile.set_deferred("direct_on", false)
+		elif a.begins_with("--stun="):   # отладка: свои STUN-серверы, адрес:порт через запятую
+			for s in a.substr(7).split(","):
+				RelayPeer.DirectLink.stun_test.append([s.get_slice(":", 0), int(s.get_slice(":", 1))])
 	_init_steam()
 
 
@@ -163,7 +168,11 @@ func tune_timeout(id: int) -> void:
 const RelayPeer := preload("res://scripts/relay_peer.gd")
 ## Адрес посредника (папка server/): он не секретный. Пусто — кнопок «по коду» в игре нет.
 const RELAY_URL := "wss://rcft-online.rcft-tanks.workers.dev"
+signal way_changed(id: int)          # игрок переключился на прямую связь или обратно
 signal rooms_loaded(rooms: Array, ok: bool)
+signal host_waiting(left: float)   # создатель комнаты пропал, ждём (или сами возвращаемся в свою)
+signal host_back
+signal host_woke(secs: float)      # мы хост и вернулись, гости ждали
 var relay_url := RELAY_URL
 var relay_test := false
 var room_code := ""
@@ -186,13 +195,47 @@ func host_relay(public: bool) -> bool:
 	return _start_relay("")
 
 
-func join_relay(code: String) -> bool:
+## direct — можно ли соединяться с хостом напрямую. При входе в чужую комнату из общего списка нельзя:
+## прямая связь показывает игрокам IP-адреса друг друга, поэтому с незнакомыми играем через посредника.
+func join_relay(code: String, direct := true) -> bool:
+	if not direct:
+		_strangers[code] = true
 	return _start_relay(code)
+
+
+var _strangers := {}   # коды комнат, найденных в общем списке: возврат в матч туда же и тоже не напрямую
+
+
+## Как сейчас идут данные: "" (не по коду), «напрямую», «через сервер». id 0 — самая плохая связь.
+func way(id := 0) -> String:
+	if mode != "relay":
+		return ""
+	var links: Dictionary = multiplayer.multiplayer_peer.get("links")
+	if id != 0:
+		id = api.real(id)
+		return links[id].text() if links.has(id) else tr("через сервер")
+	for p in multiplayer.multiplayer_peer.get("_peers"):
+		if not links.has(p) or not links[p].fast:
+			return tr("через сервер")
+	return tr("напрямую")
+
+
+func way_detail(id: int) -> String:
+	var links = multiplayer.multiplayer_peer.get("links") if mode == "relay" else null
+	id = api.real(id)
+	return links[id].detail() if links != null and links.has(id) else way(id)
 
 
 func _start_relay(code: String) -> bool:
 	var peer: MultiplayerPeerExtension = RelayPeer.new()
 	peer.failed.connect(_on_relay_failed)
+	peer.waiting.connect(func(left: float) -> void: host_waiting.emit(left))
+	peer.back.connect(func() -> void: host_back.emit())
+	peer.woke.connect(func(secs: float) -> void:
+		_room_meta = {}
+		host_woke.emit(secs))
+	peer.direct = Profile.direct_on and not _strangers.has(code)
+	peer.way_changed.connect(func(id: int, _on: bool) -> void: way_changed.emit(id))
 	if peer.start(relay_url, Profile.GAME_VERSION, code) != OK:
 		status.emit("Не удалось подключиться к серверу. Проверьте интернет.")
 		return false

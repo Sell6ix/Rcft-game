@@ -163,10 +163,10 @@ const SYNERGIES := [
 ## Классы выбираются один раз на арене при достижении CLASS_LEVEL.
 const CLASS_LEVEL := 5
 const CLASSES := [
-	{"id": "cls_ram", "name": "Таран", "desc": "+35 здоровья, +25% скорости\nудар корпусом — 30 урона\nчужие хвосты не ранят", "color": Color("ff6b3d")},
-	{"id": "cls_sniper", "name": "Дальнобой", "desc": "урон ×1.6, снаряд ×1.6\nпробивает одну цель\nстреляет реже\nвидит дальше", "color": Color("d0f4ff")},
+	{"id": "cls_ram", "name": "Таран", "desc": "+35 здоровья, +20% скорости\nудар с разгона — 40 урона\nчужие хвосты не ранят", "color": Color("ff6b3d")},
+	{"id": "cls_sniper", "name": "Дальнобой", "desc": "урон +40%, снаряд ×1.6\nпробивает одну цель\nстреляет реже\nвидит дальше", "color": Color("d0f4ff")},
 	{"id": "cls_mortar", "name": "Мортира", "desc": "снаряды взрываются\n(большой радиус)\nмедленные, без рикошетов", "color": Color("ffb347")},
-	{"id": "cls_buckshot", "name": "Картечь", "desc": "залп из 5 снарядов вблизи,\nотбрасывает врагов\n+25 здоровья\nперезарядка быстрее", "color": Color("ffcf6b")},
+	{"id": "cls_buckshot", "name": "Картечь", "desc": "залп из 5 снарядов вблизи,\nотбрасывает врагов\n+35 здоровья\nперезарядка быстрее", "color": Color("ffcf6b")},
 	{"id": "cls_phantom", "name": "Призрак", "desc": "+15% скорости\nускорение без энергии\n(2 с, копится заново)\nв ускорении неуязвим", "color": Color("b9a6ff")},
 	{"id": "cls_hive", "name": "Улей", "desc": "+2 вагона сразу, лимит +4\nвагоны стреляют ×2 чаще\nи прочнее в 1.5 раза\n−10% урона пушки", "color": Color("a3ff6b")},
 ]
@@ -275,7 +275,7 @@ const CARDS := [
 	{"id": "cn_last", "cannon": true, "name": "Последнее слово", "desc": "при гибели танк\nвзрывается: 45 урона\nвсем рядом", "color": Color("ff4d6d")},
 	{"id": "rr_titan", "rare": true, "name": "Колосс", "desc": "+55 здоровья\n−10% скорости", "color": Color("ff9d5c")},
 	{"id": "rr_storm", "rare": true, "name": "Стальной дождь", "desc": "+3 снаряда за выстрел\n−55% урона", "color": Color("8fd0ff")},
-	{"id": "rr_gauss", "rare": true, "name": "Гаусс-пушка", "desc": "+25% урона\n+45% скорости снаряда\nпробивает танки насквозь", "color": Color("7af0e0")},
+	{"id": "rr_gauss", "rare": true, "name": "Гаусс-пушка", "desc": "+15% урона\n+25% скорости снаряда\nпробивает танки насквозь", "color": Color("7af0e0")},
 	{"id": "rr_leech", "rare": true, "name": "Кровопийца", "desc": "лечит 45% нанесённого\nурона\n+20 здоровья", "color": Color("ff5a7a")},
 	{"id": "rr_ricochet", "rare": true, "name": "Вечный рикошет", "desc": "+5 рикошетов, +25% урона\n+20% урона за каждый\nсвои снаряды не ранят", "color": Color("b6ff5a")},
 	{"id": "rr_reactor", "rare": true, "name": "Реактор", "desc": "способность (ПКМ)\nв 2 раза чаще\n+20 здоровья", "color": Color("ffe45a")},
@@ -374,19 +374,19 @@ const POLY_CLASSES := [
 	{"id": "pc_twin", "name": "Спарка", "desc": "КЛАСС, ур. 15\n2 ствола рядом\n−10% урона", "color": Color("ffb347")},
 	{"id": "pc_long", "name": "Дальнобой", "desc": "КЛАСС, ур. 15\nурон +30%, видит дальше\nснаряд быстрее\nстреляет вдвое реже\n−40 здоровья, −10% хода", "color": Color("d0f4ff")},
 	{"id": "pc_gatling", "name": "Шквал", "desc": "КЛАСС, ур. 15\nстрельба ×2 чаще\n+4 в магазине\n−30% урона", "color": Color("ffe066")},
-	{"id": "pc_ram", "name": "Бронелоб", "desc": "КЛАСС, ур. 15\n+60 здоровья, +15% хода\nудар корпусом +25\n−30% урона пушки", "color": Color("ff6b3d")},
+	{"id": "pc_ram", "name": "Бронелоб", "desc": "КЛАСС, ур. 15\n+60 здоровья, +15% хода\nудар корпусом +34\n−30% урона пушки", "color": Color("ff6b3d")},
 	{"id": "pc_hive", "name": "Улей", "desc": "КЛАСС, ур. 15\n3 вагона-турели\nстреляют сами", "color": Color("a3ff6b")},
 	{"id": "pc_triple", "name": "Трезубец", "desc": "КЛАСС, ур. 30\n+1 ствол веером\n+15% урона", "color": Color("ffc870")},
 	{"id": "pc_flank", "name": "Кормач", "desc": "КЛАСС, ур. 30\n+2 ствола назад\n+30 здоровья", "color": Color("8fb3ff")},
-	{"id": "pc_hunter", "name": "Охотник", "desc": "КЛАСС, ур. 30\nснаряд пробивает цели\nи сбивает встречный\n+10% урона", "color": Color("e8f8ff")},
+	{"id": "pc_hunter", "name": "Охотник", "desc": "КЛАСС, ур. 30\nснаряд пробивает цели\nи сбивает встречный\n−8% урона", "color": Color("e8f8ff")},
 	{"id": "pc_howitzer", "name": "Гаубица", "desc": "КЛАСС, ур. 30\nснаряды взрываются\n+25% урона\nснаряд медленнее", "color": Color("ffb347")},
 	{"id": "pc_storm", "name": "Ураган", "desc": "КЛАСС, ур. 30\nещё −25% задержки\n+4 в магазине", "color": Color("fff08a")},
 	{"id": "pc_buck", "name": "Дробь", "desc": "КЛАСС, ур. 30\n+4 снаряда веером\nближняя дальность\n−25% урона\n+40 здоровья", "color": Color("ffcf6b")},
-	{"id": "pc_dozer", "name": "Бульдозер", "desc": "КЛАСС, ур. 30\n+60 здоровья, броня\nудар корпусом +18", "color": Color("ff8a5a")},
+	{"id": "pc_dozer", "name": "Бульдозер", "desc": "КЛАСС, ур. 30\n+60 здоровья, броня\nудар корпусом +20", "color": Color("ff8a5a")},
 	{"id": "pc_mirage", "name": "Мираж", "desc": "КЛАСС, ур. 30\nShift — рывок,\nв рывке неуязвим\n−45 здоровья", "color": Color("b9a6ff")},
 	{"id": "pc_queen", "name": "Матка", "desc": "КЛАСС, ур. 30\n+3 вагона,\nвагоны стреляют ×2", "color": Color("c8ff8a")},
 	{"id": "pc_miner", "name": "Минёр", "desc": "КЛАСС, ур. 30\nмины вдвое чаще\n+60% урона, вагоны ×1.5\n+50 здоровья", "color": Color("ff9f5a")},
-	{"id": "pc_star", "name": "Звезда", "desc": "КЛАСС, ур. 45\n+2 ствола вперёд, +3 назад\nзалп сильнее на треть\n−25% здоровья", "color": Color("ffe38a")},
+	{"id": "pc_star", "name": "Звезда", "desc": "КЛАСС, ур. 45\n+2 ствола вперёд, +3 назад\nзалп сильнее на 20%\n−25% здоровья", "color": Color("ffe38a")},
 	{"id": "pc_titan", "name": "Титан", "desc": "КЛАСС, ур. 45\n+70 здоровья, +15% урона\nкрупнее, −25% хода", "color": Color("c0c0c0")},
 	{"id": "pc_comet", "name": "Комета", "desc": "КЛАСС, ур. 45\n+25% хода\nудар корпусом +15\nспособности ×2 чаще\n−30 здоровья", "color": Color("7fd4ff")},
 ]
@@ -705,10 +705,10 @@ func apply(s: Dictionary, card_id: String) -> void:
 		"cls_buckshot":
 			s["class"] = card_id
 			s["shots"] += 4
-			s["max_hp"] += 25.0
+			s["max_hp"] += 35.0
 			s["spread"] = maxf(s["spread"], 0.15)
-			s["damage"] *= 0.58
-			s["bullet_life"] = 0.9
+			s["damage"] *= 0.7
+			s["bullet_life"] = 1.0
 			s["bounces"] = mini(s["bounces"], 1)
 			s["reload"] *= 0.8
 			s["knock"] += 25.0
@@ -830,15 +830,15 @@ func apply(s: Dictionary, card_id: String) -> void:
 		"cls_ram":
 			s["class"] = card_id
 			s["max_hp"] += 35.0
-			s["speed"] *= 1.25
+			s["speed"] *= 1.2
 			s["turn_speed"] *= 1.3
-			s["ram_dmg"] += 30.0
+			s["ram_dmg"] += 40.0
 		"cls_sniper":
 			s["class"] = card_id
-			s["damage"] *= 1.6
+			s["damage"] *= 1.4
 			s["bullet_speed"] *= 1.6
 			s["cooldown"] *= 2.3
-			s["reload"] *= 1.25
+			s["reload"] *= 1.5
 			s["pierce"] += 1
 			s["zoom"] = 1.35
 		"cls_mortar":
@@ -939,8 +939,8 @@ func apply(s: Dictionary, card_id: String) -> void:
 			s["shots"] += 3
 			s["damage"] *= 0.45
 		"rr_gauss":
-			s["damage"] *= 1.25
-			s["bullet_speed"] *= 1.45
+			s["damage"] *= 1.15
+			s["bullet_speed"] *= 1.25
 			s["pierce"] = maxi(1, int(s["pierce"]))
 		"rr_leech":
 			s["lifesteal"] += 0.45
@@ -992,7 +992,7 @@ func _apply_poly_class(s: Dictionary, c: String) -> void:
 		"pc_ram":
 			s["max_hp"] += 60.0
 			s["speed"] *= 1.15
-			s["ram_dmg"] += 25.0
+			s["ram_dmg"] += 34.0
 			s["damage"] *= 0.7
 		"pc_hive":
 			s["wagon_extra"] += 3
@@ -1006,8 +1006,8 @@ func _apply_poly_class(s: Dictionary, c: String) -> void:
 			s["max_hp"] += 30.0
 		"pc_hunter":
 			s["pierce"] = 1
+			s["damage"] *= 0.92
 			s["pen"] = 1   # сбивает встречный снаряд и летит дальше
-			s["damage"] *= 1.1
 		"pc_howitzer":
 			s["damage"] *= 1.25
 			s["explode"] = maxf(float(s["explode"]), 60.0)
@@ -1025,7 +1025,7 @@ func _apply_poly_class(s: Dictionary, c: String) -> void:
 		"pc_dozer":
 			s["max_hp"] += 60.0
 			s["armor"] = float(s.get("armor", 0.0)) + 3.0
-			s["ram_dmg"] += 18.0
+			s["ram_dmg"] += 20.0
 		"pc_mirage":
 			s["boost_cheap"] = 1
 			s["phase_boost"] = 1
@@ -1041,9 +1041,9 @@ func _apply_poly_class(s: Dictionary, c: String) -> void:
 			s["wagon_rate"] *= 1.5
 			s["ab_cd_mult"] *= 0.5
 		"pc_star":
-			# залп сильнее на 35% при любом числе стволов, иначе однозарядным он выгоднее всех
+			# залп сильнее на 20% при любом числе стволов, иначе однозарядным он выгоднее всех
 			var n := float(s["shots"])
-			s["damage"] *= 1.35 * n / (n + 2.0)
+			s["damage"] *= 1.2 * n / (n + 2.0)
 			s["shots"] += 2
 			s["back_shots"] += 3
 			s["spread"] *= 1.4

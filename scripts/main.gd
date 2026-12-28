@@ -77,6 +77,11 @@ var market: Control
 var updater: Control
 const OnlineView = preload("res://scripts/online_view.gd")
 var online_view: ColorRect
+const HostWait = preload("res://scripts/host_wait.gd")
+var host_wait: Node
+const Invite = preload("res://scripts/invite.gd")
+var invite: Node
+var share_btn: Button
 var bugreport: Control
 var mutator_btn: Button
 var recap_box: VBoxContainer
@@ -361,6 +366,10 @@ func _ready() -> void:
 	world.move_child(ball, tank_layer.get_index())
 	_build_ui()
 	add_child(pad_nav)
+	host_wait = HostWait.new()
+	host_wait.name = "HostWait"
+	host_wait.game = self
+	add_child(host_wait)
 	pad_nav.device_changed.connect(func(_pad: bool) -> void: refresh_key_hints())
 	pings = PingsScript.new()
 	pings.name = "Pings"
@@ -388,14 +397,18 @@ func _ready() -> void:
 		refresh_key_hints()
 	_handle_cmdline()
 	_show_menu("")
+	invite = Invite.new()
+	invite.name = "Invite"
+	invite.game = self
+	add_child(invite)
 
 
 func _handle_cmdline() -> void:
 	# Автотесты: --autotest (дуэль с ботом), --autotest-arena (арена с ботами),
 	# --test-host=duel|arena:N (ждёт N игроков), --test-join=IP, --shot=путь.png:сек
-	if OS.get_cmdline_user_args().is_empty():
+	if Invite.plain_start():
 		get_tree().create_timer(1.5).timeout.connect(func() -> void: updater.check())
-	if not Profile.tutorial_done and OS.get_cmdline_user_args().is_empty():
+	if not Profile.tutorial_done and Invite.plain_start():
 		get_tree().create_timer(0.6).timeout.connect(_offer_tutorial)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--soak"):
@@ -417,6 +430,9 @@ func _handle_cmdline() -> void:
 			match a:
 				"--autotest-arena":
 					arena.match_time = 60.0
+					for la in OS.get_cmdline_user_args():
+						if la.begins_with("--arena-len="):
+							arena.match_time = float(la.substr(12))
 					call_deferred("_start_bot_arena")
 				"--autotest-rounds":
 					arena.round_time = 30.0
@@ -461,6 +477,13 @@ func _handle_cmdline() -> void:
 				call_deferred("join_room", "")
 			else:
 				call_deferred("_on_host_ip")
+		elif a.begins_with("--host-sleep="):   # отладка: КОГДА:СКОЛЬКО — хост «свернул игру»; 3-е поле quiet — система не предупредила
+			var hs := a.substr(13).split(":")
+			get_tree().create_timer(float(hs[0]), true, false, true).timeout.connect(func() -> void:
+				print("[wait] хост засыпает, фаза %d" % phase)
+				if hs.size() < 3:
+					host_wait.notification(NOTIFICATION_APPLICATION_PAUSED)
+				OS.delay_msec(int(float(hs[1]) * 1000.0)))
 		elif a == "--test-quick-host":
 			autotest = true
 			autopilot = true
@@ -599,6 +622,21 @@ func _handle_cmdline() -> void:
 			pt.dir = a.substr(12)
 			add_child(pt)
 			pt.call_deferred("run")
+		elif a.begins_with("--class-lab="):
+			autotest = true
+			autopilot = true
+			Profile.persist = false
+			var clab: Node = load("res://scripts/class_lab.gd").new()
+			clab.game = self
+			add_child(clab)
+			names = {1: "A"}
+			profiles = {}
+			var cl := a.substr(12).split(":")
+			clab.call_deferred("start", int(cl[0]), int(cl[1]) if cl.size() > 1 else 3, Array(cl[2].split(",", false)) if cl.size() > 2 else [])
+		elif a == "--poly-record":
+			arena.record = load("res://scripts/poly_record.gd").new()
+			arena.record.game = self
+			add_child(arena.record)
 		elif a.begins_with("--poly-lab"):
 			autotest = true
 			autopilot = true
@@ -1421,7 +1459,7 @@ func ai_point_of_interest(from: Vector2, my_id: int) -> Variant:
 				return arena.poly.ai_fight_goal(tanks[my_id], e2, 1.0 if fmod(arena.played + absf(my_id) * 1.7, 5.0) < 2.5 else -1.0)
 			var sh: Node2D = arena.poly.nearest_shape(from)
 			if sh:
-				return sh.position + (from - sh.position).normalized() * (0.0 if float(stats[my_id].get("ram_dmg", 0.0)) >= 30.0 else 200.0)
+				return sh.position + (from - sh.position).normalized() * (0.0 if float(stats[my_id].get("ram_dmg", 0.0)) >= 40.0 else 200.0)
 			return null
 		if arena.pve():
 			var help: Variant = arena.trek.ai_goal(from, my_id)
@@ -3754,6 +3792,8 @@ func host_damage(victim: int, dmg: float, attacker: int, dot: bool = false, veno
 		return false
 	dmg = arena.boss.filter(victim, _burst_guard(t, dmg, attacker, dot))
 	var new_hp: float = t.hp - dmg
+	if arena.record:
+		arena.record.on_hit(attacker, victim, minf(dmg, t.hp), arena.ramming, new_hp <= 0.0 and int(t.st.get("phoenix", 0)) == 0)
 	recap.on_damage(attacker, victim, minf(dmg, maxf(0.0, t.hp)))
 	if new_hp <= 0.0 and int(t.st.get("phoenix", 0)) > 0 and not t.phoenix_used:
 		_host_phoenix(victim)
@@ -4807,12 +4847,22 @@ func _on_connection_failed() -> void:
 
 
 ## Комната по интернету: пустой код — создать свою.
-func join_room(code: String) -> void:
+func join_room(code: String, direct := true) -> void:
 	Net.leave()
 	if code == "":
 		Net.host_relay(Net.room_public)
-	elif Net.join_relay(code):
+	elif Net.join_relay(code, direct):
 		_show_lobby(false)
+
+
+## Друг прислал ссылку: что бы ни было открыто, идём к нему в комнату.
+func join_by_link(code: String) -> void:
+	close_windows()
+	if online_view != null:
+		online_view.visible = false
+	Net.leave()
+	_show_menu("")
+	join_room(code)
 
 
 ## Кнопка в лобби: приглашение Steam или код комнаты (касание копирует).
@@ -5352,7 +5402,7 @@ func _show_menu_mock(v: int) -> void:
 
 
 func is_net_host() -> bool:
-	return multiplayer.is_server() and Net.mode in ["enet", "steam"]
+	return multiplayer.is_server() and Net.mode in ["enet", "steam", "relay"]
 
 
 func _quit_game() -> void:
@@ -5585,6 +5635,7 @@ func _show_menu(msg: String) -> void:
 		rejoin.forget()  # матч доигран — возвращаться некуда
 	rejoin_btn.visible = rejoin.available()
 	phase = Phase.MENU
+	host_wait.stop()
 	refresh_progress_btn()
 	hide_round_panel()
 	close_card_screen()
@@ -5655,6 +5706,7 @@ func _show_lobby(is_host: bool) -> void:
 	_refresh_settings()
 	invite_btn.visible = is_host and Net.mode == "steam" or Net.mode == "relay"
 	invite_btn.text = tr("Код комнаты: %s") % (Net.room_code.left(3) + " " + Net.room_code.right(3)) if Net.mode == "relay" else "Пригласить друга в Steam"
+	share_btn.visible = Net.mode == "relay"
 	_refresh_map_btns()
 	_refresh_lobby()
 
@@ -6420,6 +6472,10 @@ func _build_ui() -> void:
 	sgap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sgap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sbx.add_child(sgap)
+	share_btn = _bar_button("Позвать друга" if Profile.on_phone() else "Скопировать приглашение", 284, Color("3fae5a"), func() -> void: lobby_status.text = invite.send())
+	share_btn.custom_minimum_size.y = 46
+	share_btn.add_theme_font_size_override("font_size", 17)
+	sbx.add_child(share_btn)
 	invite_btn = _bar_button("Пригласить друга в Steam", 284, Color("ff8a3d"), _on_invite)
 	invite_btn.custom_minimum_size.y = 46
 	invite_btn.add_theme_font_size_override("font_size", 17)

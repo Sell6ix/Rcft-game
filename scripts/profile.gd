@@ -2,8 +2,8 @@ extends Node
 
 ## Версия игры: у всех игроков в лобби должна совпадать (иначе хост не пустит).
 ## Повышать при каждой новой сборке: X.Y.Z — Y для новых режимов/механик, Z для правок.
-const GAME_VERSION := "0.26.0"
-const ANDROID_BUILD := 6            # номер пробной сборки для телефона; вместе с version/code в export_presets.cfg
+const GAME_VERSION := "0.27.0"
+const ANDROID_BUILD := 7            # номер пробной сборки для телефона; вместе с version/code в export_presets.cfg
 const BUILD_DATE := "28.12.2026"
 var sent_version := GAME_VERSION   # отладка: --fake-version=X
 
@@ -114,6 +114,7 @@ var show_fps := false
 var emotes_on := true       # показывать фразы и смайлики других игроков
 var stick_k := 1.0          # телефон: размер стиков
 var vibro_on := true        # телефон: вибрация кнопок
+var direct_on := true       # игра по коду: соединяться с игроками напрямую (меньше задержка)
 var colorblind := false     # режим для дальтоников: палитра Окабэ–Ито + значки-фигуры над танками
 var ui_scale := 1.0         # размер игрового интерфейса (HUD, ники над танками), 0.8–1.3
 var rating := 1000.0        # рейтинг Эло (матчи против живых игроков)
@@ -133,6 +134,7 @@ var race_best: Dictionary = {}   # «Гонки» на время: трасса 
 var uid := ""                  # тайная метка: по ней хост узнаёт вернувшегося в матч (другим игрокам не показываем)
 var last_result: Dictionary = {}  # последний засчитанный матч: {id, xp} — продолжение не считается вторым матчем
 var last_match: Dictionary = {}   # куда вернуться после обрыва (см. rejoin.gd)
+var link_exe := ""                # Windows: какой Rcft.exe открывает ссылки rcft:// (см. invite.gd)
 
 
 func _ready() -> void:
@@ -174,6 +176,7 @@ func _ready() -> void:
 		emotes_on = bool(cfg.get_value("s", "emotes_on", true))
 		stick_k = clampf(float(cfg.get_value("s", "stick_k", 1.0)), 0.8, 1.4)
 		vibro_on = bool(cfg.get_value("s", "vibro_on", true))
+		direct_on = bool(cfg.get_value("s", "direct_on", true))
 		colorblind = bool(cfg.get_value("s", "colorblind", false))
 		ui_scale = clampf(float(cfg.get_value("s", "ui_scale", default_ui_scale())), 0.8, 1.3)
 		rating = float(cfg.get_value("s", "rating", 1000.0))
@@ -191,6 +194,7 @@ func _ready() -> void:
 		uid = str(cfg.get_value("n", "uid", ""))
 		last_result = cfg.get_value("n", "last_result", {})
 		last_match = cfg.get_value("n", "last_match", {})
+		link_exe = str(cfg.get_value("n", "link_exe", ""))
 	cos = Look.clean(cos)
 	_strip_unowned()
 	if uid == "":
@@ -251,7 +255,7 @@ func save() -> void:
 	cfg.set_value("s", "roulette", roulette)
 	cfg.set_value("s", "fav_modes", fav_modes)
 	cfg.set_value("s", "race_best", race_best)
-	for k in ["lang", "fps_cap", "vsync", "fx_low", "shake_on", "show_fps", "emotes_on", "colorblind", "ui_scale", "stick_k", "vibro_on"]:
+	for k in ["lang", "fps_cap", "vsync", "fx_low", "shake_on", "show_fps", "emotes_on", "colorblind", "ui_scale", "stick_k", "vibro_on", "direct_on"]:
 		cfg.set_value("s", k, get(k))
 	cfg.set_value("s", "rating", rating)
 	cfg.set_value("s", "friends", friends)
@@ -263,6 +267,7 @@ func save() -> void:
 	cfg.set_value("q", "reroll_day", reroll_day)
 	cfg.set_value("n", "uid", uid)
 	cfg.set_value("n", "last_match", last_match)
+	cfg.set_value("n", "link_exe", link_exe)
 	cfg.set_value("n", "last_result", last_result)
 	cfg.save(PATH)
 

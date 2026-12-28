@@ -2,6 +2,7 @@ extends ColorRect
 ## Окно «Играть онлайн»: своя комната, вход по коду, список открытых игр. Работает через посредника
 ## (relay_peer.gd), поэтому телефон и ПК играют вместе. На ПК здесь же быстрый матч через Steam.
 
+const Invite := preload("res://scripts/invite.gd")
 const RELOAD := 6.0
 
 var game: Node
@@ -43,12 +44,15 @@ func setup() -> void:
 	left.add_child(row)
 	code_edit = LineEdit.new()
 	code_edit.placeholder_text = "6 цифр"
-	code_edit.max_length = 7
 	code_edit.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	code_edit.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
 	code_edit.custom_minimum_size = Vector2(230, 56)
 	code_edit.add_theme_font_size_override("font_size", 26)
-	code_edit.text_changed.connect(func(_s: String) -> void: _refresh())
+	code_edit.text_changed.connect(func(s: String) -> void:
+		if Invite.has_link(s):   # вставили приглашение целиком
+			code_edit.text = Invite.code_from(s)
+			code_edit.caret_column = 6
+		_refresh())
 	code_edit.text_submitted.connect(func(_s: String) -> void:
 		if not join_btn.disabled:
 			_go(_code()))
@@ -97,6 +101,9 @@ func open() -> void:
 	note.text = "Ищем открытые игры…"
 	for c in list.get_children():
 		c.queue_free()
+	# на телефоне буфер обмена сам не читаем: Android показал бы об этом сообщение
+	if not OS.has_feature("mobile") and Invite.has_link(DisplayServer.clipboard_get()):
+		code_edit.text = Invite.code_from(DisplayServer.clipboard_get())
 	_refresh()
 	visible = true
 	move_to_front()
@@ -113,7 +120,7 @@ func _process(delta: float) -> void:
 
 
 func _code() -> String:
-	return code_edit.text.replace(" ", "").strip_edges()
+	return Invite.code_from(code_edit.text)
 
 
 func _refresh() -> void:
@@ -121,9 +128,9 @@ func _refresh() -> void:
 	public_btn.text = "Комнату видят все" if Net.room_public else "Вход только по коду"
 
 
-func _go(code: String) -> void:
+func _go(code: String, direct := true) -> void:
 	visible = false
-	game.join_room(code)
+	game.join_room(code, direct)
 
 
 func _on_rooms(rooms: Array, ok: bool) -> void:
@@ -143,7 +150,7 @@ func _on_rooms(rooms: Array, ok: bool) -> void:
 	for r in rooms:
 		if not r is Dictionary or not Net.is_code(str(r.get("code", ""))):
 			continue
-		var b: Button = game._bar_button("", 452, Color(0.14, 0.2, 0.3), _go.bind(str(r["code"])))
+		var b: Button = game._bar_button("", 452, Color(0.14, 0.2, 0.3), _go.bind(str(r["code"]), false))
 		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		b.text = "%s · %s · %d/%d" % [str(r.get("name", "")).left(20), tr(str(r.get("mode", ""))), int(r.get("n", 1)), int(r.get("max", 4))]
 		b.clip_text = true

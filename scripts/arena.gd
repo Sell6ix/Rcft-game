@@ -95,6 +95,8 @@ var wall_rects: Array = []
 var rng := RandomNumberGenerator.new()
 var _topup_timer := 0.0
 var _ram_cd: Dictionary = {}
+var record: Node = null   # poly_record.gd: статистика матча
+var ramming := false      # сейчас наносится урон корпусом
 var _respawn_at: Dictionary = {}
 var _boost_acc: Dictionary = {}
 var _crate_timer := 0.0
@@ -280,7 +282,7 @@ func rpc_arena_start(ids: Array, names: Dictionary, seed: int, spawns: Array, or
 		for o in orb_list:
 			_add_orb_local(o)
 	xp.clear(); level.clear(); score.clear(); kills.clear(); pending.clear()
-	_ram_cd.clear(); _respawn_at.clear()
+	_ram_cd.clear(); _ram_v.clear(); _ram_next.clear(); _respawn_at.clear()
 	my_offers.clear()
 	if p_sub == "poly" and bool(rinfo.get("teams", false)):
 		for i in ids.size():
@@ -691,7 +693,67 @@ func rpc_crate_taken(cid: int, id: int) -> void:
 		game.flash_text("Ремкомплект" if kind == "repair" else "Перегрузка! 8 сек")
 
 
+## Таран бьёт разгоном, а не касанием: урон зависит от скорости сближения, после удара танки разлетаются,
+## и того же врага можно ударить снова только через RAM_PAUSE. Раньше урон шёл дважды в секунду, пока танки
+## просто стоят вплотную, и отцепиться от быстрого тарана было нельзя.
+const RAM_PAUSE := 1.0
+const RAM_FULL := 220.0      # сближение (пикс/с), с которого удар бьёт в полную силу
+const RAM_MIN := 50.0        # медленнее — уже не разгон
+const RAM_WEAK := 0.5        # доля урона у самого слабого удара
+const RAM_PUSH := 520.0      # отбрасывание жертвы
+const RAM_RECOIL := 330.0    # отдача самому тарану
+const RAM_DAZE := [0.74, 0.45]  # после удара таран на миг теряет ход (доля, секунд): жертва у стены успевает выскочить
+const RAM_POLY := 0.7        # «Полигон»: разлёт меньше и без оглушения — у сборки тарана почти нет пушки
+const RAM_CAP := 0.3         # один удар снимает не больше этой доли полного здоровья: прокачанный таран не убивает за два касания
+const RAM_PHASE := 0.65      # неуязвимый в ускорении («Мираж», «Призрак») бьёт корпусом слабее
+var _ram_v: Dictionary = {}     # id -> [где был, сглаженная скорость]
+var _ram_next: Dictionary = {}  # таран -> {жертва: когда можно ударить снова}
+
+
+func _track_speed(delta: float) -> void:
+	for id in game.tanks:
+		var t: Node2D = game.tanks[id]
+		var m: Array = _ram_v.get(id, [t.position, Vector2.ZERO])
+		var v: Vector2 = (t.position - m[0]) / maxf(delta, 0.001)
+		if t.dead or v.length() > 1600.0:
+			m[1] = Vector2.ZERO   # появление или телепорт — не разгон
+		else:
+			m[1] = (m[1] as Vector2).lerp(v, minf(1.0, delta * 12.0))
+		m[0] = t.position
+		_ram_v[id] = m
+
+
+## Удар корпусом. Возвращает false, если это было только касание.
+func _host_ram_hit(id: int, oid: int, ram: float) -> bool:
+	var t: Node2D = game.tanks[id]
+	var o: Node2D = game.tanks[oid]
+	var dir: Vector2 = (o.position - t.position).normalized()
+	var closing: float = ((_ram_v[id][1] as Vector2) - (_ram_v[oid][1] as Vector2)).dot(dir)
+	# бьёт тот, кто наехал сам. Без разгона — только если давит носом, и вполсилы
+	if (closing < RAM_MIN or (_ram_v[id][1] as Vector2).dot(dir) < RAM_MIN * 0.5) and Vector2.RIGHT.rotated(t.rotation).dot(dir) < 0.6:
+		return false
+	var k := lerpf(RAM_WEAK, 1.0, clampf((closing - RAM_MIN) / (RAM_FULL - RAM_MIN), 0.0, 1.0))
+	if not _ram_next.has(id):
+		_ram_next[id] = {}
+	_ram_next[id][oid] = clock + RAM_PAUSE
+	var kick := maxf(k, 0.75) * (RAM_POLY if submode == "poly" else 1.0)   # разлетаются и после слабого удара: у жертвы есть миг уйти
+	game.rpc_status.rpc(oid, 0.0, 0.0, 0.0, dir * RAM_PUSH * kick)
+	game.rpc_status.rpc(id, RAM_DAZE[0], 0.0 if submode == "poly" else RAM_DAZE[1], 0.0, -dir * RAM_RECOIL * kick)
+	if t.boosting and int(t.st.get("phase_boost", 0)) > 0:
+		k *= RAM_PHASE
+	var dmg := ram * k * (1.0 - float(o.st.get("ram_res", 0.0)))
+	if submode == "poly":   # в «Арене» и «Обороне» удар и так не больше 40
+		dmg = minf(dmg, float(o.st["max_hp"]) * RAM_CAP)
+	ramming = true
+	game.host_damage(oid, dmg, id)
+	ramming = false
+	if lab:
+		lab.on_ram(id, ram * k)
+	return true
+
+
 func _host_rams(delta: float) -> void:
+	_track_speed(delta)
 	# как в змейке: врезаться головой в чужой хвост больно
 	for id in game.tanks:
 		var t: Node2D = game.tanks[id]
@@ -707,10 +769,9 @@ func _host_rams(delta: float) -> void:
 			var o: Node2D = game.tanks[oid]
 			if ram > 0.0:
 				# Таран: бьёт корпусом и не боится хвостов
-				if t.position.distance_to(o.position) < t.radius + o.radius + 6.0:
-					_ram_cd[id] = 0.5
-					game.host_damage(oid, ram * (1.0 - float(o.st.get("ram_res", 0.0))), id)
-					break
+				if t.position.distance_to(o.position) < t.radius + o.radius + 6.0 and clock >= float(_ram_next.get(id, {}).get(oid, 0.0)):
+					if _host_ram_hit(id, oid, ram):
+						break
 				continue
 			for wp in o.wagon_positions:
 				if t.position.distance_to(wp) < t.radius + 12.0 * o.size_k:
@@ -768,7 +829,13 @@ func _host_respawns() -> void:
 				rpc_arena_respawn.rpc(id, find_spawn(1 - int(game.teams.get(id, 0)) if submode == "poly" and poly_teams else -1), submode != "poly")
 
 
+var lab: Node = null   # стенд class_lab.gd: гибель считает он
+
+
 func host_on_death(victim: int, attacker: int) -> void:
+	if lab:
+		lab.on_death(victim)
+		return
 	if submode == "coop":
 		_coop_on_death(victim, attacker)
 		return
