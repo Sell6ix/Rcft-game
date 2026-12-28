@@ -1351,7 +1351,7 @@
  "Стальной дождь": "Steel Rain",
  "+3 снаряда за выстрел\n−55% урона": "+3 shells per shot\n−55% damage",
  "Гаусс-пушка": "Gauss Cannon",
- "+25% урона\n+45% скорости снаряда\nпробивает танки насквозь": "+25% damage\n+45% shell speed\npierces tanks",
+ "+15% урона\n+25% скорости снаряда\nпробивает танки насквозь": "+15% damage\n+25% shell speed\npierces tanks",
  "Кровопийца": "Bloodsucker",
  "лечит 45% нанесённого\nурона\n+20 здоровья": "heals 45% of damage\ndealt\n+20 health",
  "Вечный рикошет": "Endless Ricochet",

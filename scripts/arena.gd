@@ -700,7 +700,8 @@ const RAM_MIN := 50.0        # медленнее — уже не разгон
 const RAM_WEAK := 0.5        # доля урона у самого слабого удара
 const RAM_PUSH := 520.0      # отбрасывание жертвы
 const RAM_RECOIL := 330.0    # отдача самому тарану
-const RAM_POLY := [0.8, 0.6]  # «Полигон»: пауза короче, разлёт меньше — у сборки тарана почти нет пушки
+const RAM_DAZE := [0.74, 0.45]  # после удара таран на миг теряет ход (доля, секунд): жертва у стены успевает выскочить
+const RAM_POLY := [0.8, 0.6]  # «Полигон»: пауза короче, разлёт меньше, без оглушения — у сборки тарана почти нет пушки
 var _ram_v: Dictionary = {}     # id -> [где был, сглаженная скорость]
 var _ram_next: Dictionary = {}  # таран -> {жертва: когда можно ударить снова}
 
@@ -734,7 +735,7 @@ func _host_ram_hit(id: int, oid: int, ram: float) -> bool:
 	_ram_next[id][oid] = clock + RAM_PAUSE * float(soft[0])
 	var kick := maxf(k, 0.75) * float(soft[1])   # разлетаются и после слабого удара: у жертвы есть миг уйти
 	game.rpc_status.rpc(oid, 0.0, 0.0, 0.0, dir * RAM_PUSH * kick)
-	game.rpc_status.rpc(id, 0.0, 0.0, 0.0, -dir * RAM_RECOIL * kick)
+	game.rpc_status.rpc(id, RAM_DAZE[0], 0.0 if submode == "poly" else RAM_DAZE[1], 0.0, -dir * RAM_RECOIL * kick)
 	game.host_damage(oid, ram * k * (1.0 - float(o.st.get("ram_res", 0.0))), id)
 	if lab:
 		lab.on_ram(id, ram * k)

@@ -1022,7 +1022,7 @@ func _draw_body() -> void:
 		_draw_phoenix_wings()
 	if overdrive_left > 0.0:
 		draw_arc(Vector2.ZERO, 26.0 * size_k, 0, TAU, 32, Color(1, 0.6, 0.1, 0.8), 2.0)
-	if slow_left > 0.0:
+	if slow_left > 0.0 and (game == null or slow_amt != game.arena.RAM_DAZE[0]):   # оглушение тарана — не лёд
 		draw_circle(Vector2.ZERO, 27.0 * size_k, Color(0.6, 0.9, 1.0, 0.22))
 		draw_arc(Vector2.ZERO, 27.0 * size_k, 0, TAU, 24, Color(0.75, 0.95, 1.0, 0.8), 2.0)
 	if burn_left > 0.0:

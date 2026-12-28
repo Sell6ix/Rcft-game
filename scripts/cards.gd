@@ -275,7 +275,7 @@ const CARDS := [
 	{"id": "cn_last", "cannon": true, "name": "Последнее слово", "desc": "при гибели танк\nвзрывается: 45 урона\nвсем рядом", "color": Color("ff4d6d")},
 	{"id": "rr_titan", "rare": true, "name": "Колосс", "desc": "+55 здоровья\n−10% скорости", "color": Color("ff9d5c")},
 	{"id": "rr_storm", "rare": true, "name": "Стальной дождь", "desc": "+3 снаряда за выстрел\n−55% урона", "color": Color("8fd0ff")},
-	{"id": "rr_gauss", "rare": true, "name": "Гаусс-пушка", "desc": "+25% урона\n+45% скорости снаряда\nпробивает танки насквозь", "color": Color("7af0e0")},
+	{"id": "rr_gauss", "rare": true, "name": "Гаусс-пушка", "desc": "+15% урона\n+25% скорости снаряда\nпробивает танки насквозь", "color": Color("7af0e0")},
 	{"id": "rr_leech", "rare": true, "name": "Кровопийца", "desc": "лечит 45% нанесённого\nурона\n+20 здоровья", "color": Color("ff5a7a")},
 	{"id": "rr_ricochet", "rare": true, "name": "Вечный рикошет", "desc": "+5 рикошетов, +25% урона\n+20% урона за каждый\nсвои снаряды не ранят", "color": Color("b6ff5a")},
 	{"id": "rr_reactor", "rare": true, "name": "Реактор", "desc": "способность (ПКМ)\nв 2 раза чаще\n+20 здоровья", "color": Color("ffe45a")},
@@ -939,8 +939,8 @@ func apply(s: Dictionary, card_id: String) -> void:
 			s["shots"] += 3
 			s["damage"] *= 0.45
 		"rr_gauss":
-			s["damage"] *= 1.25
-			s["bullet_speed"] *= 1.45
+			s["damage"] *= 1.15
+			s["bullet_speed"] *= 1.25
 			s["pierce"] = maxi(1, int(s["pierce"]))
 		"rr_leech":
 			s["lifesteal"] += 0.45
