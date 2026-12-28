@@ -33,6 +33,11 @@ func _now() -> float:
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	Net.way_changed.connect(func(id: int) -> void:
+		var d := Net.way_detail(id)
+		log_event("%s: %s" % [_name(id), d])
+		if Net.relay_test:
+			print("[way] %d %d %s" % [Time.get_unix_time_from_system() * 1000.0, id, d]))
 	layer = CanvasLayer.new()
 	layer.layer = 90
 	add_child(layer)
@@ -169,7 +174,7 @@ func _mode_text() -> String:
 	match Net.mode:
 		"steam": return "Steam"
 		"enet": return "по IP"
-		"relay": return "по коду"
+		"relay": return tr("по коду, %s") % Net.way()
 	return "одиночная игра"
 
 
@@ -281,7 +286,11 @@ func _tick_log() -> void:
 		if shown.has(i):
 			var s: Dictionary = shown[i]
 			p += " upd=%d err=%d/%d gap=%.2f" % [int(float(s["rate"])), int(float(s["err"])), int(float(s["err_max"])), float(s["gap"])]
+		if Net.mode == "relay" and i != multiplayer.get_unique_id() and (i == 1 or multiplayer.is_server()):
+			p += " [" + Net.way_detail(i) + "]"
 		parts.append(p)
+	if Net.mode == "relay":
+		parts.append("сообщений серверу: %d" % multiplayer.multiplayer_peer.get("frames_out"))
 	_write("fps=%d | %s" % [fps, " ; ".join(parts)])
 
 

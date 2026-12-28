@@ -8,6 +8,7 @@ var _sliders: Dictionary = {}
 var _bind_btns: Dictionary = {}
 var _waiting := ""         # действие, для которого ждём новую клавишу
 var _hints_btn: Button
+var _direct_note: Label
 var _info: Label
 var _gfx: Dictionary = {}   # ключ → кнопка
 var _pages: Array = []
@@ -174,6 +175,16 @@ func _ready() -> void:
 	for b2 in [_gfx["lang"], _hints_btn, misc.get_child(misc.get_child_count() - 1)]:
 		(b2 as Button).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		(b2 as Button).custom_minimum_size = Vector2(360, 42)
+	_head(misc, "Игра по коду")
+	gb.call(misc, "direct", func() -> void: Profile.direct_on = not Profile.direct_on)
+	(_gfx["direct"] as Button).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	(_gfx["direct"] as Button).custom_minimum_size = Vector2(360, 42)
+	_direct_note = Label.new()
+	_direct_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_direct_note.custom_minimum_size = Vector2(600, 0)
+	_direct_note.add_theme_font_size_override("font_size", 15)
+	_direct_note.modulate = Color(1, 1, 1, 0.75)
+	misc.add_child(_direct_note)
 	# --- Фразы ---
 	var say: VBoxContainer = add_page.call("Фразы")
 	_head(say, "Фразы и смайлики других игроков")
@@ -307,6 +318,10 @@ func _refresh() -> void:
 	_gfx["shake"].text = tr("Тряска экрана: %s") % on.call(Profile.shake_on)
 	_gfx["showfps"].text = tr("Счётчик FPS: %s") % on.call(Profile.show_fps)
 	_gfx["emotes"].text = tr("Показывать фразы: %s") % on.call(Profile.emotes_on)
+	_gfx["direct"].text = tr("Прямое соединение: %s") % on.call(Profile.direct_on)
+	_direct_note.text = tr("Меньше задержка, но игроки, вошедшие по коду, могут узнать IP-адреса друг друга. Выключено — игра идёт через сервер. Действует со следующей комнаты.")
+	if Net.mode == "relay":
+		_direct_note.text += "\n" + tr("Сейчас игра идёт: %s") % Net.way()
 	_gfx["cb"].text = tr("Для дальтоников: %s") % on.call(Profile.colorblind)
 	_gfx["cb"].tooltip_text = tr("Цвета, различимые при любом типе дальтонизма, значки-фигуры над танками\nи обводка у вражеских снарядов")
 	_gfx["uiscale"].text = tr("Размер интерфейса: %d%%") % int(round(Profile.ui_scale * 100.0))
