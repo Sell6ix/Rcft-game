@@ -12,7 +12,11 @@ const C := preload("res://scripts/controls.gd")
 const STICK := 82.0             # радиус стика при размере 100%
 const DEAD := 0.18
 const FIRE_AT := 0.78           # дальше этой доли радиуса — огонь
-const PULL := 0.55              # автоприцел: сдвинул палец дальше этой доли радиуса — целишься сам
+const PULL := 0.75              # автоприцел: увёл палец дальше этой доли радиуса — целишься сам…
+const PULL_BACK := 0.4          # …пока не вернул его ближе этой: дрожь большого пальца прицел не сбивает
+const FIRE_NEAR := 2.0          # кнопка огня ловит палец не дальше стольких радиусов: промах мимо щита не стреляет
+const THINK_MS := 70            # столько ждём первый выстрел: вдруг палец сейчас уведут, чтобы целиться самим
+const SWING := 16.0             # рад/с: башня поворачивается к цели, а не перескакивает
 const LEAD := 0.6               # упреждение автоприцела: не полное, чтобы от выстрелов можно было уворачиваться
 const WALLED := 1200.0          # насколько враг за стеной «дальше» врага на виду
 const GRAB := 1.8               # неподвижный стик: на каком расстоянии от центра он ещё ловит палец (в радиусах)
@@ -37,6 +41,9 @@ var target: Node2D              # автоприцел: в кого целимс
 var _target_at := Vector2.INF   # где он (или мяч, фигура, стена); INF — целиться не в кого
 var _shot_ms := -10000          # короткое касание огня, по которому выстрела ещё не было
 var _shot_ammo := 0
+var _down_ms := -10000          # когда палец лёг на огонь
+var _hand := false              # сейчас целятся вручную
+var _swing := 0.0               # куда автоприцел уже довёл башню
 var _reverse := false
 
 
@@ -73,7 +80,7 @@ func auto_aim() -> bool:
 
 ## Палец увели от места касания: прицел ручной.
 func _manual() -> bool:
-	return aim.length() >= PULL
+	return _hand
 
 
 func _me() -> Node2D:
@@ -251,7 +258,10 @@ func _down(i: int, screen: Vector2) -> void:
 		return
 	var left := p.x < size.x * 0.45
 	var home := _move_home() if left else _aim_home()
-	if not Profile.stick_float and p.distance_to(home) > _r() * GRAB:
+	if auto_aim() and not left:
+		if p.distance_to(home) > _r() * FIRE_NEAR:
+			return
+	elif not Profile.stick_float and p.distance_to(home) > _r() * GRAB:
 		return
 	if left and not _has("move"):
 		_fingers[i] = {"kind": "move", "from": _stick_center(p) if Profile.stick_float else home, "at": p}
@@ -262,6 +272,7 @@ func _down(i: int, screen: Vector2) -> void:
 		_sticks()
 		if auto_aim():
 			_shot_ms = Time.get_ticks_msec()
+			_down_ms = _shot_ms
 			_shot_ammo = _me().ammo if _me() != null else 0
 			if Profile.vibro_on:
 				Input.vibrate_handheld(8)
@@ -326,6 +337,7 @@ func _sticks() -> void:
 			move = ((f["at"] - f["from"]) / _r()).limit_length(1.0)
 		elif f["kind"] == "aim":
 			aim = ((f["at"] - f["from"]) / _r()).limit_length(1.0)
+	_hand = aim.length() >= (PULL_BACK if _hand else PULL)
 
 
 ## Всё отпустить: открылся экран, игру свернули, начался другой раунд.
@@ -411,16 +423,25 @@ func _physics_process(_d: float) -> void:
 	_act("turn_left", maxf(0.0, -out.y))
 	var now := Time.get_ticks_msec()
 	if auto_aim():
+		var aimed := true
 		_find_target(me)
 		if _manual():
 			C.pad_stick = aim.normalized()
+			_swing = aim.angle()
 		elif _target_at != Vector2.INF and me != null:
-			C.pad_stick = (_target_at - me.position).normalized()
+			var want := (_target_at - me.position).angle()
+			_swing = rotate_toward(me.turret_angle, want, SWING * _d)
+			aimed = absf(wrapf(want - _swing, -PI, PI)) < 0.12
+			C.pad_stick = Vector2.from_angle(_swing)
+		elif move.length() > DEAD and me != null:
+			_swing = rotate_toward(me.turret_angle, move.angle(), SWING * _d)
+			C.pad_stick = Vector2.from_angle(_swing)
 		else:
-			C.pad_stick = move.normalized() if move.length() > DEAD else Vector2.ZERO
+			C.pad_stick = Vector2.ZERO
 		# выстрел по короткому касанию не теряется, даже если пушка ещё не готова
 		var tapped: bool = now - _shot_ms < TAP_MS and me != null and me.ammo == _shot_ammo
-		_act("fire", 1.0 if _has("aim") or tapped else 0.0)
+		var held := _has("aim") and (_hand or now - _down_ms >= THINK_MS)
+		_act("fire", 1.0 if aimed and (held or tapped and not _has("aim")) else 0.0)
 	else:
 		C.pad_stick = aim
 		_act("fire", 1.0 if aim.length() >= FIRE_AT and not _racing() else 0.0)
@@ -637,6 +658,18 @@ func _fire_btn(me: Node2D) -> void:
 	for i in 4:
 		var d := Vector2.RIGHT.rotated(i * PI / 2.0)
 		draw_line(k + d * 15.0, k + d * 32.0, Color.WHITE, 4.0, true)
+	# снаряды и перезарядка прямо на кнопке: видно, почему пушка молчит
+	var full := int(me.st.get("ammo", 3))
+	var wait: bool = me.reload_left > 0.0
+	if wait:
+		var k2 := clampf(1.0 - me.reload_left / maxf(float(me.st.get("reload", 1.4)), 0.01), 0.0, 1.0)
+		draw_circle(c, r, Color(0, 0, 0, 0.45 * see))
+		draw_arc(c, r - 7.0, -PI / 2.0, -PI / 2.0 + TAU * k2, 48, Color(ACCENT, 0.95), 9.0, true)
+	elif full <= 12:
+		for i in full:
+			var p := c + Vector2.from_angle(PI / 2.0 - (i - (full - 1) / 2.0) * 0.22) * (r - 17.0)
+			draw_circle(p, 6.5, Color(0, 0, 0, 0.6 * see))
+			draw_circle(p, 4.5, Color(ACCENT, see) if i < me.ammo else Color(1, 1, 1, 0.15 * see))
 	if hand:
 		var from: Vector2 = to_me * me.position
 		draw_line(from + aim.normalized() * 40.0, from + aim.normalized() * 190.0, Color(1, 1, 1, 0.45), 5.0, true)
