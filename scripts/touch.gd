@@ -614,14 +614,23 @@ func _fire_btn(me: Node2D) -> void:
 	var c := _aim_home()
 	var down := _has("aim")
 	var hand := _manual()
-	var pop := Art.style == "pop"
+	var pop := Art.pop
 	var r := _r()
 	var to_me := get_global_transform_with_canvas().affine_inverse() * get_viewport().get_canvas_transform()
 	# под кнопку заехал танк — она почти прозрачная, иначе его не видно
 	var see := 0.35 if game.tanks.values().any(func(t): return not t.dead and (to_me * t.position).distance_to(c) < r + 30.0) else 1.0
-	draw_circle(c, r + 3.0, Color(Art.POP_SHADE, 0.7 * see) if pop else Color(0, 0, 0, 0.3 * see))
-	draw_circle(c, r, Color(0.93, 0.33, 0.22, (0.85 if down else 0.6) * see))
-	draw_arc(c, r, 0, TAU, 48, Color(1, 1, 1, 0.85 if down else 0.5), 4.0, true)
+	if pop:   # выпуклая кнопка в материале стиля; прижатая темнее и без нижней кромки
+		var red := Color("e23a2c") if Art.style == "table" else Color("ff4a34")
+		if Art.style == "comic":
+			draw_circle(c + Vector2(4, 6), r + 3.0, Color(Art.ink, see))
+		draw_circle(c, r + 4.0, Color(Color("f0cf9c") if Art.style == "table" else Art.ink, see))
+		draw_circle(c, r - 1.0, Color(red.darkened(0.38), see))
+		draw_circle(c + Vector2(0, 0 if down else -5), r - 4.0, Color(red.darkened(0.15) if down else red, see))
+		draw_arc(c + Vector2(0, 0 if down else -5), r - 14.0, PI * 1.15, PI * 1.6, 16, Color(1, 1, 1, 0.45 * see), 6.0, true)
+	else:
+		draw_circle(c, r + 3.0, Color(0, 0, 0, 0.3 * see))
+		draw_circle(c, r, Color(0.93, 0.33, 0.22, (0.85 if down else 0.6) * see))
+		draw_arc(c, r, 0, TAU, 48, Color(1, 1, 1, 0.85 if down else 0.5), 4.0, true)
 	var k := c + (aim * r * 0.6 if hand else Vector2.ZERO)
 	draw_arc(k, 22.0, 0, TAU, 28, Color.WHITE, 4.0, true)
 	draw_circle(k, 5.0, Color.WHITE)
