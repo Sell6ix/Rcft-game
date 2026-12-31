@@ -94,7 +94,7 @@ var xp := 0
 var tokens := ShopItems.START   # жетоны магазина
 var owned: Array = []          # купленное: «ключ/деталь» из shop_items.gd
 var granted: Array = []        # выдано извне (например, дополнение Steam); в файл не пишется
-var gfx_style := "pop"       # pop | cartoon | pixel | neon | classic
+var gfx_style := "pop"       # pop | comic | table | cartoon | pixel | neon | classic
 var music_on := true
 # настройки
 var vol_master := 0.9
@@ -103,6 +103,8 @@ var vol_sfx := 0.9
 var binds: Dictionary = {}       # действие -> physical_keycode основной клавиши
 var hints_on := true
 var tutorial_done := false
+var design_offered := false   # при первом входе спросили, какой дизайн нравится
+var last_mode := 0           # режим большой кнопки «В бой!»
 var mutator_on := false    # включают сами: иначе огонь или ракеты без карточек кажутся ошибкой
 var rules := {"wins": {}, "time": {}, "waves": {}, "acts": {}, "danger": {}, "laps": {}, "tracks": {}, "pts": {}, "turn": {}, "picks": {}, "zone": {}, "hp": {}, "off": []}   # свои правила в лобби, см. rules.gd
 var lang := "ru"            # ru | en
@@ -158,6 +160,8 @@ func _ready() -> void:
 		# «Сочная» стала основной: один раз включаем её всем, дальше уважаем выбор из настроек
 		if cfg.get_value("p", "pop_offered", false):
 			gfx_style = cfg.get_value("p", "gfx_style", gfx_style)
+		design_offered = cfg.get_value("p", "design_offered", false)
+		last_mode = int(cfg.get_value("p", "last_mode", 0))
 		music_on = cfg.get_value("p", "music_on", music_on)
 		vol_master = cfg.get_value("s", "vol_master", vol_master)
 		vol_music = cfg.get_value("s", "vol_music", vol_music)
@@ -242,6 +246,8 @@ func save() -> void:
 	cfg.set_value("shop", "owned", owned)
 	cfg.set_value("p", "gfx_style", gfx_style)
 	cfg.set_value("p", "pop_offered", true)
+	cfg.set_value("p", "design_offered", design_offered)
+	cfg.set_value("p", "last_mode", last_mode)
 	cfg.set_value("p", "music_on", music_on)
 	cfg.set_value("s", "vol_master", vol_master)
 	cfg.set_value("s", "vol_music", vol_music)

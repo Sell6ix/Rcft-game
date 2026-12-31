@@ -39,7 +39,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	var bg := ColorRect.new()
+	var bg: ColorRect = preload("res://scripts/backdrop.gd").new()
 	bg.color = Color(0.055, 0.07, 0.1, 0.985)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE

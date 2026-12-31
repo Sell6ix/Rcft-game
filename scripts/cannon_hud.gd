@@ -126,7 +126,7 @@ func _draw() -> void:
 		return
 	var d: Dictionary = mode.aim[mode.me()]
 	var mine: bool = mode.my_turn()
-	draw_style_box(UiTheme.box(Color(0.06, 0.075, 0.11, 0.93), Color(ACCENT, 0.85) if mine else Color(1, 1, 1, 0.16), 12, 2), _panel)
+	draw_style_box(UiTheme.box_once(Color(0.06, 0.075, 0.11, 0.93), Color(ACCENT, 0.85) if mine else Color(1, 1, 1, 0.16), 12, 2), _panel)
 	var x := _panel.position.x + 14.0
 	var y := _panel.position.y
 	# угол со стрелкой направления
@@ -152,7 +152,7 @@ func _draw() -> void:
 	# огонь
 	var hot := _hover == "!fire" and mine
 	var fc := Color("e8452f") if mine else Color(0.25, 0.27, 0.33)
-	draw_style_box(UiTheme.box(fc.lightened(0.15) if hot else fc, Color(1, 1, 1, 0.5 if mine else 0.12), 10, 2), _fire)
+	draw_style_box(UiTheme.box_once(fc.lightened(0.15) if hot else fc, Color(1, 1, 1, 0.5 if mine else 0.12), 10, 2), _fire)
 	_text(_fire.position + Vector2(0, 27), tr("ОГОНЬ"), 22, Color(1, 1, 1, 1.0 if mine else 0.4), FIRE_W, HORIZONTAL_ALIGNMENT_CENTER)
 	_text(_fire.position + Vector2(0, 46), mode.game.ControlsScript.kt("Пробел"), 13, Color(1, 1, 1, 0.75 if mine else 0.3), FIRE_W, HORIZONTAL_ALIGNMENT_CENTER)
 	# подпись снаряда над панелью
@@ -165,7 +165,7 @@ func _draw_cell(k: String, r: Rect2, sel: bool, no: int) -> void:
 	var n: int = int(mode.ammo[mode.me()].get(k, 0))
 	var col: Color = Sim.KINDS[k]["col"]
 	var off := n == 0
-	draw_style_box(UiTheme.box(Color(col, 0.32) if sel else (Color(1, 1, 1, 0.14) if _hover == k and not off else Color(0, 0, 0, 0.35)),
+	draw_style_box(UiTheme.box_once(Color(col, 0.32) if sel else (Color(1, 1, 1, 0.14) if _hover == k and not off else Color(0, 0, 0, 0.35)),
 		ACCENT if sel else Color(1, 1, 1, 0.14), 8, 3 if sel else 1), r)
 	var mod := Color(1, 1, 1, 0.25) if off else Color.WHITE
 	var part := "shell_" + k
@@ -183,7 +183,7 @@ func _draw_top() -> void:
 	# ветер
 	var w: int = mode.wind
 	var r := Rect2(cx - 150.0, 38.0, 300.0, 40.0)
-	draw_style_box(UiTheme.box(Color(0.06, 0.075, 0.11, 0.86), Color(1, 1, 1, 0.2), 12, 2), r)
+	draw_style_box(UiTheme.box_once(Color(0.06, 0.075, 0.11, 0.86), Color(1, 1, 1, 0.2), 12, 2), r)
 	var col := Color("9be7ff").lerp(Color("ff8a5a"), clampf((absf(w) - 2.0) / 8.0, 0.0, 1.0))
 	_text(r.position + Vector2(12, 26), tr("ветер"), 16, Color(1, 1, 1, 0.8))
 	_text(r.position + Vector2(0, 29), str(absi(w)), 26, col, r.size.x - 14.0, HORIZONTAL_ALIGNMENT_RIGHT)

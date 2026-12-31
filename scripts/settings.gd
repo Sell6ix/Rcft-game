@@ -1,4 +1,4 @@
-extends ColorRect
+extends "res://scripts/backdrop.gd"
 ## Окно «Настройки»: громкость, управление (переназначение клавиш), подсказки.
 
 const C := preload("res://scripts/controls.gd")
@@ -21,6 +21,7 @@ const FPS_STEPS := [0, 30, 60, 120, 144, 240]
 
 func _ready() -> void:
 	color = Color(0.04, 0.05, 0.08, 0.97)
+	super._ready()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
@@ -146,8 +147,7 @@ func _ready() -> void:
 	grid2.add_theme_constant_override("v_separation", 8)
 	gfx.add_child(grid2)
 	gb.call(grid2, "style", func() -> void:
-		var ids: Array = game.GarageScript.STYLES.map(func(e): return e[0])
-		game.set_gfx_style(ids[(ids.find(Profile.gfx_style) + 1) % ids.size()]))
+		game.open_design())
 	gb.call(grid2, "fx", func() -> void: Profile.fx_low = not Profile.fx_low)
 	gb.call(grid2, "shake", func() -> void: Profile.shake_on = not Profile.shake_on)
 	gb.call(grid2, "cb", func() -> void: Profile.colorblind = not Profile.colorblind)
@@ -296,6 +296,10 @@ func open(tab := "") -> void:
 	_fill_mutes()
 
 
+func refresh_style() -> void:
+	_refresh()
+
+
 func _refresh() -> void:
 	_hints_btn.text = tr("Подсказки к режимам: %s") % tr("вкл" if Profile.hints_on else tr("выкл"))
 	if _gfx.is_empty():
@@ -312,7 +316,7 @@ func _refresh() -> void:
 		_gfx["vsync"].text = tr("Верт. синхр.: %s") % on.call(Profile.vsync)
 	for st in game.GarageScript.STYLES:
 		if st[0] == Profile.gfx_style:
-			_gfx["style"].text = tr("Графика: %s") % tr(st[1]).to_lower()
+			_gfx["style"].text = tr("Дизайн: %s") % tr(st[1]).to_lower()
 	_gfx["style"].disabled = game.phase != game.Phase.MENU   # посреди боя карта осталась бы в старом стиле
 	_gfx["fx"].text = tr("Эффекты: %s") % (tr("простые") if Profile.fx_low else tr("полные"))
 	_gfx["shake"].text = tr("Тряска экрана: %s") % on.call(Profile.shake_on)

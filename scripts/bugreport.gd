@@ -21,7 +21,7 @@ func setup() -> void:
 	size = Vector2(1280, 720)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
-	var bg := ColorRect.new()
+	var bg: ColorRect = preload("res://scripts/backdrop.gd").new()
 	bg.color = Color(0.02, 0.03, 0.05, 0.95)
 	bg.size = size
 	add_child(bg)

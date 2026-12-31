@@ -366,7 +366,7 @@ func open() -> void:
 
 
 func _build() -> void:
-	panel = ColorRect.new()
+	panel = preload("res://scripts/backdrop.gd").new()
 	panel.color = Color(0.04, 0.05, 0.08, 0.97)
 	panel.size = Vector2(1280, 720)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -422,7 +422,7 @@ func open_friends() -> void:
 	if panel == null:
 		_build()
 	if _fpanel == null:
-		_fpanel = ColorRect.new()
+		_fpanel = preload("res://scripts/backdrop.gd").new()
 		_fpanel.color = Color(0.04, 0.05, 0.08, 0.98)
 		_fpanel.size = Vector2(1280, 720)
 		_fpanel.mouse_filter = Control.MOUSE_FILTER_STOP

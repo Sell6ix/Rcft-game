@@ -1,5 +1,6 @@
 extends Node
-## Спрайты из art/sprites/<стиль>/. Стиль: pop | cartoon | pixel | neon | classic (простые фигуры без спрайтов).
+## Спрайты из art/sprites/<стиль>/. Стиль: pop | comic | table | cartoon | pixel | neon | classic (простые фигуры без спрайтов).
+## «Комикс» и «Настольная» построены как «Сочная» (Art.pop == true для всех трёх): общая геометрия и код, свои картинки и цвета.
 ## Все функции рисования принимают CanvasItem и рисуют в его локальных координатах.
 
 signal style_changed
@@ -8,11 +9,16 @@ signal ground_changed   # «Сочная»: земля раунда сменил
 const ROOT := "res://art/sprites"
 const ATLAS := "res://art/atlas"
 const SHADOW := Vector2(4, 5)
-const POP_SHADE := Color("2a1836")   # «Сочная»: тени и контуры не чёрные, а тёмно-сливовые
-const POP_FONT := "res://art/fonts/rubik_%s.woff2"
+const FAMILY := ["pop", "comic", "table"]   # стили на общей геометрии «Сочной»
+const FONTS := {"pop": "rubik", "comic": "rubik", "table": "balsamiq"}
+const FONT := "res://art/fonts/%s_%s.woff2"
 const PopWall := preload("res://scripts/pop_wall.gd")
 
 var style := "cartoon"
+var pop := false           # один из трёх новых стилей: крупные формы, земля по раундам, толстый шрифт
+var ink := Color("2a1836")   # контуры и подложки: не чистый чёрный, у каждого стиля свой
+var shade := Color("2a1836", 0.36)   # тень деталей
+var shade_at := SHADOW     # куда и насколько далеко падает тень
 var lite := false           # видеокарта не успевает (main._watch_speed): «Сочная» рисует землю и стены проще
 var manifest: Dictionary = {}
 var _cache: Dictionary = {}
@@ -36,10 +42,15 @@ func enabled() -> bool:
 
 func set_style(s: String) -> void:
 	style = s if (s == "classic" or manifest.has(s)) else "classic"
+	pop = style in FAMILY
+	ink = {"comic": Color("17120f"), "table": Color("2a1408")}.get(style, Color("2a1836"))
+	# «Сочная» — низкое солнце, «Комикс» — сплошная тушь, «Настольная» — лампа над столом
+	shade = {"pop": Color("1d2a4a", 0.4), "comic": Color("17120f", 0.92), "table": Color("1c0c04", 0.45)}.get(style, Color(0, 0, 0, 0.33))
+	shade_at = SHADOW * {"pop": 1.9, "comic": 1.15, "table": 1.5}.get(style, 1.0)
 	_cache.clear()
 	_parts.clear()
 	_queue = manifest.get(style, {}).keys()
-	if style in ["neon", "pop"]:
+	if pop or style == "neon":
 		_queue += manifest["cartoon"].keys().filter(func(k): return not manifest[style].has(k))
 	_set_font()
 	set_process(not _queue.is_empty())
@@ -48,17 +59,24 @@ func set_style(s: String) -> void:
 	style_changed.emit()
 
 
-## «Сочная» пишет толстым скруглённым шрифтом. Букв, которых в нём нет (стрелки, звёздочки), берём из обычного.
+## Новые стили пишут своим толстым шрифтом. Букв, которых в нём нет (стрелки, звёздочки), берём из обычного.
 var _plain_font: Font
-var _pop_font: FontFile
+var _own_fonts := {}
+var title_font: Font   # для крупных надписей: у «Комикса» — плакатный
 
 func _set_font() -> void:
 	if _plain_font == null:
 		_plain_font = ThemeDB.fallback_font
-	if style == "pop" and _pop_font == null:
-		_pop_font = load(POP_FONT % "latin")
-		_pop_font.fallbacks = [load(POP_FONT % "cyrillic"), _plain_font]
-	ThemeDB.fallback_font = _pop_font if style == "pop" else _plain_font
+	ThemeDB.fallback_font = _font(FONTS[style]) if pop else _plain_font
+	title_font = _font("dela") if style == "comic" else ThemeDB.fallback_font
+
+
+func _font(id: String) -> FontFile:
+	if not _own_fonts.has(id):
+		var f: FontFile = load(FONT % [id, "latin"])
+		f.fallbacks = [load(FONT % [id, "cyrillic"]), _plain_font]
+		_own_fonts[id] = f
+	return _own_fonts[id]
 
 
 ## Земля текущего раунда (0 — луг, 1 — каньон, 2 — снег): от неё зависят стены.
@@ -101,8 +119,8 @@ func info(part: String) -> Dictionary:
 func _style_of(part: String) -> String:
 	if style == "classic" and part.get_slice("_", 0) in ["rear", "decal", "deco", "pal", "spal", "sdeco", "srear", "sdecal"]:
 		return "cartoon"
-	if style in ["neon", "pop"] and not manifest[style].has(part):
-		return "cartoon"
+	if (pop or style == "neon") and not manifest[style].has(part):
+		return "pop" if pop and manifest["pop"].has(part) else "cartoon"
 	return style
 
 
@@ -112,7 +130,7 @@ func pattern(skin: String, idx: int) -> Texture2D:
 	if not _cache.has(key):
 		var path := "res://art/patterns/%s_%s.png" % [skin, "ab"[idx]]
 		# у «Сочной» мелкие фигуры крупнее и стоят вокруг башни, иначе их не разглядеть
-		if style == "pop" and ResourceLoader.exists("res://art/patterns/pop_%s_%s.png" % [skin, "ab"[idx]]):
+		if pop and ResourceLoader.exists("res://art/patterns/pop_%s_%s.png" % [skin, "ab"[idx]]):
 			path = "res://art/patterns/pop_%s_%s.png" % [skin, "ab"[idx]]
 		_cache[key] = load(path) if ResourceLoader.exists(path) else null
 	return _cache[key]
@@ -202,9 +220,8 @@ func draw_part(ci: CanvasItem, part: String, pos: Vector2, rot: float, k: float,
 	var s: float = pt[3] * k
 	var pv: Vector2 = pt[4]
 	if shadow and pt[1]:
-		var pop := style == "pop"
-		ci.draw_set_transform(pos + ((SHADOW * 1.35 if pop else SHADOW) * k).rotated(-frame_rot), rot, Vector2(s, s))
-		ci.draw_texture(pt[1], -pv, Color(POP_SHADE, 0.36 * modulate.a) if pop else Color(0, 0, 0, 0.33 * modulate.a))
+		ci.draw_set_transform(pos + (shade_at * k).rotated(-frame_rot), rot, Vector2(s, s))
+		ci.draw_texture(pt[1], -pv, Color(shade, shade.a * modulate.a))
 	ci.draw_set_transform(pos, rot, Vector2(s, s))
 	ci.draw_texture(pt[0], -pv, modulate)
 	if pt[2]:
@@ -292,7 +309,7 @@ const POOL := {"cartoon": ["fff2b0", 0.16], "pixel": ["ffc890", 0.14], "neon": [
 
 ## Поле целиком: пол, пятна света, мелочи на земле и тень у бортов. От seed зависит только вид.
 func draw_ground(ci: CanvasItem, rect: Rect2, n: int, seed: int) -> void:
-	if style == "pop":
+	if pop:
 		_draw_pop_ground(ci, rect, n, seed)
 		return
 	draw_floor(ci, rect, n)
@@ -346,14 +363,30 @@ func _draw_pop_ground(ci: CanvasItem, rect: Rect2, n: int, seed: int) -> void:
 		var side := Vector2(OUTSIDE, rect.size.y)
 		for q in [Rect2(o.position, Vector2(o.size.x, OUTSIDE)), Rect2(o.position.x, rect.end.y, o.size.x, OUTSIDE),
 				Rect2(Vector2(o.position.x, rect.position.y), side), Rect2(Vector2(rect.end.x, rect.position.y), side)]:
-			draw_floor(ci, q, n)
-			ci.draw_rect(q, Color(POP_SHADE, 0.35))
+			if style == "table":
+				_tile(ci, "floor_desk", q)
+			else:
+				draw_floor(ci, q, n)
+				ci.draw_rect(q, Color(ink, 0.35 if style == "pop" else 0.12))
 	draw_floor(ci, rect, n)
+	if style == "comic":
+		_comic_bands(ci, rect, n, rg)
 	if lite:
 		return
 	var area := rect.size.x * rect.size.y
+	if style != "comic":
+		_road(ci, rect, n, rg)
 	var taken: Array = []
-	for i in clampi(int(area / 62000.0), 6, 130):
+	for i in clampi(int(area / 900000.0), 1, 14):
+		var p := rect.position + Vector2(170, 130) + Vector2(rg.randf(), rg.randf()) * (rect.size - Vector2(340, 260))
+		if taken.all(func(q: Vector2) -> bool: return q.distance_to(p) > 420.0):
+			taken.append(p)
+			draw_part(ci, "env_pond%d" % (n + 1), p, rg.randf_range(-0.3, 0.3), rg.randf_range(0.8, 1.1), Color.WHITE, 0.0, false)
+	if style == "table":   # строчка по краю сукна
+		var e := rect.grow(-13.0)
+		for q in [[e.position, Vector2(e.end.x, e.position.y)], [Vector2(e.position.x, e.end.y), e.end], [e.position, Vector2(e.position.x, e.end.y)], [Vector2(e.end.x, e.position.y), e.end]]:
+			ci.draw_dashed_line(q[0], q[1], Color("f3e2b8", 0.8), 2.5, 11.0)
+	for i in clampi(int(area / (62000.0 if style != "pop" else 110000.0)), 4, 130):
 		var p := rect.position + Vector2(90, 80) + Vector2(rg.randf(), rg.randf()) * (rect.size - Vector2(180, 160))
 		var kind := rg.randi_range(1, 3)
 		var k := rg.randf_range(0.75, 1.25)
@@ -365,11 +398,11 @@ func _draw_pop_ground(ci: CanvasItem, rect: Rect2, n: int, seed: int) -> void:
 		var p := rect.position + Vector2(36, 36) + Vector2(rg.randf(), rg.randf()) * (rect.size - Vector2(72, 72))
 		var list: Array = POP_DECO[n]
 		draw_part(ci, list[rg.randi() % list.size()], p, rg.randf_range(-0.2, 0.2), rg.randf_range(0.75, 1.1), Color.WHITE, 0.0, false)
-	for i in 0 if Profile.fx_low else clampi(int(area / 260000.0), 3, 40):
+	for i in 0 if Profile.fx_low or style != "pop" else clampi(int(area / 260000.0), 3, 40):
 		draw_light(ci, rect.position + Vector2(rg.randf(), rg.randf()) * rect.size, rg.randf_range(180, 340), Color(1.0, 0.98, 0.78, 0.2))
 	if not small:
 		return
-	var step := 58.0
+	var step: float = {"pop": 58.0, "comic": 84.0, "table": 150.0}[style]
 	var out := rect.grow(OUTSIDE)
 	var y := out.position.y
 	while y < out.end.y:
@@ -378,14 +411,81 @@ func _draw_pop_ground(ci: CanvasItem, rect: Rect2, n: int, seed: int) -> void:
 			var p := Vector2(x, y) + Vector2(rg.randf_range(-13, 13), rg.randf_range(-13, 13))
 			var k := rg.randf_range(0.85, 1.25)
 			if not rect.grow(30.0).has_point(p):
-				draw_part(ci, "env_tree%d" % (n + 1), p, rg.randf_range(-0.4, 0.4), k, Color.WHITE, 0.0, true, Color(0.8, 0.78, 0.88))
+				var alt := rg.randi() % 3 == 0 and _part("env_tree%db" % (n + 1))[0] != null
+				draw_part(ci, "env_tree%d%s" % [n + 1, "b" if alt else ""], p, rg.randf_range(-0.4, 0.4) if style != "comic" else 0.0, k, Color.WHITE, 0.0, true, Color(0.86, 0.85, 0.92) if style == "pop" else Color.WHITE)
 			x += step
 		y += step
 
 
+func _tile(ci: CanvasItem, part: String, r: Rect2) -> void:
+	var t := tex(part)
+	if t:
+		var s := scale_of(part)
+		ci.draw_set_transform(r.position, 0.0, Vector2(s, s))
+		ci.draw_texture_rect(t, Rect2(Vector2.ZERO, r.size / s), true)
+		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## «Комикс»: поле разбито косыми заливками, как фон в кадре.
+const COMIC_MID := [Color("ffc53d"), Color("ff7a9c"), Color("74cdf7")]
+const COMIC_LOW := [Color("ffab2e"), Color("ef5f8e"), Color("4fb3ee")]
+
+func _comic_bands(ci: CanvasItem, rect: Rect2, n: int, rg: RandomNumberGenerator) -> void:
+	var step := 820.0
+	var y := rect.position.y + rg.randf_range(0.25, 0.4) * minf(step, rect.size.y)
+	var k := 0
+	while y < rect.end.y:
+		var pts := PackedVector2Array()
+		var low := PackedVector2Array()
+		var parts := maxi(3, int(rect.size.x / 480.0))
+		for i in parts + 1:
+			var x := rect.position.x + rect.size.x * i / parts
+			pts.append(Vector2(x, clampf(y + rg.randf_range(-95, 95), rect.position.y, rect.end.y)))
+			low.append(Vector2(x, clampf(y + 240 + rg.randf_range(-70, 70), rect.position.y, rect.end.y)))
+		var bottom := minf(y + step * 0.62, rect.end.y) if y + step * 0.62 < rect.end.y - 60.0 else rect.end.y
+		for q in [[pts, COMIC_MID[n]], [low, COMIC_LOW[n]]]:
+			for i in parts:   # по трапеции на кусок: ломаная с выступами в одну фигуру не всегда триангулируется
+				var a: Vector2 = q[0][i]
+				var b: Vector2 = q[0][i + 1]
+				if a.y < bottom - 1.0 and b.y < bottom - 1.0:
+					ci.draw_colored_polygon(PackedVector2Array([a, b, Vector2(b.x, bottom), Vector2(a.x, bottom)]), q[1])
+		y += step
+		k += 1
+
+
+## Дорога через поле: у «Сочной» грунтовая с колеями, у «Настольной» — мелом по сукну. Только вид, ехать не мешает.
+const ROAD := [["a97842", "e2b777", "efcd94", "c99a5c"], ["a3562e", "d98a50", "eaad6c", "b56a38"], ["8fb8d8", "e6f4fc", "f7fcff", "a9cfe6"]]
+
+func _road(ci: CanvasItem, rect: Rect2, n: int, rg: RandomNumberGenerator) -> void:
+	for j in clampi(int(rect.size.y / 1100.0), 1, 4):
+		var base := rect.position.y + rect.size.y * (j + rg.randf_range(0.35, 0.65)) / clampi(int(rect.size.y / 1100.0), 1, 4)
+		var amp := minf(150.0, rect.size.y * 0.2)
+		var w := rg.randf_range(0.0024, 0.0042)
+		var ph := rg.randf() * TAU
+		var from := rect.position.x if style == "table" else rect.position.x - (OUTSIDE if rect.size.x <= 1700.0 else 0.0)
+		var to := rect.end.x + rect.position.x - from
+		var line := PackedVector2Array()
+		var x := from
+		while x <= to + 0.1:
+			line.append(Vector2(x, base + amp * sin(x * w + ph) + amp * 0.35 * sin(x * w * 2.3 + ph * 2.0)))
+			x += (to - from) / 90.0
+		if style == "table":
+			ci.draw_polyline(line, Color("f3e2b8", 0.13), 84.0)
+			for i in range(0, line.size() - 1, 2):
+				ci.draw_line(line[i], line[i + 1], Color("f3e2b8", 0.6), 2.5)
+			continue
+		var c: Array = ROAD[n]
+		ci.draw_polyline(line, Color(c[0]), 92.0, true)
+		ci.draw_polyline(line, Color(c[1]), 80.0, true)
+		ci.draw_polyline(line, Color(c[2], 0.6), 44.0)
+		for off in [-20.0, 20.0]:
+			for i in range(0, line.size() - 1, 2):
+				ci.draw_line(line[i] + Vector2(0, off), line[i + 1] + Vector2(0, off), Color(c[3]), 4.5)
+
+
 ## Стена: NinePatchRect (поля 8 игровых px) + тень.
 func make_wall(r: Rect2) -> Control:
-	if style == "pop":
+	if pop:
 		var pw: Control = PopWall.new()
 		pw.size = r.size
 		return pw
@@ -459,9 +559,23 @@ const POP_TONES := {
 }
 
 
+## Чем «Комикс» и «Настольная» отличаются от «Сочной»: чёрная тушь и яркие заливки; сукно, мел и дерево.
+const OWN_TONES := {
+	"comic": {"3a3d44": "8f8aa8", "d8443a": "ff3b30", "2f5a33": "ffab2e", "3c6e3f": "ffc53d", "427a45": "ffdf7a", "5a5f6b": "b9b4cf", "3e424b": "17120f",
+		"1d1f24": "17120f", "2d6a34": "17120f", "3f8a45": "19b36b", "6b4a2b": "c9793a", "543820": "17120f", "a9d8ee": "7fe3ff", "2a2f3a": "3b3550",
+		"4a4038": "17120f", "8a7560": "ffffff", "3a3028": "17120f", "5e4e3e": "8f8aa8", "3a4150": "7a4dff", "4d5668": "9a78ff", "48974e": "39c46a",
+		"1d2430": "17120f", "14181f": "17120f", "232935": "17120f", "2a2119": "17120f", "8a6b45": "ff8a00", "9d7c52": "ffb000", "b39163": "ffd400"},
+	"table": {"3a3d44": "6b4a32", "d8443a": "d8432f", "f2f2f2": "fff4dc", "2f5a33": "2f6f58", "3c6e3f": "38795f", "427a45": "3f8a6c", "5a5f6b": "8a6444", "3e424b": "3a241a",
+		"1d1f24": "2a1408", "2d6a34": "3a5a2c", "3f8a45": "5f8c3f", "6b4a2b": "a06f45", "543820": "7a4f2c", "a9d8ee": "9cc4d6", "2a2f3a": "54382a",
+		"6f7685": "a98a63", "9aa3b5": "e9c48e", "4a4038": "2a1408", "8a7560": "e9c48e", "3a3028": "2a1408", "5e4e3e": "a06f45",
+		"3a4150": "8a5a36", "4d5668": "a06f45", "48974e": "45937a", "1d2430": "2a1408", "14181f": "2a1408", "232935": "54382a",
+		"2a2119": "2a1408", "8a6b45": "b98a52", "9d7c52": "d3a469", "b39163": "e9c48e"},
+}
+
+
 func tone(hex: String) -> Color:
-	if style == "pop" and POP_TONES.has(hex):
-		return Color(POP_TONES[hex])
+	if pop and POP_TONES.has(hex):
+		return Color((OWN_TONES.get(style, {}) as Dictionary).get(hex, POP_TONES[hex]))
 	if style == "neon" and NEON_TONES.has(hex):
 		return Color(NEON_TONES[hex])
 	return Color(hex)

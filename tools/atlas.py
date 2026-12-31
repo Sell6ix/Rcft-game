@@ -13,11 +13,11 @@ TAKE = ("hull", "turret", "wagon", "crate", "barrel", "bullet", "shell", "orb", 
 PAD = 2
 WIDTH = 4096   # больше не умеют старые телефоны
 
-for style in ("cartoon", "pixel", "neon", "pop"):
+for style in ("cartoon", "pixel", "neon", "pop", "comic", "table"):
     items = []
     for f in sorted(glob.glob(f"{ROOT}/sprites/{style}/*.png")):
         name = os.path.basename(f)
-        if name.split("_")[0].split(".")[0].rstrip("0123456789") in TAKE + (("env", "wall", "glow", "fx", "coin") if style == "pop" else ()):
+        if name.split("_")[0].split(".")[0].rstrip("0123456789") in TAKE + (("env", "wall", "glow", "fx", "coin") if style in ("pop", "comic", "table") else ()):
             items.append((name, Image.open(f).convert("RGBA"), hashlib.md5(open(f, "rb").read()).hexdigest()))
     items.sort(key=lambda i: (-i[1].height, i[0]))
     x = y = row = 0

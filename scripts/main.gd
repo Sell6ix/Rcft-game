@@ -37,6 +37,8 @@ const LookScript := preload("res://scripts/look.gd")
 const LookWinScript := preload("res://scripts/look_win.gd")
 const WinnersScript := preload("res://scripts/winners.gd")
 const LookFxScript := preload("res://scripts/look_fx.gd")
+const BackdropScript := preload("res://scripts/backdrop.gd")
+const HomeScript := preload("res://scripts/home.gd")
 const ModeMenuScript := preload("res://scripts/mode_menu.gd")
 ## Режимы для карточек меню: название, описание, иконка, цвет, запуск с ботами, запуск в лобби.
 const MENU_MODES := [
@@ -166,7 +168,6 @@ var rng := RandomNumberGenerator.new()
 
 var arena: Node
 var progress: Node
-var progress_btn: Button
 var camera: Camera2D
 var world: Node2D
 var wall_layer: Node2D
@@ -184,6 +185,11 @@ var hurt_overlay: ColorRect
 var ui: Control           # корень интерфейса (масштабируется настройкой «Размер интерфейса»)
 var ui_layer: CanvasLayer
 var menu_panel: Control
+var home: Control             # главный экран (home.gd)
+var modes_panel: Control      # страница выбора режима
+var friends_panel: Control    # «С друзьями»: онлайн, Steam, IP
+var more_panel: Control       # «Ещё»
+var design_pick: Control      # выбор дизайна (design_pick.gd)
 var status_label: Label
 var ip_edit: LineEdit
 var steam_host_btn: Button
@@ -271,12 +277,9 @@ const SKILL_NAMES := ["лёгкие", "обычные", "сложные"]
 var garage_info: Label
 var garage_tokens: Control     # жетоны в углу картинки с танком
 var shop: Node
-var shop_btn: Button
-var _shop_tag: Control
 var garage: Node
 var look_demo := false
 var garage_rows: VBoxContainer
-var profile_label: Label
 var over_label: Label
 var rematch_btn: Button
 var continue_btn: Button
@@ -408,8 +411,14 @@ func _handle_cmdline() -> void:
 	# --test-host=duel|arena:N (ждёт N игроков), --test-join=IP, --shot=путь.png:сек
 	if Invite.plain_start():
 		get_tree().create_timer(1.5).timeout.connect(func() -> void: updater.check())
-	if not Profile.tutorial_done and Invite.plain_start():
-		get_tree().create_timer(0.6).timeout.connect(_offer_tutorial)
+	if Invite.plain_start():   # первый вход: сначала дизайн, потом обучение
+		if not Profile.design_offered:
+			get_tree().create_timer(0.4).timeout.connect(func() -> void:
+				open_design(func() -> void:
+					if not Profile.tutorial_done:
+						_offer_tutorial()))
+		elif not Profile.tutorial_done:
+			get_tree().create_timer(0.6).timeout.connect(_offer_tutorial)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--soak"):
 			# отладка: гоняем все режимы подряд и печатаем число нод/объектов/память между ними
@@ -942,6 +951,16 @@ func _handle_cmdline() -> void:
 		elif a == "--start-tutorial":
 			Profile.persist = false
 			call_deferred("_start_tutorial")
+		elif a == "--open-design":
+			Profile.persist = false
+			get_tree().create_timer(0.4).timeout.connect(open_design)
+		elif a.begins_with("--open="):   # отладка: modes | friends | more | setup
+			var what := a.substr(7)
+			get_tree().create_timer(0.4).timeout.connect(func() -> void:
+				if what == "setup":
+					_open_mode_setup(home_mode())
+				else:
+					get(what + "_panel").visible = true)
 		elif a == "--offer-tutorial":
 			Profile.persist = false
 			get_tree().create_timer(0.6).timeout.connect(_offer_tutorial)
@@ -1187,7 +1206,7 @@ var debug_land := 0   # --land=1|2: начать с другой земли
 
 
 func _draw() -> void:
-	draw_rect(world_rect.grow(2000), Art.POP_SHADE if Art.style == "pop" else Color("0c0e13") if Art.style != "neon" else Color("0a0a20"))
+	draw_rect(world_rect.grow(2000), Art.ink if Art.pop else Color("0c0e13") if Art.style != "neon" else Color("0a0a20"))
 	if Art.enabled():
 		var no: int = maxi(0, (arena.round_no if mode == "arena" else round_num) - 1) + debug_land   # каждый раунд — другая земля
 		Art.draw_ground(self, world_rect, posmod(no, 3), hash(world_rect.size) + no * 7919)
@@ -1717,7 +1736,7 @@ func _fade_hud(delta: float) -> void:
 var _slow := 0.0
 
 func _watch_speed(delta: float) -> void:
-	if Art.lite or Art.style != "pop" or not Profile.fx_low or phase != Phase.FIGHT or not get_window().has_focus():
+	if Art.lite or not Art.pop or not Profile.fx_low or phase != Phase.FIGHT or not get_window().has_focus():
 		_slow = 0.0
 		return
 	var want := 60.0 if Profile.fps_cap <= 0 else minf(60.0, Profile.fps_cap)
@@ -5676,7 +5695,7 @@ func _show_menu(msg: String) -> void:
 ## Окна меню (гараж, редактор, настройки…) — закрыть: игрока позвали в лобби или матч уже начался.
 func close_windows() -> void:
 	var fp: Control = progress._fpanel
-	for w in [garage_panel, shop.panel, editor, market, setup_panel, ip_panel, settings_panel, bugreport, progress.panel, fp, tour._setup, rules._win]:
+	for w in [modes_panel, friends_panel, more_panel, design_pick, garage_panel, shop.panel, editor, market, setup_panel, ip_panel, settings_panel, bugreport, progress.panel, fp, tour._setup, rules._win]:
 		if w != null:
 			w.visible = false
 	if is_instance_valid(offer_panel):
@@ -6043,20 +6062,45 @@ func _bar_button(text: String, w: int, bg: Color, cb: Callable) -> Button:
 
 
 func _style_bar(b: Button, bg: Color) -> void:
-	b.add_theme_color_override("font_color", Color.WHITE)
-	b.add_theme_color_override("font_hover_color", Color.WHITE)
-	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = bg.lightened(0.15) if st == "hover" else (bg.darkened(0.1) if st == "pressed" else (bg.darkened(0.35) if st == "disabled" else bg))
-		sb.border_color = Color(1, 1, 1, 0.5) if st == "hover" else Color(1, 1, 1, 0.22)
-		sb.set_border_width_all(2)
-		sb.set_corner_radius_all(10)
-		sb.content_margin_left = 14
-		sb.content_margin_right = 14
-		sb.shadow_color = Color(0, 0, 0, 0.45)
-		sb.shadow_size = 6
-		sb.shadow_offset = Vector2(0, 4)
-		b.add_theme_stylebox_override(st, sb)
+	UiTheme.bar(b, bg)
+
+
+## Окно главного меню поверх экрана: заголовок и столбик кнопок.
+func _menu_window(panel: Control, caption: String) -> VBoxContainer:
+	panel.visible = false
+	ui.remove_child(panel)
+	menu_panel.add_child(panel)
+	var box := _card_box(panel, 10, 480)
+	var l := _make_label(30)
+	l.text = caption
+	box.add_child(l)
+	return box
+
+
+func _menu_note(text: String) -> Label:
+	var l := _make_label(15)
+	l.text = text
+	l.custom_minimum_size = Vector2(420, 0)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.modulate = Color(1, 1, 1, 0.8)
+	return l
+
+
+## Режим большой кнопки «В бой!»: последний выбранный, у новичка — «Раунды».
+func home_mode() -> int:
+	return clampi(Profile.last_mode, 0, MENU_MODES.size() - 1)
+
+
+func pick_mode(mi: int) -> void:
+	Profile.last_mode = mi
+	Profile.save()
+	modes_panel.visible = false
+	home.refresh()
+
+
+func _play_home() -> void:
+	setup_mode = home_mode()
+	_play_mode_setup()
 
 
 func _make_button(text: String, cb: Callable) -> Button:
@@ -6069,7 +6113,7 @@ func _make_button(text: String, cb: Callable) -> Button:
 
 
 func _overlay(alpha: float) -> ColorRect:
-	var r := ColorRect.new()
+	var r: ColorRect = BackdropScript.new()
 	r.color = Color(0.03, 0.04, 0.06, alpha)
 	r.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ui.add_child(r)
@@ -6141,147 +6185,128 @@ func _build_ui() -> void:
 	ui = Control.new()
 	ui.name = "UiRoot"
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ui.theme = UiTheme.build()
 	ui_layer.add_child(ui)
 	get_viewport().size_changed.connect(_fit_ui_root)
-	var set_ui_font := func() -> void: ui.theme.default_font = ThemeDB.fallback_font if Art.style == "pop" else null
-	Art.style_changed.connect(set_ui_font)
-	set_ui_font.call()
+	var dress := func() -> void:
+		UiTheme.restyle()
+		ui.theme = UiTheme.build()
+		ui.theme.default_font = ThemeDB.fallback_font if Art.pop else null
+	Art.style_changed.connect(dress)
+	dress.call()
 	_fit_ui_root()
 
 	# --- меню ---
 	# --- главное меню: режимы карточками (вариант «Карточки режимов», выбран Иваном) ---
-	menu_panel = _overlay(0.8)
-	var title := Label.new()
-	title.text = "RCFT"
-	title.add_theme_font_size_override("font_size", 56)
-	title.add_theme_color_override("font_outline_color", Color.BLACK)
-	title.add_theme_constant_override("outline_size", 12)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	title.position = Vector2(-300, 2)
-	title.size = Vector2(600, 74)
-	menu_panel.add_child(title)
-	var sub := _make_label(18)
-	sub.text = ControlsScript.kt("выберите режим — сыграть одному с ботами, или с друзьями по интернету")
-	sub.modulate = Color(1, 1, 1, 0.65)
-	sub.position = Vector2(0, 76)
-	sub.size = Vector2(1280, 26)
-	menu_panel.add_child(sub)
+	menu_panel = _overlay(1.0)
 	Profile.fav_modes = ModeMenuScript.clean(Profile.fav_modes, MENU_MODES.size())
+	home = HomeScript.new()
+	menu_panel.add_child(home)
+	home.setup(self)
+	home.play.connect(_play_home)
+	home.modes.connect(func() -> void:
+		menu_modes.refresh(home_mode())
+		modes_panel.visible = true)
+	home.tune.connect(func() -> void: _open_mode_setup(home_mode()))
+	home.friends.connect(func() -> void: friends_panel.visible = true)
+	home.garage.connect(func() -> void: _show_garage())
+	home.shop.connect(func() -> void: shop.open())
+	home.quests.connect(func() -> void: progress.open())
+	home.settings.connect(func() -> void: open_settings())
+	home.more.connect(func() -> void: more_panel.visible = true)
+	# сообщения и «Вернуться в матч» — под танком, над нижним рядом кнопок
+	rejoin_btn = _bar_button("Вернуться в матч", 280, Color("3fae5a"), func() -> void: rejoin.return_to_match())
+	rejoin_btn.tooltip_text = "Ваш танк пока ведёт бот. Карточки и счёт сохранятся."
+	rejoin_btn.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	rejoin_btn.offset_left = -140
+	rejoin_btn.offset_right = 140
+	rejoin_btn.offset_top = -204
+	rejoin_btn.offset_bottom = -150
+	menu_panel.add_child(rejoin_btn)
+	status_label = _make_label(17)
+	status_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	status_label.offset_left = -270
+	status_label.offset_right = 270
+	status_label.offset_top = -146
+	status_label.offset_bottom = -92
+	status_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status_label.add_theme_color_override("font_outline_color", Color("20203f"))
+	status_label.add_theme_constant_override("outline_size", 9)
+	status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu_panel.add_child(status_label)
+
+	# --- страница режимов: нажали карточку — режим выбран, снова главный экран ---
+	modes_panel = _overlay(1.0)
+	modes_panel.visible = false
+	ui.remove_child(modes_panel)
+	menu_panel.add_child(modes_panel)
+	var title := _make_label(38)
+	title.text = "Выберите режим"
+	title.position = Vector2(240, 14)
+	title.size = Vector2(800, 54)
+	modes_panel.add_child(title)
 	menu_modes = ModeMenuScript.new()
-	menu_modes.position = Vector2(20, 108)
-	menu_modes.size = Vector2(1240, 380)
-	menu_panel.add_child(menu_modes)
+	menu_modes.position = Vector2(20, 84)
+	menu_modes.size = Vector2(1240, 530)
+	modes_panel.add_child(menu_modes)
 	menu_modes.setup(self, false)
-	menu_modes.picked.connect(_open_mode_setup)
+	menu_modes.picked.connect(pick_mode)
 	menu_modes.tour_pressed.connect(func() -> void: tour.open_setup(true))
 	menu_modes.roulette_pressed.connect(func() -> void: tour.open_setup(true, true))
-	profile_label = _make_label(16)
-	profile_label.modulate = Color(1, 1, 1, 0.6)
-	profile_label.position = Vector2(0, 494)
-	profile_label.size = Vector2(1280, 24)
-	menu_panel.add_child(profile_label)
-	var mid := HBoxContainer.new()
-	mid.alignment = BoxContainer.ALIGNMENT_CENTER
-	mid.add_theme_constant_override("separation", 10)
-	mid.position = Vector2(0, 522)
-	mid.size = Vector2(1280, 40)
-	menu_panel.add_child(mid)
-	rejoin_btn = _bar_button("Вернуться в матч", 220, Color("3fae5a"), func() -> void: rejoin.return_to_match())
-	rejoin_btn.custom_minimum_size = Vector2(220, 38)
-	rejoin_btn.add_theme_font_size_override("font_size", 16)
-	rejoin_btn.tooltip_text = "Ваш танк пока ведёт бот. Карточки и счёт сохранятся."
-	mid.add_child(rejoin_btn)
-	progress_btn = _bar_button("", 280, Color(0.36, 0.28, 0.12), func() -> void: progress.open())
-	progress_btn.custom_minimum_size = Vector2(280, 38)
-	progress_btn.add_theme_font_size_override("font_size", 16)
-	mid.add_child(progress_btn)
-	var mk := _bar_button("Рынок карт", 160, Color(0.18, 0.3, 0.24), func() -> void: market.open())
-	mk.custom_minimum_size = Vector2(160, 38)
-	mk.add_theme_font_size_override("font_size", 16)
-	mid.add_child(mk)
-	shop_btn = _bar_button("Магазин", 180, Color(0.42, 0.26, 0.1), func() -> void: shop.open())
-	shop_btn.custom_minimum_size = Vector2(180, 38)
-	shop_btn.add_theme_font_size_override("font_size", 16)
-	shop_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_shop_tag = TokenTag.new()
-	_shop_tag.setup(Profile.tokens, 16)
-	shop_btn.add_child(_shop_tag)
-	mid.add_child(shop_btn)
-	refresh_shop_btn()
-	mutator_btn = _bar_button("", 320, Color(0.34, 0.16, 0.36), func() -> void:
-		Profile.mutator_on = not Profile.mutator_on
-		Profile.save()
-		_refresh_mutator_btns())
-	mutator_btn.custom_minimum_size = Vector2(320, 38)
-	mutator_btn.add_theme_font_size_override("font_size", 16)
-	mid.add_child(mutator_btn)
-	status_label = _make_label(16)
-	status_label.position = Vector2(140, 564)
-	status_label.size = Vector2(1000, 44)
-	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	menu_panel.add_child(status_label)
-	var bar := HBoxContainer.new()
-	bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	bar.add_theme_constant_override("separation", 8)
-	bar.position = Vector2(0, 610)
-	bar.size = Vector2(1280, 60)
-	menu_panel.add_child(bar)
-	var online := _bar_button("Играть онлайн", 170, Color("3fae5a"), func() -> void:
+	var mback := _bar_button("Назад", 260, Color(0.2, 0.24, 0.3), func() -> void: modes_panel.visible = false)
+	mback.position = Vector2(510, 644)
+	mback.size = Vector2(260, 60)
+	modes_panel.add_child(mback)
+	UiFit.frame(modes_panel)
+
+	# --- «С друзьями»: все способы играть по сети в одном окне ---
+	friends_panel = _overlay(0.7)
+	var fbox := _menu_window(friends_panel, "Играть с друзьями")
+	var online := _bar_button("Играть онлайн", 420, Color("3fae5a"), func() -> void:
+		friends_panel.visible = false
 		if Net.relay_available():
 			online_view.open()
 		else:
 			_quick_play())
 	online.tooltip_text = "Быстрый матч «Раунды» с другими игроками через Steam.\nЕсли никого нет — сразу играете с ботами, а люди заменяют ботов по ходу игры."
-	bar.add_child(online)
+	fbox.add_child(online)
 	online.visible = Net.relay_available() or not Profile.on_phone()   # Steam на телефоне нет
 	if Net.relay_available():
 		online.tooltip_text = "Играть с кем угодно по интернету: своя комната, вход по коду или открытые игры."
-	steam_host_btn = _bar_button("Steam: лобби с друзьями", 230, Color("ff8a3d"), func() -> void:
+		fbox.add_child(_menu_note("Своя комната, вход по коду друга или открытые игры."))
+	steam_host_btn = _bar_button("Steam: лобби с друзьями", 420, Color("ff8a3d"), func() -> void:
+		friends_panel.visible = false
 		Net.leave()
 		Net.host_steam())
-	bar.add_child(steam_host_btn)
+	fbox.add_child(steam_host_btn)
 	steam_host_btn.visible = not Profile.on_phone()
-	bar.add_child(_bar_button("Игра по IP", 130, Color(0.2, 0.24, 0.3), func() -> void: ip_panel.visible = true))
-	bar.add_child(_bar_button("Гараж", 110, Color(0.2, 0.24, 0.3), _show_garage))
-	bar.add_child(_bar_button("Редактор", 120, Color(0.2, 0.24, 0.3), _open_editor))
-	bar.add_child(_bar_button("Настройки", 130, Color(0.2, 0.24, 0.3), open_settings))
-	bar.add_child(_bar_button("Обучение", 125, Color(0.16, 0.34, 0.4), _start_tutorial))
-	bar.add_child(_bar_button("Выход", 95, Color(0.38, 0.14, 0.12), _quit_game))
-	for bb in bar.get_children():
-		(bb as Button).add_theme_font_size_override("font_size", 17)
-	var help := _make_label(14)
-	help_label = help
-	help.text = "WASD — езда · мышь — прицел · ЛКМ/пробел — огонь · ПКМ/E — способность · R — перезарядка · Shift — ускорение (арена) · Tab — таблица"
-	help.modulate = Color(1, 1, 1, 0.45)
-	help.position = Vector2(0, 674)
-	help.size = Vector2(1280, 20)
-	menu_panel.add_child(help)
-	var ver_lbl := _make_label(14)
-	ver_lbl.text = "Rcft " + Profile.version_text()
-	ver_lbl.modulate = Color(1, 1, 1, 0.5)
-	ver_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	ver_lbl.position = Vector2(880, 8)
-	ver_lbl.size = Vector2(390, 20)
-	menu_panel.add_child(ver_lbl)
-	var bug_btn := Button.new()
-	bug_btn.text = "Сообщить о баге"
-	bug_btn.flat = true
-	bug_btn.position = Vector2(10, 4)
-	bug_btn.add_theme_font_size_override("font_size", 14)
-	bug_btn.modulate = Color(1, 1, 1, 0.6)
-	bug_btn.focus_mode = Control.FOCUS_NONE
-	bug_btn.pressed.connect(func() -> void: bugreport.open())
-	if ControlsScript.touch:
-		bug_btn.custom_minimum_size = Vector2(200, 50)
-		bug_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		bug_btn.add_theme_font_size_override("font_size", 17)
-		mid.position.y = 520.0
-		profile_label.position.y = 490.0
-		status_label.position.y = 572.0
-		status_label.size.y = 36.0
-	menu_panel.add_child(bug_btn)
+	fbox.add_child(_bar_button("Игра по IP", 420, Color("3aa0ff"), func() -> void:
+		friends_panel.visible = false
+		ip_panel.visible = true))
+	fbox.add_child(_menu_note("Для одной домашней сети: один создаёт игру, другой вводит его адрес."))
+	fbox.add_child(_bar_button("Назад", 420, Color(0.2, 0.24, 0.3), func() -> void: friends_panel.visible = false))
+
+	# --- «Ещё» ---
+	more_panel = _overlay(0.7)
+	var mbox := _menu_window(more_panel, "Ещё")
+	var close_more := func(cb: Callable) -> Callable:
+		return func() -> void:
+			more_panel.visible = false
+			cb.call()
+	for spec in [["Обучение", "3aa0ff", _start_tutorial], ["Рынок карт", "3fae5a", func() -> void: market.open()], ["Редактор", "ff8a3d", _open_editor],
+			["Сообщить о баге", "8d5cf0", func() -> void: bugreport.open()]]:
+		mbox.add_child(_bar_button(spec[0], 460, Color(spec[1]), close_more.call(spec[2])))
+	mutator_btn = _bar_button("", 460, Color("c07be0"), func() -> void:
+		Profile.mutator_on = not Profile.mutator_on
+		Profile.save()
+		_refresh_mutator_btns())
+	mutator_btn.add_theme_font_size_override("font_size", 17)
+	mbox.add_child(mutator_btn)
+	mbox.add_child(_bar_button("Выход", 460, Color("d8432f"), _quit_game))
+	mbox.add_child(_bar_button("Назад", 460, Color(0.2, 0.24, 0.3), func() -> void: more_panel.visible = false))
+	help_label = _menu_note("")
+	help_label.visible = not ControlsScript.touch
+	mbox.add_child(help_label)
 	# окно «Игра по IP»
 	ip_panel = _overlay(0.6)
 	ip_panel.visible = false
@@ -6979,17 +7004,11 @@ func _force_pad() -> void:
 
 
 func refresh_shop_btn() -> void:
-	if shop_btn == null:
-		return
-	_shop_tag.amount = Profile.tokens
-	_shop_tag.refresh()
-	_shop_tag.position = Vector2(shop_btn.custom_minimum_size.x - _shop_tag.size.x - 12, 12 if ControlsScript.touch else 7)
+	home.refresh()
 
 
 func refresh_progress_btn() -> void:
-	refresh_shop_btn()
-	if progress_btn:
-		progress_btn.text = tr("Задания дня %d/3 · достижения") % progress.quests_done()
+	home.refresh()
 	_refresh_mutator_btns()
 
 
@@ -7053,12 +7072,22 @@ func _open_editor() -> void:
 
 
 func _refresh_profile_label() -> void:
-	var into := Profile.xp % Profile.XP_PER_LEVEL
-	profile_label.text = tr("%s · уровень профиля %d (%d/%d)") % [Profile.nickname, Profile.level(), into, Profile.XP_PER_LEVEL]
+	home.refresh()
 
 
 func _show_garage() -> void:
 	garage.open()
+
+
+## Выбор дизайна. Первый вход: только три новых; из настроек — и прежние стили тоже.
+func open_design(done := Callable()) -> void:
+	if phase != Phase.MENU:
+		return
+	if design_pick == null:
+		design_pick = load("res://scripts/design_pick.gd").new()
+		design_pick.game = self
+		ui.add_child(design_pick)
+	design_pick.open(done)
 
 
 func set_gfx_style(id: String) -> void:

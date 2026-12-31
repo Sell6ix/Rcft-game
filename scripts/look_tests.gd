@@ -106,7 +106,7 @@ func run() -> void:
 	# общий лист картинок не отстал от самих картинок
 	if FileAccess.file_exists("res://tools/atlas.py"):
 		var stale: Array = []
-		for st in ["cartoon", "pixel", "neon", "pop"]:
+		for st in ["cartoon", "pixel", "neon", "pop", "comic", "table"]:
 			var sheet: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("%s/%s.json" % [Art.ATLAS, st]))
 			for f in sheet:
 				if FileAccess.get_md5("%s/%s/%s" % [Art.ROOT, st, f]) != sheet[f][4]:

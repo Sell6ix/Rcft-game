@@ -29,6 +29,9 @@ var _back_at := -10000
 var _reverse := false
 
 
+## Цвет круглых кнопок в новых стилях.
+const FACE := {"pop": Color("3b4a8c"), "comic": Color("ffffff"), "table": Color("e9c48e")}
+
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -486,13 +489,13 @@ func _stick(kind: String, home: Vector2, v: Vector2, hot: bool) -> void:
 			c = f["from"]
 			on = true
 	var a := 1.0 if on else 0.55
-	draw_circle(c, _r(), Color(0, 0, 0, 0.2 * a) if Art.style != "pop" else Color(Art.POP_SHADE, 0.34 * a))
+	draw_circle(c, _r(), Color(0, 0, 0, 0.2 * a) if not Art.pop else Color(Art.ink, 0.34 * a))
 	draw_arc(c, _r(), 0, TAU, 48, Color(1, 1, 1, 0.45 * a), 3.0, true)
 	if kind == "aim":
 		# за этим кругом — огонь
 		draw_arc(c, _r() * FIRE_AT, 0, TAU, 40, Color(1, 0.45, 0.3, (0.9 if hot else 0.5) * a), 2.0, true)
 	var k := c + v * _r()
-	draw_circle(k, 34.0, Color(1, 0.45, 0.3, 0.75) if hot else Color(1, 1, 1, (0.5 if Art.style != "pop" else 0.85) * a))
+	draw_circle(k, 34.0, Color(1, 0.45, 0.3, 0.75) if hot else Color(1, 1, 1, (0.5 if not Art.pop else 0.85) * a))
 	draw_arc(k, 34.0, 0, TAU, 32, Color(0, 0, 0, 0.5 * a), 2.0, true)
 	if kind == "aim":
 		draw_arc(k, 13.0, 0, TAU, 24, Color(0, 0, 0, 0.6 * a), 3.0, true)
@@ -524,16 +527,18 @@ func _draw_btn(k: String, c: Vector2, r: float, me: Node2D) -> void:
 			var held: Array = game.race.held.get(me.peer_id, [])
 			if not held.is_empty():
 				col = Color(game.race.ITEMS[held[0]][1], 0.95)
-	var pop := Art.style == "pop"
+	var pop := Art.pop
 	if pop:
-		draw_circle(c, r + 3.0, Color(Art.POP_SHADE, 0.75))
-	draw_circle(c, r, Color(0, 0, 0, 0.5 if down else 0.32) if not pop else Color("4a3a78", 0.95 if down else 0.8))
+		if Art.style == "comic":
+			draw_circle(c + Vector2(4, 5), r + 3.0, Art.ink)
+		draw_circle(c, r + (3.0 if Art.style != "comic" else 4.0), Color(Art.ink, 0.75 if Art.style == "pop" else 1.0))
+	draw_circle(c, r, Color(0, 0, 0, 0.5 if down else 0.32) if not pop else Color(FACE[Art.style], 1.0 if down or Art.style != "pop" else 0.8))
 	if down:
 		draw_circle(c, r, Color(ACCENT, 0.3))
 	draw_arc(c, r, 0, TAU, 44, Color(col, col.a * 0.4), 3.0, true)
 	if ready > 0.0:
 		draw_arc(c, r, -PI / 2.0, -PI / 2.0 + TAU * ready, 44, col, 4.0, true)
-	var w := Color(1, 1, 1, 0.9)
+	var w := Color(1, 1, 1, 0.9) if not Art.pop or Art.style == "pop" else Color(Art.ink, 0.95)
 	match k:
 		"pause":
 			draw_rect(Rect2(c + Vector2(-9, -11), Vector2(6, 22)), w)

@@ -89,12 +89,12 @@ func _draw() -> void:
 	var rect := Rect2(Vector2.ZERO, Vector2(220, 300))
 	var mod := Color(0.55, 0.55, 0.55) if disabled and not view_only else Color.WHITE
 	var edge := rect
-	if Art.style == "pop":
+	if Art.pop:
 		edge = Rect2(4, 4, 206, 286)   # сама карточка на картинке, без тени: обводка идёт по её скруглению
 		if selected:
-			outline(self, edge.grow(9), Color("5fe06a"), 9, 29)
+			outline(self, edge.grow(9), Color("5fe06a"), 9, 29 if Art.style != "comic" else 0)
 		elif _hover and not disabled:
-			outline(self, edge.grow(6), Color("ffd84a"), 6, 26)
+			outline(self, edge.grow(6), Color("ffd84a"), 6, 26 if Art.style != "comic" else 0)
 	elif selected:
 		draw_rect(rect.grow(7), Color(0.35, 1.0, 0.4), false, 7.0)
 	elif _hover and not disabled:
@@ -105,8 +105,8 @@ func _draw() -> void:
 		draw_texture_rect(paint, rect, false, Color(card["color"]) * mod)
 	if Cards.is_rare(card_id):
 		# редкая: рамка и подпись — узнаётся не только по цвету
-		if Art.style == "pop":
-			outline(self, edge.grow(-4), RARE_COL * mod, 5, 17)
+		if Art.pop:
+			outline(self, edge.grow(-4), RARE_COL * mod, 5, 17 if Art.style == "pop" else 0 if Art.style == "comic" else 9)
 		else:
 			draw_rect(rect.grow(-3), RARE_COL * mod, false, 5.0)
 		draw_string(ThemeDB.fallback_font, Vector2(10, 262), tr("★ РЕДКАЯ ★"), HORIZONTAL_ALIGNMENT_CENTER, 200, 14, RARE_COL.darkened(0.25) * mod)
@@ -122,8 +122,8 @@ func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	var title: String = tr(str(card["name"]))
 	# поля текста: у «Сочной» рамка толще
-	var tx := 15.0 if Art.style == "pop" else 10.0
-	var tw := 184.0 if Art.style == "pop" else 200.0
+	var tx := 15.0 if Art.pop else 10.0
+	var tw := 184.0 if Art.pop else 200.0
 	var tsize := fit_size([title], tw, 19 if title.length() <= 18 else 16)
 	draw_string(font, Vector2(tx, 157), title, HORIZONTAL_ALIGNMENT_CENTER, tw, tsize, (Color("a8740a") if card_id.begins_with("syn_") else Color(0.1, 0.09, 0.08)) * mod)
 	var lines: PackedStringArray = ControlsScript.kt(Cards.desc(card_id)).split("\n")
@@ -139,4 +139,4 @@ func _draw() -> void:
 		draw_rect(rr, ribbon_col, false, 2.0)
 		draw_string(font, Vector2(8, 3), ribbon, HORIZONTAL_ALIGNMENT_CENTER, 204, fit_size([ribbon], 200.0, 14), ribbon_col)
 	if key_hint != "" and not ControlsScript.pad and not ControlsScript.touch:
-		draw_string(font, Vector2(10, 274 if Art.style == "pop" else 280), tr("клавиша %s") % key_hint, HORIZONTAL_ALIGNMENT_CENTER, 200, 13, Color(0.4, 0.37, 0.33) * mod)
+		draw_string(font, Vector2(10, 274 if Art.pop else 280), tr("клавиша %s") % key_hint, HORIZONTAL_ALIGNMENT_CENTER, 200, 13, Color(0.4, 0.37, 0.33) * mod)

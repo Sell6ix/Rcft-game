@@ -1,4 +1,4 @@
-extends ColorRect
+extends "res://scripts/backdrop.gd"
 ## «Рынок карт»: каталог карт игроков из публичного репозитория игры + обмен кодами.
 ## Каталог — maps/catalog.json в ветке main. Новая карта попадает туда через
 ## «Предложить в каталог» (GitHub issue с кодом → автоматически добавляется в каталог).
@@ -84,6 +84,7 @@ static func save_local(map: Dictionary) -> String:
 
 func _ready() -> void:
 	color = Color(0.03, 0.04, 0.06, 0.95)
+	super._ready()
 	set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	position = Vector2.ZERO
 	size = Vector2(1280, 720)
