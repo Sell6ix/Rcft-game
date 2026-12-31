@@ -102,7 +102,7 @@ func _ready() -> void:
 	Cards.hp_k = 1.0
 
 	var c: Dictionary = RulesScript.clean({"wins": {"duel": 3, "нет": 9, "race": "x"}, "waves": {"coop": 10}, "hp": 5, "off": ["twin", "twin", "мусор", 7]})
-	_check("мусор в профиле отбрасывается", c == {"wins": {"duel": 3}, "time": {}, "waves": {"coop": 10}, "acts": {}, "danger": {}, "laps": {}, "tracks": {}, "pts": {}, "turn": {}, "picks": {}, "zone": {}, "hp": {}, "off": ["twin"]})
+	_check("мусор в профиле отбрасывается", c == {"wins": {"duel": 3}, "fights": {}, "time": {}, "waves": {"coop": 10}, "acts": {}, "danger": {}, "laps": {}, "tracks": {}, "pts": {}, "turn": {}, "picks": {}, "zone": {}, "hp": {}, "off": ["twin"]})
 
 	for g in RulesScript.GROUPS:
 		for key in RulesScript.GROUPS[g]["limits"]:
@@ -119,7 +119,7 @@ func _ready() -> void:
 	rules.host_apply("duel")
 	_check("новый матч — исходный предел и новый номер", rules.lim("wins", 5) == 2 and rules.match_id != id)
 	rules.host_apply("duel", false)
-	_check("обучение и быстрый онлайн — обычные правила", rules.lim("wins", 0) == 5 and Cards.off.is_empty())
+	_check("обучение и быстрый онлайн — обычные правила", rules.lim("wins", 0) == 3 and rules.lim("fights", 0) == 2 and Cards.off.is_empty())
 	rules.forced_limits = {"wins": 3}
 	rules.host_apply("hill")
 	_check("турнир: свой предел, остальное обычное", rules.lim("wins", 0) == 3 and rules.lim("pts", 0) == 20)

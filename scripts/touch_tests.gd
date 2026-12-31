@@ -290,7 +290,9 @@ func _round_cards(part: String) -> void:
 	var no: int = game.round_num
 	if not game.phase == game.Phase.FIGHT:
 		await until(func(): return game.phase == game.Phase.FIGHT, 40.0)
-	game._host_finish_round(game.wins.keys().filter(func(k): return k != game.teams[1])[0])
+	var winner: int = game.wins.keys().filter(func(k): return k != game.teams[1])[0]
+	game.fights[winner] = game.fights_to_win() - 1   # решающий бой раунда
+	game._host_finish_round(winner)
 	if await until(func(): return game.card_screen_open() and game._cs_ready, 8.0):
 		await wait(0.3)
 		await shot(part + "_cards")

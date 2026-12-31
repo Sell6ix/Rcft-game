@@ -12,8 +12,9 @@ const BASE_R := 300.0
 const FLAG_TOUCH := 34.0
 const CAPTURE_R := 80.0
 const BUILD_TIME := 30.0
-const ROUND_TIME := 180.0
-const WIN_ROUNDS := 3
+const BUILD_NEXT := 20.0   # дальше база уже стоит, только достраивают
+const ROUND_TIME := 120.0
+const WIN_ROUNDS := 2
 const START_COINS := 50
 const COINS_ON_MAP := 70
 const KILL_COINS := 8
@@ -115,6 +116,7 @@ func dir_in(t: int) -> Vector2:
 func host_setup(ids: Array, p_solo: bool = false) -> void:
 	on = true
 	round_no = 1
+	rounds_from = 0
 	# команды: «каждый сам» — у каждого танка своя база, иначе люди поровну по двум сторонам
 	game.teams = {}
 	if p_solo:
@@ -256,7 +258,7 @@ func local_start(info: Dictionary) -> void:
 	for sid in src:
 		_add_struct_local(int(sid), src[sid])
 	building = true
-	game.start_countdown(BUILD_TIME)
+	game.start_countdown(BUILD_TIME if round_no == 1 else BUILD_NEXT)
 	if game.autopilot and not multiplayer.is_server():
 		_autopilot_build()
 	if game.siege_ui_test:
@@ -701,7 +703,15 @@ func wins_needed() -> int:
 
 
 func limit_hit() -> bool:
-	return wins_needed() > 0 and team_wins.any(func(x): return int(x) >= wins_needed())
+	return wins_needed() > 0 and (rounds_out() or team_wins.any(func(x): return int(x) >= wins_needed()))
+
+
+var rounds_from := 0   # хост: раунд, после которого считаются раунды до конца матча (сдвигает «Продолжить»)
+
+
+## Раунды кончились: при ничьих «по времени» матч до двух побед тянулся бы без конца, побеждает тот, кто впереди.
+func rounds_out() -> bool:
+	return _round_over and round_no - rounds_from >= maxi(2, team_wins.size() * (wins_needed() - 1) + 1)
 
 
 ## Хост: играем дальше после итогов — новый раунд с теми же базами, монетами и карточками.

@@ -31,11 +31,11 @@ const CANNON := 10
 const TEAM_MODES := [TEAMS, SIEGE, FOOTBALL]
 ## режим -> пределы матча [короткий, обычный] в виде rules.forced_limits (time — минуты)
 const LIMITS := {
-	FFA: [{"wins": 3}, {"wins": 5}],
+	FFA: [{"wins": 2}, {"wins": 3}],
 	ARENA: [{"time": 3}, {"time": 5}],
-	TEAMS: [{"wins": 3}, {"wins": 5}],
-	POLY: [{"time": 4}, {"time": 10}],
-	SIEGE: [{"wins": 1}, {"wins": 3}],
+	TEAMS: [{"wins": 2}, {"wins": 3}],
+	POLY: [{"time": 3}, {"time": 5}],
+	SIEGE: [{"wins": 1}, {"wins": 2}],
 	RACE: [{"wins": 2}, {"wins": 3}],
 	FOOTBALL: [{"wins": 3}, {"wins": 5}],
 	HILL: [{"wins": 2}, {"wins": 3}],

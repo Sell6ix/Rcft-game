@@ -403,7 +403,10 @@ func _between(delta: float) -> void:
 	if _round_t > 2.5 and net != "join" and game.round_next_btn.visible and not game.round_next_btn.disabled:
 		_round_t = 0.0
 		_busy = true
-		await press(game.round_next_btn, "Следующий раунд")
+		if game.arena.limit_hit():
+			await press(game.round_finish_btn, "Итоги матча")
+		else:
+			await press(game.round_next_btn, "Следующий раунд")
 		_busy = false
 
 

@@ -19,7 +19,7 @@ const TANK_FIELDS := ["hp", "shield_left", "ammo", "reload_left", "cooldown_left
 	"burn_left", "poison_left", "poison_pending", "reflect_left", "phoenix_used", "phoenix_left", "stamina", "wagons_lost"]
 ## Что копируем из узлов игры как есть.
 const STATE := {
-	"main": ["round_num", "names", "profiles", "players", "teams", "wins", "stats", "cards_taken", "takeover"],
+	"main": ["round_num", "names", "profiles", "players", "teams", "wins", "fights", "stats", "cards_taken", "takeover"],
 	"recap": ["kills", "deaths", "dmg", "obj"],  # таблица на Tab
 	"arena": ["xp", "level", "score", "kills", "lives", "perm", "bonus_w", "round_wins", "wave", "bosses", "intermission",
 		"time_left", "cur_len", "endless", "played", "zone_active", "zone_center", "zone_r0", "zone_r1", "zone_dur", "zone_t", "meteors", "neutral_count"],

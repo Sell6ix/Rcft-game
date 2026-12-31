@@ -4,7 +4,7 @@ extends Node2D
 ## Режимы: «Дуэль» (раунды 1 на 1) и «Арена» (scripts/arena.gd).
 
 const BOT_ID := -1000  # боты имеют отрицательные id, у игроков id всегда положительные
-const WINS_TO_WIN := 5
+const WINS_TO_WIN := 3
 const MAX_PLAYERS := 3
 const TankScript := preload("res://scripts/tank.gd")
 const BulletScript := preload("res://scripts/bullet.gd")
@@ -144,6 +144,7 @@ var players: Array = []
 var names: Dictionary = {}     # id -> имя (для лобби и подписей)
 var profiles: Dictionary = {}  # id -> {name, color, skin, cards, classes} — профили людей
 var wins: Dictionary = {}
+var fights: Dictionary = {}     # команда -> выигранных боёв в этом раунде, см. fights_to_win()
 var stats: Dictionary = {}
 var cards_taken: Dictionary = {}
 var tanks: Dictionary = {}
@@ -1757,7 +1758,9 @@ func _process(delta: float) -> void:
 			flash_text("В БОЙ!")
 			Sfx.play("round_start", null, -4.0)
 		else:
-			var head := "Арена" if mode == "arena" else tr("Раунд %d") % round_num
+			var head := "Арена" if mode == "arena" else tr("Раунд %d") % round_no()
+			if mode == "duel" and not fights.is_empty():
+				head += tr(" · бой %d") % (1 + int(fights.values().reduce(func(a, b): return a + b, 0)))
 			if mode == "arena" and arena.submode == "trek":
 				head = arena.trek.fight_title() + "\n" + arena.trek.fight_hint()
 			if mode == "arena" and arena.submode == "siege":
@@ -2475,6 +2478,25 @@ func wins_to_win() -> int:
 	return rules.lim("wins", score_mode().wins_needed() if score_mode() else (race.WINS if race.on else WINS_TO_WIN))
 
 
+## Сколько боёв надо выиграть, чтобы взять раунд. Карточку дают только после раунда:
+## бой за боем без остановки идёт живее, чем выбор карточки после каждого.
+func fights_to_win() -> int:
+	if mode != "duel" or tutorial.on or race.on or score_mode() or balance:
+		return 1
+	return maxi(1, rules.lim("fights", 1))
+
+
+## Номер раунда для игрока: round_num считает бои, и ничьи тоже.
+func round_no() -> int:
+	return round_num if fights_to_win() == 1 else 1 + int(wins.values().reduce(func(a, b): return a + b, 0))
+
+
+## Выигранные в этом раунде бои рядом со счётом: « (+1)».
+func fight_marks(t: int) -> String:
+	var n := int(fights.get(t, 0))
+	return " (+%d)" % n if n > 0 else ""
+
+
 ## « (до 5)» или « (без конца)» — для шапки. wins_to_win() == 0 — играем, пока не надоест.
 func goal_short() -> String:
 	var n: int = arena.siege.wins_needed() if mode == "arena" else wins_to_win()
@@ -2499,6 +2521,7 @@ func rpc_duel_init(p_players: Array, p_names: Dictionary, p_teams: Dictionary, p
 	Cards.cannon_cards = cannon.on
 	teams = p_teams
 	wins = {}
+	fights = {}
 	for t in team_ids():
 		wins[t] = 0
 	if "--syn-test" in OS.get_cmdline_user_args():
@@ -2603,7 +2626,7 @@ func team_color(id: int) -> Color:
 
 
 func _host_next_round() -> void:
-	if quick and mode == "duel" and not quick_queue.is_empty():
+	if quick and mode == "duel" and not quick_queue.is_empty() and fights.is_empty():
 		_quick_swap_in()
 	var layout: int = race.host_pick_track(round_num + 1) if race.on else _pick_layout()
 	round_over_sent = false
@@ -4037,13 +4060,19 @@ func _host_finish_round(winner: int) -> void:
 		phase = Phase.ROUND_END
 		balance.call_deferred("on_round", winner)
 		return
+	var done := true   # раунд сыгран; иначе это только бой внутри раунда, и карточек после него нет
 	if winner != -1:
-		wins[winner] += 1
-	_due_winner = winner
-	rpc_round_result.rpc(winner, wins)
+		if fights_to_win() > 1:
+			fights[winner] = int(fights.get(winner, 0)) + 1
+			done = fights[winner] >= fights_to_win()
+		if done:
+			wins[winner] += 1
+			fights = {}
+	_due_winner = winner if done else -1
+	rpc_round_result.rpc(winner, wins, fights)
 	var gen := world_gen
 	var tok := _round_tok
-	var pause := 1.5
+	var pause := 1.5 if done else 1.2
 	if race.on and race.kind == "gp":
 		pause = 4.0   # успеть прочитать таблицу очков
 	elif race.on and race.kind == "tt":
@@ -4055,10 +4084,10 @@ func _host_finish_round(winner: int) -> void:
 		var champ: Array = race.gp_rank()
 		rpc_match_over.rpc(int(teams.get(champ[0], winner)) if not champ.is_empty() else winner)
 		return
-	if winner != -1 and wins_to_win() > 0 and wins[winner] >= wins_to_win():
+	if done and winner != -1 and wins_to_win() > 0 and wins[winner] >= wins_to_win():
 		rpc_match_over.rpc(winner)
 		return
-	if winner == -1:
+	if winner == -1 or not done:
 		_host_next_round()
 		return
 	_host_offer_picks(winner)
@@ -4124,10 +4153,11 @@ func _team_name(t: int) -> String:
 
 
 @rpc("authority", "call_local", "reliable")
-func rpc_round_result(winner: int, w: Dictionary) -> void:
+func rpc_round_result(winner: int, w: Dictionary, f: Dictionary = {}) -> void:
 	if _quick_spectator():
 		return
 	wins = w
+	fights = f
 	phase = Phase.ROUND_END
 	if winner != -1:
 		celebrate(team_members(winner))
@@ -4141,6 +4171,10 @@ func rpc_round_result(winner: int, w: Dictionary) -> void:
 			center_label.text = tr("%s %s раунд") % [n, tr("выигрывают") if team_members(winner).size() > 1 and n != tr("Ваша команда") else tr("выигрывает")]
 		if score_mode():
 			center_label.text = score_mode().result_text(winner)
+		elif int(f.get(winner, 0)) > 0:
+			center_label.text = "Бой за вами!" if team_members(winner).has(multiplayer.get_unique_id()) else tr("Бой выигрывает %s") % n
+			if fights_to_win() - int(f[winner]) == 1:
+				center_label.text = tr(center_label.text) + "\n" + tr("Ещё один такой бой — и раунд")
 	if race.on and race.kind != "":
 		center_label.text = race.round_text(winner)
 	_update_duel_hud()
@@ -4281,7 +4315,7 @@ func rpc_match_over(winner: int) -> void:
 	over_label.text = (tr("%s — победа в матче!\n%s") % [_team_name(winner), score]) if winner != -1 else tr("Ничья!") + "\n" + score
 	var me_won: bool = teams.get(multiplayer.get_unique_id(), -1) == winner
 	Sfx.play("victory" if me_won else "defeat")
-	over_label.text += _match_result(me_won, 15 + wins.get(teams.get(multiplayer.get_unique_id(), 0), 0) * 5 + (30 if me_won else 0), winner != -1)
+	over_label.text += _match_result(me_won, 15 + wins.get(teams.get(multiplayer.get_unique_id(), 0), 0) * 5 * fights_to_win() + (30 if me_won else 0), winner != -1)
 	_set_winners(team_members(winner) if winner != -1 else [])
 	_show_over("wins", int(wins.values().max()))
 	if tour.on:
@@ -4932,7 +4966,7 @@ const OPT_CAPTIONS := {"bots": "Боты", "allies": "Боты-союзники"
 	"format": "Формат", "poly_teams": "Команды", "siege_solo": "Базы", "cannon_turns": "Ходы",
 	"race_kind": "Формат гонки", "race_track": "Трасса"}
 const MODE_NOTES := [
-	"2–3 игрока, боты добирают до 3. Последний выживший берёт раунд, остальные — карточку.",
+	"2–3 игрока, боты добирают до 3. Последний выживший выигрывает бой, проигравшие раунд берут карточку.",
 	"До 6 танков на большой карте. Энергия → уровни → карточки, на 5-м уровне класс.",
 	"Все вместе против волн. Каждая 5-я волна — босс.",
 	"Ровно 2 игрока. Проигравший раунд берёт карточку.",
@@ -5830,13 +5864,13 @@ func _update_duel_hud() -> void:
 	if is_ffa():
 		var parts: Array = []
 		for t in team_ids():
-			parts.append("%s: %d" % [_team_name(t), int(wins.get(t, 0))])
+			parts.append("%s: %d%s" % [_team_name(t), int(wins.get(t, 0)), fight_marks(t)])
 		score_label.text = "   ".join(parts) + _goal_long()
 		cards_left.text = _cards_text(multiplayer.get_unique_id())
 		cards_right.text = ""
 		return
-	score_label.text = football.hud_text() if football.on else "%s  %d  :  %d  %s" % [
-		_team_name(0), wins[0], wins[1], _team_name(1)] + _goal_long()
+	score_label.text = football.hud_text() if football.on else "%s%s  %d  :  %d  %s%s" % [
+		_team_name(0), fight_marks(0), wins[0], wins[1], _team_name(1), fight_marks(1)] + _goal_long()
 	for t in 2:
 		var parts: Array = []
 		for id in team_members(t):
@@ -6927,9 +6961,9 @@ func _build_ui() -> void:
 
 
 const HINTS := {
-	"duel": "Дуэль: ЛКМ — огонь, ПКМ или E — щит. Снаряды отскакивают от стен.\nКто проиграл раунд, берёт карточку-улучшение.",
-	"ffa": "«Раунды»: последний выживший выигрывает раунд, остальные берут карточку.\nКарточки копятся: ищите сочетания со звёздочкой ★.",
-	"teams": "2 на 2: своих не раните. Проигравшая команда берёт карточки.\nКолёсико мыши (G) — метка для напарника.",
+	"duel": "Дуэль: ЛКМ — огонь, ПКМ или E — щит. Снаряды отскакивают от стен.\nДва выигранных боя — раунд. Кто его проиграл, берёт карточку-улучшение.",
+	"ffa": "«Раунды»: последний выживший выигрывает бой, два боя — раунд. Остальные берут карточку.\nКарточки копятся: ищите сочетания со звёздочкой ★.",
+	"teams": "2 на 2: своих не раните. Два выигранных боя — раунд, проигравшие берут карточки.\nКолёсико мыши (G) — метка для напарника.",
 	"ffa_arena": "«Арена»: собирайте жёлтую энергию — за уровни дают карточки (Tab или после гибели).\nНа 5-м уровне — класс танка. Shift — ускорение.",
 	"coop": "«Оборона»: отбивайте волны врагов, красные стрелки показывают, откуда они идут.\nПосле волны — карточка, каждая 5-я волна — босс.",
 	"poly": "«Полигон»: стреляйте по фигурам за опыт. Очков хватит на три характеристики из восьми (клавиши 1–8).\nНа 15, 30 и 45 уровне — новый класс (Tab).",
