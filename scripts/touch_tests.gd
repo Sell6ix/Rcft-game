@@ -124,7 +124,26 @@ func _menus() -> void:
 			keyed.append(c["id"])
 	ok("карточки: описания без клавиш", keyed.is_empty(), str(keyed))
 	ok("меню: касание — мышь", Input.emulate_mouse_from_touch)
-	await tap_on(game.ip_panel.get_parent().find_children("*", "Button", true, false).filter(func(b): return b.text == "Настройки" and b.is_visible_in_tree())[0])
+	# главный экран: выбрать режим, вернуться, настроить
+	await tap_on(game.home.btns["mode"])
+	ok("режимы открылись касанием", game.modes_panel.visible)
+	await wait(0.2)
+	await shot("modes")
+	await tap_on(game.menu_modes.cards[8])
+	ok("режим выбран касанием", not game.modes_panel.visible and game.home_mode() == 8)
+	await tap_on(game.home.btns["tune"])
+	ok("«Настроить матч» открывает окно", game.setup_panel.visible and game.setup_mode == 8)
+	T().go_back()
+	for w in ["friends", "more"]:
+		await tap_on(game.home.btns[w])
+		var pn: Control = game.get(w + "_panel")
+		ok(w + ": открылось", pn.visible)
+		await wait(0.2)
+		await shot(w)
+		T().go_back()
+		await wait(0.1)
+		ok(w + ": «Назад» закрывает", not pn.visible)
+	await tap_on(game.home.btns["settings"])
 	ok("настройки открылись касанием", game.settings_panel.visible)
 	await shot("settings")
 	T().go_back()
@@ -172,6 +191,9 @@ func _screens() -> void:
 	var tip: Control = game.phone_ui._tip
 	var fav: int = Profile.fav_modes.size()
 	# долгое касание
+	await tap_on(game.home.btns["mode"])
+	await wait(0.2)
+	_inside("режимы")
 	var c: Control = game.menu_modes.cards[1]._star
 	await finger(0, center(c), true)
 	ok("долгое касание: подсказка", await until(func(): return tip.visible, 1.5), game.phone_ui._tip_label.text)
@@ -181,6 +203,19 @@ func _screens() -> void:
 	await tap_on(c)
 	ok("короткое касание нажимает", Profile.fav_modes.size() == fav + 1 and not tip.visible)
 	await tap_on(game.menu_modes.cards[1]._star)
+	T().go_back()
+	await wait(0.1)
+	for w in [["friends", game.friends_panel], ["more", game.more_panel], ["design", null]]:
+		if w[0] == "design":
+			game.open_design()
+		else:
+			w[1].visible = true
+		await wait(0.2)
+		_inside(w[0])
+		await shot("s_" + w[0])
+		T().go_back()
+		await wait(0.1)
+		ok(w[0] + ": «Назад» закрывает", T().root == game.menu_panel, str(T().root))
 	# гараж, магазин, рынок, задания, турнир, рулетка
 	for s in [["garage", game._show_garage], ["shop", func(): game.shop.open()], ["market", func(): game.market.open()],
 			["quests", func(): game.progress.open()], ["tour", func(): game.tour.open_setup(true)], ["roulette", func(): game.tour.open_setup(true, true)]]:
@@ -209,7 +244,8 @@ func _screens() -> void:
 	T().go_back()
 	await _editor()
 	# отчёт о баге
-	await tap_on(btn(game.menu_panel, "Сообщить о баге"))
+	await tap_on(game.home.btns["more"])
+	await tap_on(btn(game.more_panel, "Сообщить о баге"))
 	await wait(0.3)
 	ok("отчёт о баге открыт", game.bugreport.visible)
 	_inside("отчёт")
@@ -322,6 +358,8 @@ func _online() -> void:
 	if not Net.relay_test:
 		print("[touch] online: посредник не задан (--relay=), пропуск")
 		return
+	await tap_on(game.home.btns["friends"])
+	await wait(0.2)
 	var btn: Button = game.menu_panel.find_children("*", "Button", true, false).filter(func(b): return b.text == "Играть онлайн" and b.is_visible_in_tree())[0]
 	await tap_on(btn)
 	var v: Control = game.online_view

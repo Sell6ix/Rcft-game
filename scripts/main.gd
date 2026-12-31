@@ -1004,16 +1004,20 @@ func _handle_cmdline() -> void:
 			# отладка: меню → карточка «Арена» → «Боты» дважды → «Играть с ботами» (настоящими кликами)
 			Profile.persist = false
 			get_tree().create_timer(1.0).timeout.connect(func() -> void:
+				await _click_at(_vp_pos(home.btns["mode"]))
 				await _click_at(_vp_pos(menu_modes.cards[8].get_child(0)))   # звёздочка «Футбола»
 				print("[setup] star: favs=%s open=%s chips=%d" % [Profile.fav_modes, setup_panel.visible, menu_modes.chips.get_child_count()])
 				await _click_at(_vp_pos(menu_modes.roulette_btn))
 				print("[setup] roulette: open=%s title=%s" % [tour._setup.visible, tour._setup_title.text])
 				tour._setup.visible = false
 				await _click_at(_vp_pos(menu_modes.chips.get_child(0)))
+				await _click_at(_vp_pos(home.btns["tune"]))
 				await _click_at(_vp_pos(setup_fav_btn))
 				print("[setup] fav from window: %s" % Profile.fav_modes.has(setup_mode))
 				setup_panel.visible = false
+				await _click_at(_vp_pos(home.btns["mode"]))
 				await _click_at(_vp_pos(menu_modes.cards[1]))
+				await _click_at(_vp_pos(home.btns["tune"]))
 				await get_tree().create_timer(0.3).timeout
 				print("[setup] open=%s mode=%d" % [setup_panel.visible, setup_mode])
 				await _click_at(_vp_pos(setup_opts["btns"]["bots"]))
@@ -6162,6 +6166,8 @@ func pick_mode(mi: int) -> void:
 	Profile.save()
 	modes_panel.visible = false
 	home.refresh()
+	if pad_nav:   # с геймпада сразу на «В бой!»
+		pad_nav._memory[menu_panel.get_instance_id()] = home.btns["play"]
 
 
 func _play_home() -> void:
