@@ -613,8 +613,11 @@ func _fire_btn(me: Node2D) -> void:
 	var hand := _manual()
 	var pop := Art.style == "pop"
 	var r := _r()
-	draw_circle(c, r + 3.0, Color(Art.POP_SHADE, 0.7) if pop else Color(0, 0, 0, 0.3))
-	draw_circle(c, r, Color(0.93, 0.33, 0.22, 0.85 if down else 0.6))
+	var to_me := get_global_transform_with_canvas().affine_inverse() * get_viewport().get_canvas_transform()
+	# под кнопку заехал танк — она почти прозрачная, иначе его не видно
+	var see := 0.35 if game.tanks.values().any(func(t): return not t.dead and (to_me * t.position).distance_to(c) < r + 30.0) else 1.0
+	draw_circle(c, r + 3.0, Color(Art.POP_SHADE, 0.7 * see) if pop else Color(0, 0, 0, 0.3 * see))
+	draw_circle(c, r, Color(0.93, 0.33, 0.22, (0.85 if down else 0.6) * see))
 	draw_arc(c, r, 0, TAU, 48, Color(1, 1, 1, 0.85 if down else 0.5), 4.0, true)
 	var k := c + (aim * r * 0.6 if hand else Vector2.ZERO)
 	draw_arc(k, 22.0, 0, TAU, 28, Color.WHITE, 4.0, true)
@@ -622,7 +625,6 @@ func _fire_btn(me: Node2D) -> void:
 	for i in 4:
 		var d := Vector2.RIGHT.rotated(i * PI / 2.0)
 		draw_line(k + d * 15.0, k + d * 32.0, Color.WHITE, 4.0, true)
-	var to_me := get_global_transform_with_canvas().affine_inverse() * get_viewport().get_canvas_transform()
 	if hand:
 		var from: Vector2 = to_me * me.position
 		draw_line(from + aim.normalized() * 40.0, from + aim.normalized() * 190.0, Color(1, 1, 1, 0.45), 5.0, true)
