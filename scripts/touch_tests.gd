@@ -533,7 +533,10 @@ func _auto_aim(part: String) -> void:
 	else:
 		print("[touch] %s: врагов на экране нет" % part)
 	await shot(part + "_auto")
+	await slide(1, home(true) + off + Vector2(0, -45))
+	ok(part + ": палец дрогнул — автоприцел держится", not T()._manual())
 	await slide(1, home(true) + off + Vector2(0, -80))
+	await slide(1, home(true) + off + Vector2(0, -50))
 	await wait(0.1)
 	ok(part + ": повели палец — прицел ручной", t.dead or absf(wrapf(t.turret_angle + PI / 2.0, -PI, PI)) < 0.15, "%.2f" % t.turret_angle)
 	if part == "ffa":
@@ -546,6 +549,10 @@ func _auto_aim(part: String) -> void:
 			ok("ffa: показали на врага — он стал целью", T().target == foes[0] or absf(wrapf((foes[0].position - t.position).angle() - (foes[1].position - t.position).angle(), -PI, PI)) < 0.7, str(T().target))
 	await finger(1, home(true), false)
 	await wait(0.5)
+	await finger(1, home(true) + Vector2(-60, -250), true)
+	await wait(0.15)
+	ok(part + ": касание вдали от кнопки не стреляет", not Input.is_action_pressed("fire"))
+	await finger(1, home(true), false)
 	ok(part + ": отпустили огонь", not Input.is_action_pressed("fire"))
 
 
