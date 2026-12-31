@@ -1,6 +1,8 @@
 extends Control
 ## Управление пальцами (телефон). Живёт первым ребёнком HUD, поэтому меню и окна всегда поверх.
-## Левая половина экрана — стик езды, правая — стик прицела (дотянул до края — огонь), рядом кнопки.
+## Левая половина экрана — стик езды. Справа — кнопка огня: танк сам целится в ближнего врага, который на экране,
+## а если повести палец от места касания, прицел ручной (Profile.aim_auto). Без автоприцела справа стик:
+## дотянул до края — огонь. Стики либо появляются под пальцем, либо стоят на месте (Profile.stick_float).
 ## Стики превращаются в те же действия InputMap, что и клавиатура, поэтому режимам знать о пальцах не нужно.
 ## Во время боя мышь из касаний не делается: кнопки HUD нажимаем сами, иначе второй палец не нажал бы ничего.
 ## На экранах (меню, карточки, пауза) касание снова работает как мышь.
@@ -10,6 +12,11 @@ const C := preload("res://scripts/controls.gd")
 const STICK := 82.0             # радиус стика при размере 100%
 const DEAD := 0.18
 const FIRE_AT := 0.78           # дальше этой доли радиуса — огонь
+const PULL := 0.55              # автоприцел: сдвинул палец дальше этой доли радиуса — целишься сам
+const LEAD := 0.6               # упреждение автоприцела: не полное, чтобы от выстрелов можно было уворачиваться
+const WALLED := 1200.0          # насколько враг за стеной «дальше» врага на виду
+const GRAB := 1.8               # неподвижный стик: на каком расстоянии от центра он ещё ловит палец (в радиусах)
+const TAP_MS := 350             # короткое касание огня или способности ждёт готовности не дольше этого
 const EDGE := 22.0              # отступ от скруглённых углов экрана
 const ACCENT := Color("ffc74d")
 const BACK_TEXTS := ["Назад", "Закрыть", "Готово"]
@@ -26,6 +33,10 @@ var _pressed: Dictionary = {}   # действие -> нажато ли сейч
 var _taps: Dictionary = {}      # действие: короткое касание, ещё не дошедшее до физики
 var _hud_targets: Array = []
 var _back_at := -10000
+var target: Node2D              # автоприцел: в кого целимся
+var _target_at := Vector2.INF   # где он (или мяч, фигура, стена); INF — целиться не в кого
+var _shot_ms := -10000          # короткое касание огня, по которому выстрела ещё не было
+var _shot_ammo := 0
 var _reverse := false
 
 
@@ -51,6 +62,15 @@ func in_battle() -> bool:
 
 func _r() -> float:
 	return STICK * Profile.stick_k
+
+
+func auto_aim() -> bool:
+	return Profile.aim_auto and not _racing() and not game.cannon.on
+
+
+## Палец увели от места касания: прицел ручной.
+func _manual() -> bool:
+	return aim.length() >= PULL
 
 
 func _me() -> Node2D:
@@ -134,10 +154,12 @@ func _layout(fight: bool) -> void:
 		_btns["item"] = [Vector2(w - 280, h - 90), 62.0]
 		_btns["brake"] = [Vector2(w - 96, h - 262), 44.0]
 		return
-	_btns["ability"] = [Vector2(w - 318, h - 84), 54.0]
-	_btns["reload"] = [Vector2(w - 66, h - 318), 38.0]
+	# вокруг правого стика, при любом его размере: щит — самая крупная, под тем же большим пальцем
+	var c := _aim_home()
+	_btns["ability"] = [c + Vector2.from_angle(PI * 0.915) * (_r() + 90.0), 68.0]
+	_btns["reload"] = [Vector2(w - 66, c.y - _r() - 82.0), 38.0]
 	if game.can_boost(me.peer_id) or int(me.st.get("boost_cheap", 0)) > 0 and game.mode == "arena":
-		_btns["boost"] = [Vector2(w - 318, h - 212), 46.0]
+		_btns["boost"] = [c + Vector2.from_angle(-PI * 0.70) * (_r() + 70.0), 46.0]
 
 
 func _move_home() -> Vector2:
@@ -194,7 +216,7 @@ func _down(i: int, screen: Vector2) -> void:
 	var bd := INF
 	for k in _btns:
 		var d: float = p.distance_to(_btns[k][0]) - float(_btns[k][1])
-		if d < 12.0 and d < bd:
+		if d < (22.0 if _btns[k][1] > 60.0 else 12.0) and d < bd:
 			bd = d
 			best = k
 	if best != "":
@@ -225,12 +247,21 @@ func _down(i: int, screen: Vector2) -> void:
 		build_point = _world(screen)
 		return
 	var left := p.x < size.x * 0.45
+	var home := _move_home() if left else _aim_home()
+	if not Profile.stick_float and p.distance_to(home) > _r() * GRAB:
+		return
 	if left and not _has("move"):
-		_fingers[i] = {"kind": "move", "from": _stick_center(p), "at": p}
+		_fingers[i] = {"kind": "move", "from": _stick_center(p) if Profile.stick_float else home, "at": p}
 		_sticks()
 	elif not left and not _racing() and not _has("aim"):
-		_fingers[i] = {"kind": "aim", "from": _stick_center(p), "at": p}
+		# у кнопки огня прицел считается от места касания: попасть в самый центр не нужно
+		_fingers[i] = {"kind": "aim", "from": p if auto_aim() else _stick_center(p) if Profile.stick_float else home, "at": p}
 		_sticks()
+		if auto_aim():
+			_shot_ms = Time.get_ticks_msec()
+			_shot_ammo = _me().ammo if _me() != null else 0
+			if Profile.vibro_on:
+				Input.vibrate_handheld(8)
 
 
 ## Стик появляется под пальцем, но целиком на экране.
@@ -250,7 +281,7 @@ func _drag(i: int, screen: Vector2) -> void:
 			f["at"] = _local(screen)
 			# палец ушёл дальше круга — круг едет за ним, чтобы разворот не требовал тянуть обратно через весь экран
 			var v: Vector2 = f["at"] - f["from"]
-			if v.length() > _r() * 1.25:
+			if Profile.stick_float and v.length() > _r() * 1.25:
 				f["from"] = f["at"] - v.limit_length(_r() * 1.25)
 			_sticks()
 		"aim":
@@ -301,6 +332,9 @@ func release_all() -> void:
 			Input.action_release("cards")
 	_fingers.clear()
 	_taps.clear()
+	_shot_ms = -10000
+	target = null
+	_target_at = Vector2.INF
 	_sticks()
 	cannon_axis = Vector3.ZERO
 	build_point = Vector2.INF
@@ -338,7 +372,7 @@ func _button(k: String, down: bool) -> void:
 				game.arena.siege.tool_vertical = not game.arena.siege.tool_vertical
 		_:
 			if down and TAP.has(k):
-				_taps[TAP[k]] = true
+				_taps[TAP[k]] = Time.get_ticks_msec()
 
 
 func _held(k: String) -> bool:
@@ -372,12 +406,103 @@ func _physics_process(_d: float) -> void:
 	_act("move_back", maxf(0.0, -out.x))
 	_act("turn_right", maxf(0.0, out.y))
 	_act("turn_left", maxf(0.0, -out.y))
-	C.pad_stick = aim
-	_act("fire", 1.0 if aim.length() >= FIRE_AT and not _racing() else 0.0)
+	var now := Time.get_ticks_msec()
+	if auto_aim():
+		_find_target(me)
+		if _manual():
+			C.pad_stick = aim.normalized()
+		elif _target_at != Vector2.INF and me != null:
+			C.pad_stick = (_target_at - me.position).normalized()
+		else:
+			C.pad_stick = move.normalized() if move.length() > DEAD else Vector2.ZERO
+		# выстрел по короткому касанию не теряется, даже если пушка ещё не готова
+		var tapped: bool = now - _shot_ms < TAP_MS and me != null and me.ammo == _shot_ammo
+		_act("fire", 1.0 if _has("aim") or tapped else 0.0)
+	else:
+		C.pad_stick = aim
+		_act("fire", 1.0 if aim.length() >= FIRE_AT and not _racing() else 0.0)
 	_act("boost", 1.0 if _held("boost") or _held("drift") else 0.0)
 	for a in ["ability", "reload"]:
+		if a == "ability" and _taps.has(a) and me != null and not _racing() and me.ability_cd > 0.0 and now - int(_taps[a]) < TAP_MS:
+			_act(a, 0.0)        # нажали чуть раньше, чем щит готов: сработает, как только зарядится
+			continue
 		_act(a, 1.0 if _taps.has(a) else 0.0)
-	_taps.clear()
+		_taps.erase(a)
+
+
+# ---------- Автоприцел ----------
+
+## Ближайший враг на экране, до которого долетит снаряд; если все за стенами — просто ближайший.
+## Дальше экрана не видит: стрелять в тех, кого игрок не видит, было бы нечестно.
+func _find_target(me: Node2D) -> void:
+	var was := target
+	target = null
+	_target_at = Vector2.INF
+	if me == null or me.dead:
+		return
+	var spd := maxf(200.0, float(me.st.get("bullet_speed", 560.0)))
+	if game.football.on and game.mode == "duel":
+		var f: Node = game.football
+		_target_at = f.bpos + f.bvel * me.position.distance_to(f.bpos) / spd * LEAD
+		return
+	var best := INF
+	for id in game.tanks:
+		var t: Node2D = game.tanks[id]
+		if id == me.peer_id or t.dead or game.same_team(id, me.peer_id) or game.arena.boss.untouchable(id) or not _on_screen(t.position):
+			continue
+		var d: float = me.position.distance_to(t.position)
+		if t.protect_left > 0.0 or t.block_left > 0.0:
+			d += 400.0
+		if not _clear(me.position, t.position):
+			d += WALLED
+		if t == was:
+			d -= 260.0 if _has("aim") else 130.0     # держится за цель, пока другой враг не окажется намного ближе
+		if _manual() and absf(wrapf((t.position - me.position).angle() - aim.angle(), -PI, PI)) < 0.35:
+			d -= 5000.0           # игрок показал пальцем на этого: он и останется целью
+		if d < best:
+			best = d
+			target = t
+	if target != null:
+		var vel: Vector2 = target.get_real_velocity() if target.is_local() else target._target_vel
+		_target_at = target.position + vel * me.position.distance_to(target.position) / spd * LEAD
+		if _clear(me.position, target.position):
+			return
+	# врага на виду нет: фигуры «Полигона», чужие стены «Штурма»
+	var near := 620.0
+	if game.mode == "arena" and game.arena.submode in ["poly", "siege"]:
+		var sg: Node = game.arena.siege
+		for pid in game.props:
+			var pr: Node2D = game.props[pid]
+			if not is_instance_valid(pr) or pr.is_queued_for_deletion():
+				continue
+			var at: Vector2 = pr.position
+			if game.arena.submode == "poly":
+				if pid < game.arena.PolyScript.SHAPE_BASE:
+					continue
+			elif not sg.structs.has(pid) or int(sg.structs[pid]["team"]) == int(game.teams.get(me.peer_id, 0)):
+				continue
+			else:
+				at = sg.structs[pid]["pos"]
+			var d2 := me.position.distance_to(at)
+			if d2 < near and _on_screen(at):
+				near = d2
+				target = null
+				_target_at = at
+
+
+func _on_screen(p: Vector2) -> bool:
+	return get_viewport_rect().has_point(get_viewport().get_canvas_transform() * p)
+
+
+func _clear(a: Vector2, b: Vector2) -> bool:
+	return game.world.get_world_2d().direct_space_state.intersect_ray(PhysicsRayQueryParameters2D.create(a, b, 1)).is_empty()
+
+
+## «Телепорт»: автоприцел смотрит на врага, а прыгать надо туда, куда едешь.
+func blink_angle(t: Node2D) -> float:
+	if not auto_aim() or C.pad or _manual():
+		return t.turret_angle
+	return move.angle() if move.length() > DEAD else t.rotation
 
 
 ## Куда показывает стик, туда танк и едет: сам доворачивает корпус, а если показали назад — сдаёт задом.
@@ -473,9 +598,40 @@ func _draw() -> void:
 	if driving:
 		_stick("move", _move_home(), move, false)
 		if not _racing():
-			_stick("aim", _aim_home(), aim, aim.length() >= FIRE_AT)
+			if auto_aim():
+				_fire_btn(me)
+			else:
+				_stick("aim", _aim_home(), aim, aim.length() >= FIRE_AT)
 	for k in _btns:
 		_draw_btn(k, _btns[k][0], _btns[k][1], me)
+
+
+## Автоприцел: кнопка огня стоит на месте, палец на ней можно вести в сторону; на враге — метка, куда целимся.
+func _fire_btn(me: Node2D) -> void:
+	var c := _aim_home()
+	var down := _has("aim")
+	var hand := _manual()
+	var pop := Art.style == "pop"
+	var r := _r()
+	draw_circle(c, r + 3.0, Color(Art.POP_SHADE, 0.7) if pop else Color(0, 0, 0, 0.3))
+	draw_circle(c, r, Color(0.93, 0.33, 0.22, 0.85 if down else 0.6))
+	draw_arc(c, r, 0, TAU, 48, Color(1, 1, 1, 0.85 if down else 0.5), 4.0, true)
+	var k := c + (aim * r * 0.6 if hand else Vector2.ZERO)
+	draw_arc(k, 22.0, 0, TAU, 28, Color.WHITE, 4.0, true)
+	draw_circle(k, 5.0, Color.WHITE)
+	for i in 4:
+		var d := Vector2.RIGHT.rotated(i * PI / 2.0)
+		draw_line(k + d * 15.0, k + d * 32.0, Color.WHITE, 4.0, true)
+	var to_me := get_global_transform_with_canvas().affine_inverse() * get_viewport().get_canvas_transform()
+	if hand:
+		var from: Vector2 = to_me * me.position
+		draw_line(from + aim.normalized() * 40.0, from + aim.normalized() * 190.0, Color(1, 1, 1, 0.45), 5.0, true)
+	elif is_instance_valid(target) and not target.dead:
+		var at: Vector2 = to_me * target.position
+		var tr2: float = target.radius * to_me.get_scale().x + 14.0
+		for i in 4:
+			draw_arc(at, tr2, i * PI / 2.0 + 0.45, (i + 1) * PI / 2.0 - 0.45, 8, Color(0, 0, 0, 0.55), 7.0, true)
+			draw_arc(at, tr2, i * PI / 2.0 + 0.45, (i + 1) * PI / 2.0 - 0.45, 8, Color(1, 0.42, 0.28, 0.95), 4.0, true)
 
 
 func _stick(kind: String, home: Vector2, v: Vector2, hot: bool) -> void:
@@ -554,7 +710,7 @@ func _draw_btn(k: String, c: Vector2, r: float, me: Node2D) -> void:
 			var ab := str(me.st.get("ability", "block"))
 			var ic: Texture2D = Art.icon("ab_" + ab) if Art.enabled() else null
 			if ic:
-				draw_texture_rect(ic, Rect2(c - Vector2(30, 30), Vector2(60, 60)), false, Color(1, 1, 1, 1.0 if ready >= 1.0 else 0.4))
+				draw_texture_rect(ic, Rect2(c - Vector2(38, 38), Vector2(76, 76)), false, Color(1, 1, 1, 1.0 if ready >= 1.0 else 0.4))
 			if me.ability_cd > 0.0:
 				_label(c, c.y + 10.0, "%.0f" % ceilf(me.ability_cd), 28)
 			elif Cards.ABILITIES.has(ab):

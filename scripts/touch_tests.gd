@@ -203,6 +203,13 @@ func _screens() -> void:
 		_inside("настройки %d" % i)
 	game.open_settings("Управление")
 	await wait(0.1)
+	await tap_on(game.settings_panel._gfx["float"])
+	ok("настройки: плавающий джойстик выключается", not Profile.stick_float and game.settings_panel._touch_how.text.contains("на одном месте"))
+	await tap_on(game.settings_panel._gfx["auto"])
+	ok("настройки: прицел вручную", not Profile.aim_auto and game.settings_panel._touch_how.text.contains("красного круга"))
+	await shot("s_settings_touch")
+	Profile.stick_float = true
+	Profile.aim_auto = true
 	await tap_on(game.settings_panel._gfx["stick"])
 	ok("настройки: размер стиков", is_equal_approx(Profile.stick_k, 1.2), str(Profile.stick_k))
 	Profile.stick_k = 1.0
@@ -436,6 +443,9 @@ func _drive_and_fire(part: String) -> void:
 	var dir: Vector2 = ((game.arena.WORLD.get_center() if game.mode == "arena" else Vector2(640, 360)) - p0).normalized()
 	await finger(0, home(false), true)
 	await slide(0, home(false) + dir * 90.0)
+	await _auto_aim(part)
+	Profile.aim_auto = false
+	await wait(0.1)
 	# второй палец одновременно: прицел внутри круга — не стреляем, до края — стреляем
 	await finger(1, home(true), true)
 	await slide(1, home(true) + Vector2(0, -45))
@@ -458,6 +468,57 @@ func _drive_and_fire(part: String) -> void:
 	await finger(1, home(true), false)
 	await wait(0.1)
 	ok(part + ": отпустили — стоит и не стреляет", not Input.is_action_pressed("fire") and Input.get_action_strength("move_fwd") == 0.0)
+	await _fixed_stick(part)
+	Profile.aim_auto = true
+
+
+## Кнопка огня: коснулись в стороне от центра — выстрел, танк целится сам; повели палец — целится игрок.
+func _auto_aim(part: String) -> void:
+	await wait(0.1)
+	var off := Vector2(30, 25)
+	var t: Node2D = me()
+	var ammo0: int = t.ammo
+	await finger(1, home(true) + off, true)
+	ok(part + ": кнопка огня стреляет", await until(func(): return t.dead or t.ammo != ammo0 or t.reload_left > 0.0, 1.5))
+	await wait(0.1)
+	if t.dead:
+		await finger(1, home(true), false)
+		return
+	if T()._target_at != Vector2.INF:
+		ok(part + ": целится сам", absf(wrapf(t.turret_angle - (T()._target_at - t.position).angle(), -PI, PI)) < 0.25, "%s %.2f" % [T()._target_at, t.turret_angle])
+	else:
+		print("[touch] %s: врагов на экране нет" % part)
+	await shot(part + "_auto")
+	await slide(1, home(true) + off + Vector2(0, -80))
+	await wait(0.1)
+	ok(part + ": повели палец — прицел ручной", t.dead or absf(wrapf(t.turret_angle + PI / 2.0, -PI, PI)) < 0.15, "%.2f" % t.turret_angle)
+	if part == "ffa":
+		# целей несколько: показали пальцем на дальнего — целью стал он, и после отпускания танк держится за него
+		var foes: Array = game.tanks.values().filter(func(f): return f != t and not f.dead and T()._on_screen(f.position))
+		foes.sort_custom(func(x, y): return t.position.distance_to(x.position) > t.position.distance_to(y.position))
+		if foes.size() > 1 and not t.dead:
+			await slide(1, home(true) + off + (foes[0].position - t.position).normalized() * 80.0)
+			await wait(0.05)
+			ok("ffa: показали на врага — он стал целью", T().target == foes[0] or absf(wrapf((foes[0].position - t.position).angle() - (foes[1].position - t.position).angle(), -PI, PI)) < 0.7, str(T().target))
+	await finger(1, home(true), false)
+	await wait(0.5)
+	ok(part + ": отпустили огонь", not Input.is_action_pressed("fire"))
+
+
+## Плавающий джойстик выключен: стик не уезжает со своего места, далёкое касание его не трогает.
+func _fixed_stick(part: String) -> void:
+	if me() == null or me().dead:
+		return
+	Profile.stick_float = false
+	await finger(0, home(false) + Vector2(40, 0), true)
+	ok(part + ": неподвижный стик сразу отклонён", T().move.x > 0.3, str(T().move))
+	await slide(0, home(false) + Vector2(0, -260))
+	ok(part + ": неподвижный стик не едет за пальцем", T().move.is_equal_approx(Vector2(0, -1)) and T()._fingers[0]["from"] == T()._move_home(), str(T().move))
+	await finger(0, home(false), false)
+	await finger(0, home(false) + Vector2(60, -330), true)
+	ok(part + ": касание вдали стик не трогает", T().move == Vector2.ZERO)
+	await finger(0, home(false), false)
+	Profile.stick_float = true
 
 
 func _race() -> void:

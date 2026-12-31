@@ -313,6 +313,19 @@ const TOUCH_WORDS := {
 }
 
 
+## Телефон с автоприцелом: поверх TOUCH_WORDS (и по-русски, и по-английски).
+const AUTO_WORDS := [
+	["правый палец — огонь", "красная кнопка — огонь"],
+	["правый — прицел, дотянуть до края — огонь", "красная кнопка — огонь, танк целится сам"],
+	["правый — прицел и огонь", "красная кнопка — огонь"],
+	["Целься правым стиком и дотяни его до края — танк стреляет", "Держи красную кнопку: танк целится сам. Поведи палец в сторону — целишься ты"],
+	["right finger to fire", "the red button to fire"],
+	["right thumb — aim, pull to the edge — fire", "red button — fire, the tank aims itself"],
+	["right thumb — aim and fire", "red button — fire"],
+	["Aim with the right stick and pull it to the edge to fire", "Hold the red button: the tank aims itself. Slide your finger to aim yourself"],
+]
+
+
 ## Перевод подсказки с названиями кнопок под то, чем сейчас играют.
 static func kt(text: String) -> String:
 	var t := str(TranslationServer.translate(text))
@@ -321,4 +334,7 @@ static func kt(text: String) -> String:
 	var words: Dictionary = PAD_WORDS if pad else TOUCH_WORDS
 	for w in words["en" if TranslationServer.get_locale().begins_with("en") else "ru"]:
 		t = t.replace(w[0], w[1])
+	if not pad and Profile.aim_auto:
+		for w in AUTO_WORDS:
+			t = t.replace(w[0], w[1])
 	return t
