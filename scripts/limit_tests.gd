@@ -3,7 +3,7 @@ extends Node
 ## «Продолжить» сохраняет карточки и счёт, хост может закончить матч в любой момент,
 ## итог засчитывается один раз. Код выхода 1, если что-то не сошлось.
 
-const ALL := ["ffa", "duel", "teams", "football", "hill", "cannon", "race", "endless", "draw", "arena", "rounds", "poly", "coop", "trek", "siege", "locked", "table", "livemap", "many", "ram"]
+const ALL := ["fights", "ffa", "duel", "teams", "football", "hill", "cannon", "race", "endless", "draw", "arena", "rounds", "poly", "coop", "trek", "siege", "locked", "table", "livemap", "many", "ram"]
 
 var game: Node
 var only := ""
@@ -111,6 +111,7 @@ func run() -> void:
 	for p in ALL:
 		if only == "" or only.split(",").has(p):
 			Profile.rules = game.rules.clean({})
+			Profile.rules["fights"]["duel"] = 1   # проверки считают раунды; бои внутри раунда — в test_fights
 			Engine.time_scale = 1.0
 			await call("test_" + p)
 			game._back_to_menu("")
@@ -212,6 +213,47 @@ func rounds_match(name: String, group: String, start: Callable, word: String) ->
 	game.host_finish_match()
 	await over()
 	ok(name + ": реванш — новый матч", matches() == m + 2)
+
+
+## Раунд до двух боёв: карточка только после второго, ничья и окончание матча посреди раунда ничего не портят.
+func test_fights() -> void:
+	Profile.rules["fights"].erase("duel")
+	game._start_bot_match()
+	ok("бои: первый", await fight() and game.fights_to_win() == 2 and game.wins_to_win() == 3)
+	var f := foe()
+	var mine: int = game.teams[me()]
+	var next := func(winner: int) -> bool:
+		var no: int = game.round_num
+		game._host_finish_round(winner)
+		var picked := false
+		while not (game.phase == game.Phase.FIGHT and game.round_num > no):
+			picked = picked or game.phase == game.Phase.PICK
+			if picked:
+				return false
+			await get_tree().physics_frame
+		return true
+	ok("бои: после первого карточек нет", await next.call(f) and int(game.wins[f]) == 0 and int(game.fights[f]) == 1 and game.round_no() == 1)
+	ok("бои: выигранный бой в шапке", game.score_label.text.contains("(+1)"), game.score_label.text)
+	ok("бои: ничья не в счёт", await next.call(-1) and int(game.fights[f]) == 1 and game.round_no() == 1)
+	ok("бои: 1:1 — ещё один", await next.call(mine) and int(game.fights[mine]) == 1 and int(game.wins[mine]) == 0)
+	game._host_finish_round(f)
+	await wait(0.3)
+	ok("бои: второй бой — раунд", int(game.wins[f]) == 1 and game.fights.is_empty() and game.round_no() == 2)
+	await pick("бои")
+	await fight()
+	# закончить матч сразу после боя внутри раунда и продолжить: карточек быть не должно
+	game._host_finish_round(f)
+	await wait(0.3)
+	game.host_finish_match()
+	await over()
+	await wait(2.0)
+	game.host_continue()
+	ok("бои: «Продолжить» — следующий бой без карточек", game.phase != game.Phase.PICK and await fight() and int(game.fights.get(f, 0)) == 1 and int(game.wins[f]) == 1)
+	game.wins[f] = 2
+	game._host_finish_round(f)
+	ok("бои: матч до трёх раундов", await over() and int(game.wins[f]) == 3)
+	game._rematch()
+	ok("бои: реванш с нуля", await fight() and game.fights.is_empty() and game.round_no() == 1)
 
 
 func test_ffa() -> void:
@@ -477,11 +519,24 @@ func test_siege() -> void:
 	await wait(5.0)
 	await check_over("штурм закончен после раунда", "Продолжить матч", m + 1)
 	ok("штурм: 1 : 1 — ничья", game.over_label.text.contains("Ничья!"))
+	Profile.rules["wins"].erase("siege")
+	game._start_bot_siege()
+	await fight(90.0)
+	for w in [0, -1, -1]:   # победа и две ничьи по времени: третий раунд — последний
+		ok("штурм: раунд %d — ещё не конец" % s.round_no, not s.limit_hit())
+		s._host_round_end(w, "time")
+		if s.round_no < 3:
+			await wait(5.0)
+			await fight(90.0)
+	ok("штурм: после трёх раундов — итоги", await over() and s.team_wins[0] == 1)
+	game.host_continue()
+	await wait(1.0)
+	ok("штурм: «Продолжить» даёт ещё раунды", s.building and s.round_no == 4 and not s.limit_hit())
 
 
 ## Матч турнира: ни продолжить, ни закончить раньше.
 func test_locked() -> void:
-	game.rules.forced_limits = {"wins": 1}
+	game.rules.forced_limits = {"wins": 1, "fights": 1}
 	game.rules.locked = true
 	game._start_bot_match()
 	await fight()

@@ -4,7 +4,7 @@ extends Node2D
 ## Режимы: «Дуэль» (раунды 1 на 1) и «Арена» (scripts/arena.gd).
 
 const BOT_ID := -1000  # боты имеют отрицательные id, у игроков id всегда положительные
-const WINS_TO_WIN := 5
+const WINS_TO_WIN := 3
 const MAX_PLAYERS := 3
 const TankScript := preload("res://scripts/tank.gd")
 const BulletScript := preload("res://scripts/bullet.gd")
@@ -146,6 +146,7 @@ var players: Array = []
 var names: Dictionary = {}     # id -> имя (для лобби и подписей)
 var profiles: Dictionary = {}  # id -> {name, color, skin, cards, classes} — профили людей
 var wins: Dictionary = {}
+var fights: Dictionary = {}     # команда -> выигранных боёв в этом раунде, см. fights_to_win()
 var stats: Dictionary = {}
 var cards_taken: Dictionary = {}
 var tanks: Dictionary = {}
@@ -257,7 +258,12 @@ var custom_map: Dictionary = {}   # своя карта для раундов (�
 var map_btns: Array = []
 # настройки лобби (решает хост)
 var bot_setting := -1            # -1 — авто (добить до полного состава), иначе ровно столько ботов
-var bot_skill := 1               # 0 лёгкие, 1 обычные, 2 сложные (ИИ считается у хоста)
+## 0 лёгкие, 1 обычные, 2 сложные (ИИ считается у хоста). Выбрали сами или задал тест — подбор «авто» выключается.
+var bot_skill := 1:
+	set(v):
+		bot_skill = v
+		bot_auto = false
+var bot_auto := true             # сложность подбирается под игрока, см. auto_skill()
 var arena_format := 3            # 0 один матч, 1 раунды на время, 2/3/4 раунды на 1/3/5 жизней
 const ARENA_LIVES := [0, 0, 1, 3, 5]
 var lobby_modes: Control      # выбор режима в лобби (mode_menu.gd)
@@ -282,6 +288,7 @@ var look_demo := false
 var garage_rows: VBoxContainer
 var over_label: Label
 var rematch_btn: Button
+var first_btn: Button
 var continue_btn: Button
 var over_wait: Label
 var pause_finish_btn: Button
@@ -1682,6 +1689,7 @@ func begin_mode(p_mode: String, p_players: Array, p_names: Dictionary) -> void:
 	menu_panel.visible = false
 	lobby_panel.visible = false
 	over_panel.visible = false
+	first_btn.visible = false
 	recap_panel.visible = false
 	tour.hide_panel()
 	close_card_screen()
@@ -1769,7 +1777,9 @@ func _process(delta: float) -> void:
 			flash_text("В БОЙ!")
 			Sfx.play("round_start", null, -4.0)
 		else:
-			var head := "Арена" if mode == "arena" else tr("Раунд %d") % round_num
+			var head := "Арена" if mode == "arena" else tr("Раунд %d") % round_no()
+			if mode == "duel" and not fights.is_empty():
+				head += tr(" · бой %d") % (1 + int(fights.values().reduce(func(a, b): return a + b, 0)))
 			if mode == "arena" and arena.submode == "trek":
 				head = arena.trek.fight_title() + "\n" + arena.trek.fight_hint()
 			if mode == "arena" and arena.submode == "siege":
@@ -2335,6 +2345,7 @@ func _start_duel(p_players: Array, p_teams: Dictionary, p_race: bool = false, p_
 	host_sync_mutator(not p_race and p_sub == "" and not tutorial.on)
 	rules.host_apply("race" if p_race else (p_sub.trim_suffix("_salvo") if p_sub != "" else "duel"), not tutorial.on and not quick)
 	rpc_duel_init.rpc(p_players, names, p_teams, p_race, p_sub)
+	auto_skill()
 	_host_next_round()
 
 
@@ -2486,6 +2497,25 @@ func wins_to_win() -> int:
 	return rules.lim("wins", score_mode().wins_needed() if score_mode() else (race.WINS if race.on else WINS_TO_WIN))
 
 
+## Сколько боёв надо выиграть, чтобы взять раунд. Карточку дают только после раунда:
+## бой за боем без остановки идёт живее, чем выбор карточки после каждого.
+func fights_to_win() -> int:
+	if mode != "duel" or tutorial.on or race.on or score_mode() or balance:
+		return 1
+	return maxi(1, rules.lim("fights", 1))
+
+
+## Номер раунда для игрока: round_num считает бои, и ничьи тоже.
+func round_no() -> int:
+	return round_num if fights_to_win() == 1 else 1 + int(wins.values().reduce(func(a, b): return a + b, 0))
+
+
+## Выигранные в этом раунде бои рядом со счётом: « (+1)».
+func fight_marks(t: int) -> String:
+	var n := int(fights.get(t, 0))
+	return " (+%d)" % n if n > 0 else ""
+
+
 ## « (до 5)» или « (без конца)» — для шапки. wins_to_win() == 0 — играем, пока не надоест.
 func goal_short() -> String:
 	var n: int = arena.siege.wins_needed() if mode == "arena" else wins_to_win()
@@ -2510,6 +2540,7 @@ func rpc_duel_init(p_players: Array, p_names: Dictionary, p_teams: Dictionary, p
 	Cards.cannon_cards = cannon.on
 	teams = p_teams
 	wins = {}
+	fights = {}
 	for t in team_ids():
 		wins[t] = 0
 	if "--syn-test" in OS.get_cmdline_user_args():
@@ -2614,7 +2645,7 @@ func team_color(id: int) -> Color:
 
 
 func _host_next_round() -> void:
-	if quick and mode == "duel" and not quick_queue.is_empty():
+	if quick and mode == "duel" and not quick_queue.is_empty() and fights.is_empty():
 		_quick_swap_in()
 	var layout: int = race.host_pick_track(round_num + 1) if race.on else _pick_layout()
 	round_over_sent = false
@@ -2626,8 +2657,10 @@ func _host_next_round() -> void:
 func _pick_layout() -> int:
 	if not debug_layouts.is_empty():
 		return int(debug_layouts[rng.randi_range(0, debug_layouts.size() - 1)])
+	if tutorial.on:
+		return 0   # на картах с точками старта в углах свой танк оказывался под кнопкой «Пропустить обучение»
 	var n := LAYOUTS.size()
-	if live_maps and not tutorial.on:
+	if live_maps:
 		n += LiveMapScript.MAPS.size()
 	return rng.randi_range(0, n - 1)
 
@@ -4046,13 +4079,19 @@ func _host_finish_round(winner: int) -> void:
 		phase = Phase.ROUND_END
 		balance.call_deferred("on_round", winner)
 		return
+	var done := true   # раунд сыгран; иначе это только бой внутри раунда, и карточек после него нет
 	if winner != -1:
-		wins[winner] += 1
-	_due_winner = winner
-	rpc_round_result.rpc(winner, wins)
+		if fights_to_win() > 1:
+			fights[winner] = int(fights.get(winner, 0)) + 1
+			done = fights[winner] >= fights_to_win()
+		if done:
+			wins[winner] += 1
+			fights = {}
+	_due_winner = winner if done else -1
+	rpc_round_result.rpc(winner, wins, fights)
 	var gen := world_gen
 	var tok := _round_tok
-	var pause := 1.5
+	var pause := 1.5 if done else 1.2
 	if race.on and race.kind == "gp":
 		pause = 4.0   # успеть прочитать таблицу очков
 	elif race.on and race.kind == "tt":
@@ -4064,10 +4103,10 @@ func _host_finish_round(winner: int) -> void:
 		var champ: Array = race.gp_rank()
 		rpc_match_over.rpc(int(teams.get(champ[0], winner)) if not champ.is_empty() else winner)
 		return
-	if winner != -1 and wins_to_win() > 0 and wins[winner] >= wins_to_win():
+	if done and winner != -1 and wins_to_win() > 0 and wins[winner] >= wins_to_win():
 		rpc_match_over.rpc(winner)
 		return
-	if winner == -1:
+	if winner == -1 or not done:
 		_host_next_round()
 		return
 	_host_offer_picks(winner)
@@ -4133,10 +4172,11 @@ func _team_name(t: int) -> String:
 
 
 @rpc("authority", "call_local", "reliable")
-func rpc_round_result(winner: int, w: Dictionary) -> void:
+func rpc_round_result(winner: int, w: Dictionary, f: Dictionary = {}) -> void:
 	if _quick_spectator():
 		return
 	wins = w
+	fights = f
 	phase = Phase.ROUND_END
 	if winner != -1:
 		celebrate(team_members(winner))
@@ -4150,6 +4190,10 @@ func rpc_round_result(winner: int, w: Dictionary) -> void:
 			center_label.text = tr("%s %s раунд") % [n, tr("выигрывают") if team_members(winner).size() > 1 and n != tr("Ваша команда") else tr("выигрывает")]
 		if score_mode():
 			center_label.text = score_mode().result_text(winner)
+		elif int(f.get(winner, 0)) > 0:
+			center_label.text = "Бой за вами!" if team_members(winner).has(multiplayer.get_unique_id()) else tr("Бой выигрывает %s") % n
+			if fights_to_win() - int(f[winner]) == 1:
+				center_label.text = tr(center_label.text) + "\n" + tr("Ещё один такой бой — и раунд")
 	if race.on and race.kind != "":
 		center_label.text = race.round_text(winner)
 	_update_duel_hud()
@@ -4253,7 +4297,8 @@ func rpc_match_over(winner: int) -> void:
 	if tutorial.on:
 		center_label.text = ""
 		tutorial.on_match_over()
-		over_label.text = "Обучение пройдено!" + _award_xp(20)
+		over_label.text = tr("Обучение пройдено!") + _award_xp(20)
+		first_btn.visible = true
 		Sfx.play("victory")
 		rematch_btn.visible = false
 		lobby_back_btn.visible = false
@@ -4289,7 +4334,7 @@ func rpc_match_over(winner: int) -> void:
 	over_label.text = (tr("%s — победа в матче!\n%s") % [_team_name(winner), score]) if winner != -1 else tr("Ничья!") + "\n" + score
 	var me_won: bool = teams.get(multiplayer.get_unique_id(), -1) == winner
 	Sfx.play("victory" if me_won else "defeat")
-	over_label.text += _match_result(me_won, 15 + wins.get(teams.get(multiplayer.get_unique_id(), 0), 0) * 5 + (30 if me_won else 0), winner != -1)
+	over_label.text += _match_result(me_won, 15 + wins.get(teams.get(multiplayer.get_unique_id(), 0), 0) * 5 * fights_to_win() + (30 if me_won else 0), winner != -1)
 	_set_winners(team_members(winner) if winner != -1 else [])
 	_show_over("wins", int(wins.values().max()))
 	if tour.on:
@@ -4940,7 +4985,7 @@ const OPT_CAPTIONS := {"bots": "Боты", "allies": "Боты-союзники"
 	"format": "Формат", "poly_teams": "Команды", "siege_solo": "Базы", "cannon_turns": "Ходы",
 	"race_kind": "Формат гонки", "race_track": "Трасса"}
 const MODE_NOTES := [
-	"2–3 игрока, боты добирают до 3. Последний выживший берёт раунд, остальные — карточку.",
+	"2–3 игрока, боты добирают до 3. Последний выживший выигрывает бой, проигравшие раунд берут карточку.",
 	"До 6 танков на большой карте. Энергия → уровни → карточки, на 5-м уровне класс.",
 	"Все вместе против волн. Каждая 5-я волна — босс.",
 	"Ровно 2 игрока. Проигравший раунд берёт карточку.",
@@ -5020,7 +5065,12 @@ func _cycle_opt(key: String, solo: bool) -> void:
 			bot_setting = clampi(bot_setting, 0, 3)
 			bot_setting = (bot_setting + 1) % 4
 		"skill":
-			bot_skill = (bot_skill + 1) % 3
+			if bot_auto:
+				bot_skill = 0
+			elif bot_skill < 2:
+				bot_skill += 1
+			else:
+				bot_auto = true
 		"format":
 			arena_format = (arena_format + 1) % 5
 		"poly_teams":
@@ -5036,6 +5086,22 @@ func _cycle_opt(key: String, solo: bool) -> void:
 		"map":
 			_cycle_map()
 	_refresh_settings()
+
+
+func skill_text() -> String:
+	return tr("авто") if bot_auto else tr(SKILL_NAMES[bot_skill])
+
+
+## Хост, начало матча: «авто» ставит сложность по прошлым матчам этого режима. С друзьями — обычные боты.
+func auto_skill() -> void:
+	if not bot_auto or autotest or not multiplayer.is_server():
+		return
+	bot_skill = progress.bot_level(progress.mode_key()) if _solo_match() else 1
+	bot_auto = true
+
+
+func _solo_match() -> bool:
+	return players.filter(func(id): return int(id) > 0).size() == 1
 
 
 func _opts_for(mi: int, solo: bool) -> Array:
@@ -5071,7 +5137,7 @@ func _refresh_settings() -> void:
 			bots = -1
 		bt["bots"].text = tr("авто") if bots < 0 else (tr("нет") if bots == 0 else str(bots))
 		bt["allies"].text = tr("нет") if bot_setting <= 0 else str(mini(bot_setting, 3))
-		bt["skill"].text = tr(SKILL_NAMES[bot_skill])
+		bt["skill"].text = skill_text()
 		bt["format"].text = [tr("один матч 5 мин"), tr("раунды по 2 мин"), tr("раунды, 1 жизнь"), tr("раунды, 3 жизни"), tr("раунды, 5 жизней")][arena_format]
 		bt["poly_teams"].text = tr("2 команды") if arena.poly_teams else tr("каждый сам")
 		bt["siege_solo"].text = tr("своя база у каждого") if arena.siege_solo else tr("2 команды")
@@ -5817,13 +5883,13 @@ func _update_duel_hud() -> void:
 	if is_ffa():
 		var parts: Array = []
 		for t in team_ids():
-			parts.append("%s: %d" % [_team_name(t), int(wins.get(t, 0))])
+			parts.append("%s: %d%s" % [_team_name(t), int(wins.get(t, 0)), fight_marks(t)])
 		score_label.text = "   ".join(parts) + _goal_long()
 		cards_left.text = _cards_text(multiplayer.get_unique_id())
 		cards_right.text = ""
 		return
-	score_label.text = football.hud_text() if football.on else "%s  %d  :  %d  %s" % [
-		_team_name(0), wins[0], wins[1], _team_name(1)] + _goal_long()
+	score_label.text = football.hud_text() if football.on else "%s%s  %d  :  %d  %s%s" % [
+		_team_name(0), fight_marks(0), wins[0], wins[1], _team_name(1), fight_marks(1)] + _goal_long()
 	for t in 2:
 		var parts: Array = []
 		for id in team_members(t):
@@ -6796,6 +6862,10 @@ func _build_ui() -> void:
 	continue_btn = _make_button("", host_continue)
 	_style_bar(continue_btn, Color("3fae5a"))
 	obox.add_child(continue_btn)
+	first_btn = _make_button("В бой: «Раунды» с ботами", _start_bot_ffa)   # после обучения — сразу играть, а не искать режим в меню
+	_style_bar(first_btn, Color("3fae5a"))
+	first_btn.visible = false
+	obox.add_child(first_btn)
 	rematch_btn = _make_button("Реванш", _rematch)
 	obox.add_child(rematch_btn)
 	obox.add_child(_make_button("Итоги матча", show_recap))
@@ -6916,9 +6986,9 @@ func _build_ui() -> void:
 
 
 const HINTS := {
-	"duel": "Дуэль: ЛКМ — огонь, ПКМ или E — щит. Снаряды отскакивают от стен.\nКто проиграл раунд, берёт карточку-улучшение.",
-	"ffa": "«Раунды»: последний выживший выигрывает раунд, остальные берут карточку.\nКарточки копятся: ищите сочетания со звёздочкой ★.",
-	"teams": "2 на 2: своих не раните. Проигравшая команда берёт карточки.\nКолёсико мыши (G) — метка для напарника.",
+	"duel": "Дуэль: ЛКМ — огонь, ПКМ или E — щит. Снаряды отскакивают от стен.\nДва выигранных боя — раунд. Кто его проиграл, берёт карточку-улучшение.",
+	"ffa": "«Раунды»: последний выживший выигрывает бой, два боя — раунд. Остальные берут карточку.\nКарточки копятся: ищите сочетания со звёздочкой ★.",
+	"teams": "2 на 2: своих не раните. Два выигранных боя — раунд, проигравшие берут карточки.\nКолёсико мыши (G) — метка для напарника.",
 	"ffa_arena": "«Арена»: собирайте жёлтую энергию — за уровни дают карточки (Tab или после гибели).\nНа 5-м уровне — класс танка. Shift — ускорение.",
 	"coop": "«Оборона»: отбивайте волны врагов, красные стрелки показывают, откуда они идут.\nПосле волны — карточка, каждая 5-я волна — босс.",
 	"poly": "«Полигон»: стреляйте по фигурам за опыт. Очков хватит на три характеристики из восьми (клавиши 1–8).\nНа 15, 30 и 45 уровне — новый класс (Tab).",
@@ -7429,8 +7499,16 @@ func show_recap() -> void:
 		table.add_child(rp)
 	var close := _bar_button("Дальше", 260, Color(0.2, 0.24, 0.3), func() -> void: recap_panel.visible = false)
 	close.set_meta("pad_back", true)
-	close.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	recap_box.add_child(close)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	recap_box.add_child(row)
+	# итоги открываются сами и закрывают собой «Реванш»: та же кнопка есть и здесь, чтобы не нажимать дважды
+	if over_panel.visible and rematch_btn.visible and not tour.on:
+		row.add_child(_bar_button("Реванш", 260, Color("3fae5a"), func() -> void:
+			recap_panel.visible = false
+			_rematch()))
+	row.add_child(close)
 	recap_panel.visible = true
 	recap_panel.move_to_front()
 
@@ -7444,13 +7522,7 @@ func _offer_tutorial() -> void:
 		return
 	var ov := _overlay(0.75)
 	offer_panel = ov
-	var box := VBoxContainer.new()
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 16)
-	box.position = Vector2(340, 230)
-	box.size = Vector2(600, 260)
-	UiFit.center(box)
-	ov.add_child(box)
+	var box := _card_box(ov, 16, 700)
 	var t := _make_label(30)
 	t.text = "Впервые в Rcft?"
 	box.add_child(t)
@@ -7465,12 +7537,20 @@ func _offer_tutorial() -> void:
 		ov.queue_free()
 		_start_tutorial())
 	go.custom_minimum_size = Vector2(240, 50)
+	_style_bar(go, Color("3fae5a"))
 	row.add_child(go)
-	var no := _make_button("Пропустить", func() -> void:
+	var skip := func() -> void:
 		ov.queue_free()
 		Profile.tutorial_done = true
-		Profile.save())
-	no.custom_minimum_size = Vector2(200, 50)
+		Profile.save()
+	var fight := _make_button("Сразу в бой", func() -> void:
+		skip.call()
+		_start_bot_ffa())
+	fight.tooltip_text = "«Раунды» с лёгкими ботами"
+	fight.custom_minimum_size = Vector2(200, 50)
+	row.add_child(fight)
+	var no := _make_button("В меню", skip)
+	no.custom_minimum_size = Vector2(140, 50)
 	row.add_child(no)
 
 

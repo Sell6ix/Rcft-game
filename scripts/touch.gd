@@ -528,11 +528,13 @@ func _draw_btn(k: String, c: Vector2, r: float, me: Node2D) -> void:
 			if not held.is_empty():
 				col = Color(game.race.ITEMS[held[0]][1], 0.95)
 	var pop := Art.pop
+	# у края поля танк заезжает прямо под кнопку (на экранах 16:9 там же и появляется): пока он там, кнопка прозрачная
+	var see := 0.3 if game.tank_under(get_global_transform_with_canvas() * Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0).grow(14.0)) else 1.0
 	if pop:
 		if Art.style == "comic":
-			draw_circle(c + Vector2(4, 5), r + 3.0, Art.ink)
-		draw_circle(c, r + (3.0 if Art.style != "comic" else 4.0), Color(Art.ink, 0.75 if Art.style == "pop" else 1.0))
-	draw_circle(c, r, Color(0, 0, 0, 0.5 if down else 0.32) if not pop else Color(FACE[Art.style], 1.0 if down or Art.style != "pop" else 0.8))
+			draw_circle(c + Vector2(4, 5), r + 3.0, Color(Art.ink, see))
+		draw_circle(c, r + (3.0 if Art.style != "comic" else 4.0), Color(Art.ink, (0.75 if Art.style == "pop" else 1.0) * see))
+	draw_circle(c, r, Color(0, 0, 0, (0.5 if down else 0.32) * see) if not pop else Color(FACE[Art.style], (1.0 if down or Art.style != "pop" else 0.8) * see))
 	if down:
 		draw_circle(c, r, Color(ACCENT, 0.3))
 	draw_arc(c, r, 0, TAU, 44, Color(col, col.a * 0.4), 3.0, true)

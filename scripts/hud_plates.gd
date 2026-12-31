@@ -36,7 +36,7 @@ func _process(delta: float) -> void:
 		game.score_label.self_modulate.a = 0.0 if duel else 1.0
 		var now := [Art.style, duel, size]
 		if duel:
-			now += [game.wins.duplicate(), game.wins_to_win()]
+			now += [game.wins.duplicate(), game.wins_to_win(), game.fights.duplicate(), game.fights_to_win()]
 			for t in 2:
 				var ids: Array = game.team_members(t)
 				now += [game._team_name(t), game.tanks[ids[0]].color if not ids.is_empty() and game.tanks.has(ids[0]) else null]
@@ -111,10 +111,16 @@ func _draw_score() -> void:
 			draw_rect(Rect2(r.position.x + 4, 0, r.size.x - 8, 12), Color(1, 1, 1, 0.16))
 		var nx := c.x + side * 27.0
 		_text(f, Vector2(nx - 25, 28), str(int(game.wins[t])), 50, 29, HORIZONTAL_ALIGNMENT_CENTER)
+		var need: int = game.fights_to_win()
+		if need > 1:   # бои, выигранные в этом раунде: полный ряд — раунд взят
+			for i in need:
+				var p := Vector2(nx + (i - (need - 1) / 2.0) * 15.0, 44.0)
+				draw_circle(p, 7.0, Art.ink)
+				draw_circle(p, 5.0, Color("ffd84a") if i < int(game.fights.get(t, 0)) else Color(1, 1, 1, 0.25))
 		_text(f, Vector2(c.x + 56.0, 24) if t == 1 else Vector2(c.x - 56.0 - name_w, 24), title, name_w, 17, HORIZONTAL_ALIGNMENT_LEFT if t == 1 else HORIZONTAL_ALIGNMENT_RIGHT)
 	var goal: int = game.wins_to_win()
 	if goal > 0:
-		_text(f, Vector2(c.x - 100, 55), tr("до %d побед") % goal, 200, 13, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(f, Vector2(c.x - 100, 68 if game.fights_to_win() > 1 else 55), tr("до %d побед") % goal, 200, 13, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _text(f: Font, p: Vector2, s: String, w: float, fs: int, al: HorizontalAlignment) -> void:

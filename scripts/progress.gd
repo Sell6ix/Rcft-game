@@ -225,11 +225,39 @@ func match_end(won: bool, rated: bool = true) -> void:
 	Profile.stats["modes"] = played.size()
 	if rated:
 		_rate_match(won)
+		_tune_bots(key, won)
 	if game.autotest:
 		print("[progress] статистика ", Profile.stats)
 	_check_achievements()
 	_save_in = 0.0
 	Profile.save()
+
+
+# ---------- Сложность ботов «авто» ----------
+## Новичок начинает с лёгких. Две победы подряд — боты сильнее, два поражения подряд — слабее; у каждого режима свой счёт.
+## «Оборона» и «Поход» всегда кончаются гибелью или пройденной картой, поэтому по их итогам сложность не меняется.
+const NEWBIE := 5   # столько матчей игрок считается новичком
+
+
+func bot_level(key: String) -> int:
+	return clampi(int(Profile.bot_lv.get(key, {}).get("lv", 0 if int(Profile.stats.get("match", 0)) < NEWBIE else 1)), 0, 2)
+
+
+func _tune_bots(key: String, won: bool) -> void:
+	if not game.bot_auto or game.autotest or not game.multiplayer.is_server() or not game._solo_match():
+		return
+	if key in ["coop", "trek"] or not game.players.any(func(id): return int(id) < 0):
+		return
+	var was: int = game.bot_skill   # на этой сложности матч и сыгран
+	var run := int(Profile.bot_lv.get(key, {}).get("run", 0))
+	run = maxi(run, 0) + 1 if won else mini(run, 0) - 1
+	var lv := was
+	if absi(run) >= 2:
+		lv = clampi(was + signi(run), 0, 2)
+		run = 0
+	Profile.bot_lv[key] = {"lv": lv, "run": run}
+	if lv != was:
+		_toast(tr("Боты в этом режиме станут сильнее") if lv > was else tr("Боты в этом режиме станут слабее"))
 
 
 ## Поход пройден. Короткий (меньше трёх актов) достижений не даёт.

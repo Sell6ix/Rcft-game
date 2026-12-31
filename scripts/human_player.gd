@@ -392,7 +392,7 @@ func _over(delta: float) -> void:
 			await press(game.lobby_back_btn, "В лобби")
 			await _lobby_start()
 		else:
-			await press(game.rematch_btn, "Реванш")
+			await press(button("Реванш", game.recap_panel) if game.recap_panel.visible else game.rematch_btn, "Реванш")
 		await hands.wait(0.5)
 		_busy = false
 
@@ -403,7 +403,10 @@ func _between(delta: float) -> void:
 	if _round_t > 2.5 and net != "join" and game.round_next_btn.visible and not game.round_next_btn.disabled:
 		_round_t = 0.0
 		_busy = true
-		await press(game.round_next_btn, "Следующий раунд")
+		if game.arena.limit_hit():
+			await press(game.round_finish_btn, "Итоги матча")
+		else:
+			await press(game.round_next_btn, "Следующий раунд")
 		_busy = false
 
 
