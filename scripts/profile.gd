@@ -127,6 +127,7 @@ var quests: Array = []           # задания дня: [{id, goal, progress, 
 var quest_day := ""
 var reroll_day := ""
 var persist := true
+var bot_lv := {}               # сложность ботов «авто»: режим -> {lv, run}, см. progress.gd
 var tour := {}                 # настройки турнира, см. tournament.gd
 var roulette := {}             # настройки рулетки режимов, там же
 var fav_modes: Array = []       # любимые режимы (номера main.MENU_MODES), в порядке добавления
@@ -187,6 +188,7 @@ func _ready() -> void:
 		quests = cfg.get_value("q", "quests", [])
 		quest_day = cfg.get_value("q", "quest_day", "")
 		reroll_day = cfg.get_value("q", "reroll_day", "")
+		bot_lv = cfg.get_value("q", "bot_lv", {})
 		tour = load("res://scripts/tournament.gd").clean_cfg(cfg.get_value("s", "tour", {}))
 		roulette = load("res://scripts/tournament.gd").clean_cfg(cfg.get_value("s", "roulette", {}), true)
 		fav_modes = cfg.get_value("s", "fav_modes", [])   # чистит main: там известно, сколько режимов
@@ -265,6 +267,7 @@ func save() -> void:
 	cfg.set_value("q", "quests", quests)
 	cfg.set_value("q", "quest_day", quest_day)
 	cfg.set_value("q", "reroll_day", reroll_day)
+	cfg.set_value("q", "bot_lv", bot_lv)
 	cfg.set_value("n", "uid", uid)
 	cfg.set_value("n", "last_match", last_match)
 	cfg.set_value("n", "link_exe", link_exe)

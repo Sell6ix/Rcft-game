@@ -901,7 +901,7 @@ func _refresh_setup() -> void:
 	_tiles["short"].text = "короткие" if c["short"] else "обычные"
 	_tiles["shuffle"].text = "случайный" if c["shuffle"] else "по списку"
 	_tiles["fill"].text = tr("без ботов") if c["fill"] == 0 else tr("до %d, с ботами") % c["fill"]
-	_tiles["skill"].text = game.SKILL_NAMES[game.bot_skill]
+	_tiles["skill"].text = game.skill_text()
 	if _setup_roul:
 		_note.text = "Нажмите на карточку, чтобы убрать режим из рулетки. Пока не выпали все, ни один не повторится. Закончить можно после любого матча. В командных режимах пустые места занимают боты-помощники."
 	else:

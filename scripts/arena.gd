@@ -152,6 +152,7 @@ func host_start(humans: Array, p_sub: String, bot_n: int = -1) -> void:
 		siege.game = game
 		siege.host_setup(ids, siege_solo)
 	_host_launch(ids, names, p_sub)
+	game.auto_skill()
 
 
 func _host_launch(ids: Array, names: Dictionary, p_sub: String) -> void:

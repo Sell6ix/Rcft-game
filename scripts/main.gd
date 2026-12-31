@@ -251,7 +251,12 @@ var custom_map: Dictionary = {}   # своя карта для раундов (�
 var map_btns: Array = []
 # настройки лобби (решает хост)
 var bot_setting := -1            # -1 — авто (добить до полного состава), иначе ровно столько ботов
-var bot_skill := 1               # 0 лёгкие, 1 обычные, 2 сложные (ИИ считается у хоста)
+## 0 лёгкие, 1 обычные, 2 сложные (ИИ считается у хоста). Выбрали сами или задал тест — подбор «авто» выключается.
+var bot_skill := 1:
+	set(v):
+		bot_skill = v
+		bot_auto = false
+var bot_auto := true             # сложность подбирается под игрока, см. auto_skill()
 var arena_format := 3            # 0 один матч, 1 раунды на время, 2/3/4 раунды на 1/3/5 жизней
 const ARENA_LIVES := [0, 0, 1, 3, 5]
 var lobby_modes: Control      # выбор режима в лобби (mode_menu.gd)
@@ -279,6 +284,7 @@ var garage_rows: VBoxContainer
 var profile_label: Label
 var over_label: Label
 var rematch_btn: Button
+var first_btn: Button
 var continue_btn: Button
 var over_wait: Label
 var pause_finish_btn: Button
@@ -1663,6 +1669,7 @@ func begin_mode(p_mode: String, p_players: Array, p_names: Dictionary) -> void:
 	menu_panel.visible = false
 	lobby_panel.visible = false
 	over_panel.visible = false
+	first_btn.visible = false
 	recap_panel.visible = false
 	tour.hide_panel()
 	close_card_screen()
@@ -2316,6 +2323,7 @@ func _start_duel(p_players: Array, p_teams: Dictionary, p_race: bool = false, p_
 	host_sync_mutator(not p_race and p_sub == "" and not tutorial.on)
 	rules.host_apply("race" if p_race else (p_sub.trim_suffix("_salvo") if p_sub != "" else "duel"), not tutorial.on and not quick)
 	rpc_duel_init.rpc(p_players, names, p_teams, p_race, p_sub)
+	auto_skill()
 	_host_next_round()
 
 
@@ -2607,8 +2615,10 @@ func _host_next_round() -> void:
 func _pick_layout() -> int:
 	if not debug_layouts.is_empty():
 		return int(debug_layouts[rng.randi_range(0, debug_layouts.size() - 1)])
+	if tutorial.on:
+		return 0   # на картах с точками старта в углах свой танк оказывался под кнопкой «Пропустить обучение»
 	var n := LAYOUTS.size()
-	if live_maps and not tutorial.on:
+	if live_maps:
 		n += LiveMapScript.MAPS.size()
 	return rng.randi_range(0, n - 1)
 
@@ -4234,7 +4244,8 @@ func rpc_match_over(winner: int) -> void:
 	if tutorial.on:
 		center_label.text = ""
 		tutorial.on_match_over()
-		over_label.text = "Обучение пройдено!" + _award_xp(20)
+		over_label.text = tr("Обучение пройдено!") + _award_xp(20)
+		first_btn.visible = true
 		Sfx.play("victory")
 		rematch_btn.visible = false
 		lobby_back_btn.visible = false
@@ -5001,7 +5012,12 @@ func _cycle_opt(key: String, solo: bool) -> void:
 			bot_setting = clampi(bot_setting, 0, 3)
 			bot_setting = (bot_setting + 1) % 4
 		"skill":
-			bot_skill = (bot_skill + 1) % 3
+			if bot_auto:
+				bot_skill = 0
+			elif bot_skill < 2:
+				bot_skill += 1
+			else:
+				bot_auto = true
 		"format":
 			arena_format = (arena_format + 1) % 5
 		"poly_teams":
@@ -5017,6 +5033,22 @@ func _cycle_opt(key: String, solo: bool) -> void:
 		"map":
 			_cycle_map()
 	_refresh_settings()
+
+
+func skill_text() -> String:
+	return tr("авто") if bot_auto else tr(SKILL_NAMES[bot_skill])
+
+
+## Хост, начало матча: «авто» ставит сложность по прошлым матчам этого режима. С друзьями — обычные боты.
+func auto_skill() -> void:
+	if not bot_auto or autotest or not multiplayer.is_server():
+		return
+	bot_skill = progress.bot_level(progress.mode_key()) if _solo_match() else 1
+	bot_auto = true
+
+
+func _solo_match() -> bool:
+	return players.filter(func(id): return int(id) > 0).size() == 1
 
 
 func _opts_for(mi: int, solo: bool) -> Array:
@@ -5052,7 +5084,7 @@ func _refresh_settings() -> void:
 			bots = -1
 		bt["bots"].text = tr("авто") if bots < 0 else (tr("нет") if bots == 0 else str(bots))
 		bt["allies"].text = tr("нет") if bot_setting <= 0 else str(mini(bot_setting, 3))
-		bt["skill"].text = tr(SKILL_NAMES[bot_skill])
+		bt["skill"].text = skill_text()
 		bt["format"].text = [tr("один матч 5 мин"), tr("раунды по 2 мин"), tr("раунды, 1 жизнь"), tr("раунды, 3 жизни"), tr("раунды, 5 жизней")][arena_format]
 		bt["poly_teams"].text = tr("2 команды") if arena.poly_teams else tr("каждый сам")
 		bt["siege_solo"].text = tr("своя база у каждого") if arena.siege_solo else tr("2 команды")
@@ -6771,6 +6803,10 @@ func _build_ui() -> void:
 	continue_btn = _make_button("", host_continue)
 	_style_bar(continue_btn, Color("3fae5a"))
 	obox.add_child(continue_btn)
+	first_btn = _make_button("В бой: «Раунды» с ботами", _start_bot_ffa)   # после обучения — сразу играть, а не искать режим в меню
+	_style_bar(first_btn, Color("3fae5a"))
+	first_btn.visible = false
+	obox.add_child(first_btn)
 	rematch_btn = _make_button("Реванш", _rematch)
 	obox.add_child(rematch_btn)
 	obox.add_child(_make_button("Итоги матча", show_recap))
@@ -7400,8 +7436,16 @@ func show_recap() -> void:
 		table.add_child(rp)
 	var close := _bar_button("Дальше", 260, Color(0.2, 0.24, 0.3), func() -> void: recap_panel.visible = false)
 	close.set_meta("pad_back", true)
-	close.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	recap_box.add_child(close)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	recap_box.add_child(row)
+	# итоги открываются сами и закрывают собой «Реванш»: та же кнопка есть и здесь, чтобы не нажимать дважды
+	if over_panel.visible and rematch_btn.visible and not tour.on:
+		row.add_child(_bar_button("Реванш", 260, Color("3fae5a"), func() -> void:
+			recap_panel.visible = false
+			_rematch()))
+	row.add_child(close)
 	recap_panel.visible = true
 	recap_panel.move_to_front()
 
@@ -7436,12 +7480,20 @@ func _offer_tutorial() -> void:
 		ov.queue_free()
 		_start_tutorial())
 	go.custom_minimum_size = Vector2(240, 50)
+	_style_bar(go, Color("3fae5a"))
 	row.add_child(go)
-	var no := _make_button("Пропустить", func() -> void:
+	var skip := func() -> void:
 		ov.queue_free()
 		Profile.tutorial_done = true
-		Profile.save())
-	no.custom_minimum_size = Vector2(200, 50)
+		Profile.save()
+	var fight := _make_button("Сразу в бой", func() -> void:
+		skip.call()
+		_start_bot_ffa())
+	fight.tooltip_text = "«Раунды» с лёгкими ботами"
+	fight.custom_minimum_size = Vector2(200, 50)
+	row.add_child(fight)
+	var no := _make_button("В меню", skip)
+	no.custom_minimum_size = Vector2(140, 50)
 	row.add_child(no)
 
 

@@ -392,7 +392,7 @@ func _over(delta: float) -> void:
 			await press(game.lobby_back_btn, "В лобби")
 			await _lobby_start()
 		else:
-			await press(game.rematch_btn, "Реванш")
+			await press(button("Реванш", game.recap_panel) if game.recap_panel.visible else game.rematch_btn, "Реванш")
 		await hands.wait(0.5)
 		_busy = false
 
