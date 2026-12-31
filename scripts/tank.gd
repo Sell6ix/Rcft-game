@@ -888,7 +888,7 @@ var _ai_blink_to := Vector2.INF   # куда решил прыгнуть бот
 
 
 func _blink() -> bool:
-	var p := _ai_blink_to if use_ai else blink_spot(turret_angle)
+	var p := _ai_blink_to if use_ai else blink_spot(game.touch.blink_angle(self) if game.ControlsScript.touch else turret_angle)
 	if p == Vector2.INF:
 		return false
 	blink_from = position

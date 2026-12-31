@@ -15,6 +15,7 @@ var _pages: Array = []
 var _tabs: Dictionary = {}  # название страницы → вкладка
 var _mute_box: VBoxContainer
 const UI_STEPS := [0.8, 0.9, 1.0, 1.1, 1.2, 1.3]
+var _touch_how: Label
 const STICK_STEPS := [0.8, 1.0, 1.2, 1.4]
 const FPS_STEPS := [0, 30, 60, 120, 144, 240]
 
@@ -252,12 +253,14 @@ func _keys_page(ctl: VBoxContainer) -> void:
 ## Телефон: вместо клавиш — размер стиков, вибрация и памятка.
 func _touch_page(ctl: VBoxContainer, gb: Callable) -> void:
 	_head(ctl, "Стики и кнопки")
+	gb.call(ctl, "auto", func() -> void: Profile.aim_auto = not Profile.aim_auto)
+	gb.call(ctl, "float", func() -> void: Profile.stick_float = not Profile.stick_float)
 	gb.call(ctl, "stick", func() -> void:
 		Profile.stick_k = STICK_STEPS[(STICK_STEPS.find(snappedf(Profile.stick_k, 0.1)) + 1) % STICK_STEPS.size()])
 	gb.call(ctl, "vibro", func() -> void: Profile.vibro_on = not Profile.vibro_on)
 	_head(ctl, "Как играть")
 	var how := Label.new()
-	how.text = "Левый стик — езда: куда показали, туда танк и едет.\nПравый стик — прицел. Дотянули до красного круга — огонь.\nСтик появляется там, куда вы поставили палец.\nЕсли подержать палец на кнопке в меню, появится подсказка.\n«Назад» на телефоне открывает и закрывает паузу."
+	_touch_how = how
 	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	how.custom_minimum_size = Vector2(600, 0)
 	how.add_theme_font_size_override("font_size", 18)
@@ -310,6 +313,12 @@ func _refresh() -> void:
 	_gfx["fps"].text = tr("Лимит FPS: %s") % (tr("нет") if Profile.fps_cap == 0 else str(Profile.fps_cap))
 	if C.touch:
 		_gfx["stick"].text = tr("Размер стиков: %d%%") % int(round(Profile.stick_k * 100.0))
+		_gfx["auto"].text = tr("Прицел: %s") % (tr("сам наводится на врага") if Profile.aim_auto else tr("вручную, правым стиком"))
+		_gfx["float"].text = tr("Плавающий джойстик: %s") % on.call(Profile.stick_float)
+		_touch_how.text = "\n".join([tr("Левый стик — езда: куда показали, туда танк и едет."),
+			tr("Красная кнопка — огонь: держите её, танк целится сам. Повели палец в сторону — целитесь вы.") if Profile.aim_auto else tr("Правый стик — прицел. Дотянули до красного круга — огонь."),
+			tr("Стик появляется там, куда вы поставили палец.") if Profile.stick_float else tr("Стик стоит на одном месте."),
+			tr("Если подержать палец на кнопке в меню, появится подсказка."), tr("«Назад» на телефоне открывает и закрывает паузу.")])
 		_gfx["vibro"].text = tr("Вибрация кнопок: %s") % on.call(Profile.vibro_on)
 	else:
 		_gfx["full"].text = tr("Полный экран (F11)")
