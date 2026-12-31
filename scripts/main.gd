@@ -7022,12 +7022,7 @@ func maybe_show_hint(key: String) -> void:
 	if hint_panel != null:
 		hint_panel.queue_free()
 	var p := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.08, 0.12, 0.88)
-	sb.border_color = Color(1, 0.85, 0.4, 0.7)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(10)
-	sb.set_content_margin_all(14)
+	var sb := UiTheme.box(Color(0.06, 0.08, 0.12, 0.88), Color(1, 0.85, 0.4, 0.7), 10, 2, 14, 14)
 	p.add_theme_stylebox_override("panel", sb)
 	p.custom_minimum_size = Vector2(900, 0)
 	p.anchor_left = 0.5

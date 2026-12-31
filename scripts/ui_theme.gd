@@ -99,9 +99,11 @@ static func bar(b: Button, bg: Color) -> void:
 
 static func _bar_ink(b: Button) -> void:
 	var c: Color = SkinBox.ink_on(b.get_meta("bar_bg"))
+	b.begin_bulk_theme_override()
 	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		b.add_theme_color_override(k, c)
 	b.add_theme_color_override("font_disabled_color", Color(c, 0.55))
+	b.end_bulk_theme_override()
 
 
 ## Стиль графики сменился: перекрасить всё, что уже собрано.
@@ -111,7 +113,11 @@ static func restyle() -> void:
 	for w in _boxes:
 		var sb: StyleBoxFlat = w.get_ref()
 		var m: Array = sb.get_meta("made")
+		# молча: каждый сигнал «changed» заново раскладывает владельца рамки, на всё меню уходило две секунды.
+		# Перерисует экраны новая тема, которую ставят сразу после
+		sb.set_block_signals(true)
 		_paint(sb, m[0], m[1], m[2], m[3])
+		sb.set_block_signals(false)
 	for w in _bars:
 		_bar_ink(w.get_ref())
 
