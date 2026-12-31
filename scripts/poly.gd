@@ -48,8 +48,8 @@ const SHAPES := {
 	"gem": [420.0, 220, Color("d46bff"), 6, 34.0, 1],
 }
 const SHAPE_BASE := 20000
-const SHAPE_COUNT := 260  # карта 4200×3000
-const MATCH_TIME := 600.0
+const SHAPE_COUNT := 133  # карта 3000×2140
+const FULL_TIME := 600.0  # на такую длину матча рассчитаны уровни
 
 var arena: Node
 var game: Node
@@ -196,6 +196,11 @@ func recompute(id: int) -> void:
 
 
 # ---------- Опыт и уровни ----------
+
+## В коротком матче опыт идёт быстрее: до классов и высоких уровней доходят и за 5 минут.
+func xp_k() -> float:
+	return clampf(FULL_TIME / maxf(arena.cur_len, 1.0), 1.0, 2.5) if not arena.endless else 1.0
+
 
 func host_add_xp(id: int, amount: int) -> void:
 	if not total.has(id):
@@ -508,7 +513,7 @@ func enemy_velocity(e: Node2D) -> Vector2:
 
 func host_shape_destroyed(kind: String, attacker: int) -> void:
 	if SHAPES.has(kind) and total.has(attacker):
-		host_add_xp(attacker, int(SHAPES[kind][1]))
+		host_add_xp(attacker, roundi(SHAPES[kind][1] * xp_k()))
 
 
 var _tick := 0.0
@@ -572,7 +577,7 @@ func host_on_death(victim: int, attacker: int) -> void:
 		lab.on_death(victim)
 		return
 	if attacker != victim and total.has(attacker) and total.has(victim):
-		host_add_xp(attacker, 30 + int(total[victim]) / 4)
+		host_add_xp(attacker, roundi(30 * xp_k()) + int(total[victim]) / 4)
 		arena.kills[attacker] = int(arena.kills.get(attacker, 0)) + 1
 	if total.has(victim):
 		# смерть отнимает 40% опыта; лишние очки прокачки снимаются, классы остаются

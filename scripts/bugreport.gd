@@ -21,7 +21,7 @@ func setup() -> void:
 	size = Vector2(1280, 720)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
-	var bg := ColorRect.new()
+	var bg: ColorRect = preload("res://scripts/backdrop.gd").new()
 	bg.color = Color(0.02, 0.03, 0.05, 0.95)
 	bg.size = size
 	add_child(bg)
@@ -211,7 +211,7 @@ func _info_text(desc: String) -> String:
 		"Видео: %s" % RenderingServer.get_video_adapter_name(),
 		"Экран: %s, окно %s" % [DisplayServer.screen_get_size(), DisplayServer.window_get_size()],
 		"FPS: %d" % Engine.get_frames_per_second(),
-		"Режим: %s / %s, фаза %s, раунд %d" % [game.mode, str(game.arena.submode), str(game.phase), int(game.round_num)],
+		"Режим: %s / %s, фаза %s, раунд %d, бои %s" % [game.mode, str(game.arena.submode), str(game.phase), int(game.round_num), game.fights],
 		"Сеть: %s, мой id %d, игроков %d" % [Net.mode, multiplayer.get_unique_id(), game.players.size()],
 		"Steam: %s" % ("да" if Net.steam_ok else "нет"),
 		"Мутатор: %s" % Cards.mutator,

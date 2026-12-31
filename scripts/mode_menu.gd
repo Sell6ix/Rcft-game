@@ -154,7 +154,7 @@ func _build_section(caption: String, modes: Array) -> Control:
 	box.add_child(grid)
 	for mi in modes:
 		var c: Button = ModeCardScript.new()
-		var sz := Vector2(CARD_W, 60 if _lobby else 130)
+		var sz := Vector2(CARD_W, 60 if _lobby else 200)
 		var m: Array = game.MENU_MODES[mi]
 		c.setup(m[0], m[1], m[2], m[3], "", 1.0, sz)
 		c.pressed.connect(func() -> void: picked.emit(mi))

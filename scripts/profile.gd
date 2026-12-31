@@ -2,9 +2,9 @@ extends Node
 
 ## Версия игры: у всех игроков в лобби должна совпадать (иначе хост не пустит).
 ## Повышать при каждой новой сборке: X.Y.Z — Y для новых режимов/механик, Z для правок.
-const GAME_VERSION := "0.27.0"
-const ANDROID_BUILD := 7            # номер пробной сборки для телефона; вместе с version/code в export_presets.cfg
-const BUILD_DATE := "28.12.2026"
+const GAME_VERSION := "0.28.0"
+const ANDROID_BUILD := 8            # номер пробной сборки для телефона; вместе с version/code в export_presets.cfg
+const BUILD_DATE := "31.12.2026"
 var sent_version := GAME_VERSION   # отладка: --fake-version=X
 
 
@@ -94,7 +94,7 @@ var xp := 0
 var tokens := ShopItems.START   # жетоны магазина
 var owned: Array = []          # купленное: «ключ/деталь» из shop_items.gd
 var granted: Array = []        # выдано извне (например, дополнение Steam); в файл не пишется
-var gfx_style := "pop"       # pop | cartoon | pixel | neon | classic
+var gfx_style := "pop"       # pop | comic | table | cartoon | pixel | neon | classic
 var music_on := true
 # настройки
 var vol_master := 0.9
@@ -103,8 +103,10 @@ var vol_sfx := 0.9
 var binds: Dictionary = {}       # действие -> physical_keycode основной клавиши
 var hints_on := true
 var tutorial_done := false
+var design_offered := false   # при первом входе спросили, какой дизайн нравится
+var last_mode := 0           # режим большой кнопки «В бой!»
 var mutator_on := false    # включают сами: иначе огонь или ракеты без карточек кажутся ошибкой
-var rules := {"wins": {}, "time": {}, "waves": {}, "acts": {}, "danger": {}, "laps": {}, "tracks": {}, "pts": {}, "turn": {}, "picks": {}, "zone": {}, "hp": {}, "off": []}   # свои правила в лобби, см. rules.gd
+var rules := {"wins": {}, "fights": {}, "time": {}, "waves": {}, "acts": {}, "danger": {}, "laps": {}, "tracks": {}, "pts": {}, "turn": {}, "picks": {}, "zone": {}, "hp": {}, "off": []}   # свои правила в лобби, см. rules.gd
 var lang := "ru"            # ru | en
 var fps_cap := 0            # 0 — без ограничения
 var vsync := true
@@ -114,6 +116,8 @@ var show_fps := false
 var emotes_on := true       # показывать фразы и смайлики других игроков
 var stick_k := 1.0          # телефон: размер стиков
 var vibro_on := true        # телефон: вибрация кнопок
+var stick_float := true     # телефон: стик появляется под пальцем (иначе стоит на месте)
+var aim_auto := true        # телефон: справа кнопка огня, танк целится сам (иначе стик прицела)
 var direct_on := true       # игра по коду: соединяться с игроками напрямую (меньше задержка)
 var colorblind := false     # режим для дальтоников: палитра Окабэ–Ито + значки-фигуры над танками
 var ui_scale := 1.0         # размер игрового интерфейса (HUD, ники над танками), 0.8–1.3
@@ -127,6 +131,7 @@ var quests: Array = []           # задания дня: [{id, goal, progress, 
 var quest_day := ""
 var reroll_day := ""
 var persist := true
+var bot_lv := {}               # сложность ботов «авто»: режим -> {lv, run}, см. progress.gd
 var tour := {}                 # настройки турнира, см. tournament.gd
 var roulette := {}             # настройки рулетки режимов, там же
 var fav_modes: Array = []       # любимые режимы (номера main.MENU_MODES), в порядке добавления
@@ -158,6 +163,8 @@ func _ready() -> void:
 		# «Сочная» стала основной: один раз включаем её всем, дальше уважаем выбор из настроек
 		if cfg.get_value("p", "pop_offered", false):
 			gfx_style = cfg.get_value("p", "gfx_style", gfx_style)
+		design_offered = cfg.get_value("p", "design_offered", false)
+		last_mode = int(cfg.get_value("p", "last_mode", 0))
 		music_on = cfg.get_value("p", "music_on", music_on)
 		vol_master = cfg.get_value("s", "vol_master", vol_master)
 		vol_music = cfg.get_value("s", "vol_music", vol_music)
@@ -176,6 +183,8 @@ func _ready() -> void:
 		emotes_on = bool(cfg.get_value("s", "emotes_on", true))
 		stick_k = clampf(float(cfg.get_value("s", "stick_k", 1.0)), 0.8, 1.4)
 		vibro_on = bool(cfg.get_value("s", "vibro_on", true))
+		stick_float = bool(cfg.get_value("s", "stick_float", true))
+		aim_auto = bool(cfg.get_value("s", "aim_auto", true))
 		direct_on = bool(cfg.get_value("s", "direct_on", true))
 		colorblind = bool(cfg.get_value("s", "colorblind", false))
 		ui_scale = clampf(float(cfg.get_value("s", "ui_scale", default_ui_scale())), 0.8, 1.3)
@@ -187,6 +196,7 @@ func _ready() -> void:
 		quests = cfg.get_value("q", "quests", [])
 		quest_day = cfg.get_value("q", "quest_day", "")
 		reroll_day = cfg.get_value("q", "reroll_day", "")
+		bot_lv = cfg.get_value("q", "bot_lv", {})
 		tour = load("res://scripts/tournament.gd").clean_cfg(cfg.get_value("s", "tour", {}))
 		roulette = load("res://scripts/tournament.gd").clean_cfg(cfg.get_value("s", "roulette", {}), true)
 		fav_modes = cfg.get_value("s", "fav_modes", [])   # чистит main: там известно, сколько режимов
@@ -242,6 +252,8 @@ func save() -> void:
 	cfg.set_value("shop", "owned", owned)
 	cfg.set_value("p", "gfx_style", gfx_style)
 	cfg.set_value("p", "pop_offered", true)
+	cfg.set_value("p", "design_offered", design_offered)
+	cfg.set_value("p", "last_mode", last_mode)
 	cfg.set_value("p", "music_on", music_on)
 	cfg.set_value("s", "vol_master", vol_master)
 	cfg.set_value("s", "vol_music", vol_music)
@@ -255,7 +267,7 @@ func save() -> void:
 	cfg.set_value("s", "roulette", roulette)
 	cfg.set_value("s", "fav_modes", fav_modes)
 	cfg.set_value("s", "race_best", race_best)
-	for k in ["lang", "fps_cap", "vsync", "fx_low", "shake_on", "show_fps", "emotes_on", "colorblind", "ui_scale", "stick_k", "vibro_on", "direct_on"]:
+	for k in ["lang", "fps_cap", "vsync", "fx_low", "shake_on", "show_fps", "emotes_on", "colorblind", "ui_scale", "stick_k", "vibro_on", "stick_float", "aim_auto", "direct_on"]:
 		cfg.set_value("s", k, get(k))
 	cfg.set_value("s", "rating", rating)
 	cfg.set_value("s", "friends", friends)
@@ -265,6 +277,7 @@ func save() -> void:
 	cfg.set_value("q", "quests", quests)
 	cfg.set_value("q", "quest_day", quest_day)
 	cfg.set_value("q", "reroll_day", reroll_day)
+	cfg.set_value("q", "bot_lv", bot_lv)
 	cfg.set_value("n", "uid", uid)
 	cfg.set_value("n", "last_match", last_match)
 	cfg.set_value("n", "link_exe", link_exe)

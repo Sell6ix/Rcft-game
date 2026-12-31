@@ -17,19 +17,25 @@ func _draw() -> void:
 	var sh: AtlasTexture = Art.tex("wall_shadow")
 	if wall == null or half == null or sh == null:
 		return
-	if Art.lite:   # одна плоская тень вместо мягкой
-		draw_texture_rect_region(sh.atlas, Rect2(Vector2(5, 7), size), Rect2(sh.region.get_center(), Vector2.ONE), Color(Art.POP_SHADE, 0.42))
+	var off := Art.shade_at * (1.2 if Art.style != "comic" else 1.4)
+	if Art.lite or Art.style == "comic":   # одна плоская тень вместо мягкой
+		draw_texture_rect_region(sh.atlas, Rect2(off, size), Rect2(sh.region.get_center(), Vector2.ONE), Art.shade)
 	else:
-		_nine(sh, Rect2(Vector2(5, 7), size).grow(8.0), 20.0, 20.0, Color(Art.POP_SHADE, 0.42))
+		_nine(sh, Rect2(off, size).grow(8.0), 20.0, 20.0, Art.shade)
 	var nx := maxi(1, int(round(size.x / BLOCK)))
 	var ny := maxi(1, int(round(size.y / BLOCK)))
 	var cell := Vector2(size.x / nx, size.y / ny)
 	var k := minf(1.0, minf(cell.x, cell.y) / 30.0)   # тонкие блоки — тоньше и скос
 	var stone := half if minf(cell.x, cell.y) < 50.0 else wall
+	var rc := RandomNumberGenerator.new()
+	rc.seed = hash(global_position.round()) + 7
 	for x in nx:
 		for y in ny:
-			_block(stone, Rect2(Vector2(x, y) * cell, cell))
-	if Art.lite:
+			var st := stone
+			if Art.style == "table" and rc.randi() % 5 < 2:   # в наборе кубиков есть крашеные
+				st = Art.tex("%s%s" % [Art.land("wall_half" if stone == half else "wall_block"), "v%d" % (1 + rc.randi() % 2)])
+			_block(st, Rect2(Vector2(x, y) * cell, cell))
+	if Art.lite or Art.style != "pop":
 		return
 	# мох, песок или снег на части блоков; место зависит только от самой стены
 	var rg := RandomNumberGenerator.new()

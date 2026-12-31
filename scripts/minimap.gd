@@ -1,6 +1,9 @@
 extends Control
 ## Миникарта арены: стены, ящики, танки. Вы — белый, лидер — с золотой рамкой.
 
+const GROUND := {"pop": [Color("4f8f3a"), Color("b9814a"), Color("6f9fc4")], "comic": [Color("e09a1c"), Color("c9486c"), Color("3d93c4")], "table": [Color("235f4a"), Color("6d2f35"), Color("2c4a70")]}
+const WALL := {"pop": Color("fff3d6"), "comic": Color.WHITE, "table": Color("e9c48e")}
+
 var game: Node
 
 
@@ -14,13 +17,13 @@ func _draw() -> void:
 		return
 	var wr: Rect2 = game.world_rect
 	var k := minf(size.x / wr.size.x, size.y / wr.size.y)
-	var pop := Art.style == "pop"
+	var pop := Art.pop
 	if pop:
-		draw_rect(Rect2(Vector2.ZERO, wr.size * k).grow(4.0), Art.POP_SHADE)
-	draw_rect(Rect2(Vector2.ZERO, wr.size * k), Color(0.02, 0.03, 0.05, 0.9) if not pop else [Color("4f8f3a"), Color("b9814a"), Color("6f9fc4")][Art.ground])
+		draw_rect(Rect2(Vector2.ZERO, wr.size * k).grow(4.0), Art.ink)
+	draw_rect(Rect2(Vector2.ZERO, wr.size * k), Color(0.02, 0.03, 0.05, 0.9) if not pop else GROUND[Art.style][Art.ground])
 	draw_rect(Rect2(Vector2.ZERO, wr.size * k), Color(1, 1, 1, 0.25), false, 1.0)
 	for w in game.arena.wall_rects:
-		draw_rect(Rect2(w.position * k, w.size * k), Color(1, 1, 1, 0.18) if not pop else Color("fff3d6"))
+		draw_rect(Rect2(w.position * k, w.size * k), Color(1, 1, 1, 0.18) if not pop else WALL[Art.style])
 	if game.arena.orbs_node:
 		for id in game.arena.orbs_node.crates:
 			draw_rect(Rect2(game.arena.orbs_node.crates[id][0] * k - Vector2(2, 2), Vector2(4, 4)), Color("7ee081"))

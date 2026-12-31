@@ -157,17 +157,25 @@ func test_menus() -> void:
 	await btn(JOY_BUTTON_DPAD_RIGHT)
 	ok("геймпад распознан", game.ControlsScript.pad and Input.mouse_mode == Input.MOUSE_MODE_HIDDEN)
 	await screen("меню")
-	# режимы: каждая карточка открывает окно, B закрывает и возвращает подсветку на карточку
+	var home: Dictionary = game.home.btns
+	# режимы: карточка выбирает режим и возвращает на «В бой!», «Настроить матч» открывает его окно, B закрывает
+	await press(home["mode"])
+	ok("страница режимов", game.modes_panel.visible)
+	await screen("режимы")
+	await btn(JOY_BUTTON_B)
+	ok("B закрывает режимы", not game.modes_panel.visible and nav().focus == home["mode"])
 	for i in game.MENU_MODES.size():
-		var card: Control = game.menu_modes.cards[i]
-		await press(card)
+		await choose(i)
+		ok("режим %d выбран, подсветка на «В бой!»" % i, not game.modes_panel.visible and game.home_mode() == i and nav().focus == home["play"])
+		await press(home["tune"])
 		ok("окно режима %d" % i, game.setup_panel.visible and game.setup_mode == i)
 		await screen("режим %d" % i)
 		await btn(JOY_BUTTON_B)
-		ok("B закрывает режим %d" % i, not game.setup_panel.visible and nav().focus == card)
+		ok("B закрывает режим %d" % i, not game.setup_panel.visible and nav().focus == home["tune"])
 	# любимые: Y на карточке, ряд сверху
 	Profile.fav_modes = []
 	game.refresh_mode_menus()
+	await press(home["mode"])
 	ok("подсказка про Y", game.menu_modes._hint.text == tr("Нажмите Y на карточке режима, и он встанет сюда"), game.menu_modes._hint.text)
 	for i in [8, 10]:
 		await go(game.menu_modes.cards[i])
@@ -175,11 +183,12 @@ func test_menus() -> void:
 	ok("Y добавляет в любимые", Profile.fav_modes == [8, 10] and nav().focus == game.menu_modes.cards[10], str(Profile.fav_modes))
 	await screen("меню с любимыми")
 	await press(game.menu_modes.chips.get_child(1))
-	ok("любимый открывает окно", game.setup_panel.visible and game.setup_mode == 10)
-	await btn(JOY_BUTTON_B)
+	ok("любимый выбран", not game.modes_panel.visible and game.home_mode() == 10)
+	await press(home["mode"])
 	await go(game.menu_modes.chips.get_child(0))
 	await btn(JOY_BUTTON_Y)
 	ok("Y на любимом убирает его", Profile.fav_modes == [10] and nav().focus != null)
+	await btn(JOY_BUTTON_B)
 	# после обрыва связи в меню есть кнопка возврата
 	Profile.last_match = {"kind": "ip", "addr": "127.0.0.1", "lobby": 0, "t": Time.get_unix_time_from_system()}
 	game._show_menu("")
@@ -190,7 +199,7 @@ func test_menus() -> void:
 	game._show_menu("")
 	await wait(0.2)
 	# настройки
-	await press(find_btn(m, "Настройки"))
+	await press(home["settings"])
 	ok("настройки открыты", game.settings_panel != null and game.settings_panel.visible)
 	for i in 4:
 		await screen("настройки %d" % i)
@@ -209,7 +218,7 @@ func test_menus() -> void:
 	await btn(JOY_BUTTON_B)
 	ok("B закрывает настройки", not game.settings_panel.visible)
 	# гараж: ник, цвет
-	await press(find_btn(m, "Гараж"))
+	await press(home["garage"])
 	await screen("гараж")
 	var nick: LineEdit = game.garage_panel.find_children("*", "LineEdit", true, false)[0]
 	await press(nick)
@@ -231,7 +240,7 @@ func test_menus() -> void:
 	ok("B из гаража", m.visible and not game.garage_panel.visible)
 	# магазин: примерить, купить, выйти
 	Profile.tokens = 1000
-	await press(game.shop_btn)
+	await press(home["shop"])
 	await screen("магазин")
 	await press(game.shop._tiles["skin/web"])
 	await press(game.shop._buy)
@@ -239,7 +248,7 @@ func test_menus() -> void:
 	await btn(JOY_BUTTON_B)
 	ok("B из магазина", m.visible and not game.shop.panel.visible)
 	# задания, друзья, рынок, отчёт, IP, редактор
-	await press(game.progress_btn)
+	await press(home["quests"])
 	await screen("задания")
 	await press(find_btn(game.progress.panel, "Рейтинг друзей"))
 	await screen("рейтинг друзей")
@@ -247,16 +256,18 @@ func test_menus() -> void:
 	await btn(JOY_BUTTON_B)
 	ok("B из заданий", not game.progress.panel.visible)
 	game.market._offline_test = "res://maps/catalog.json"
-	await press(find_btn(m, "Рынок карт"))
+	await more("Рынок карт")
 	await wait(0.2)
 	await screen("рынок карт")
 	await btn(JOY_BUTTON_B)
 	ok("B из рынка", not game.market.visible)
-	await press(find_btn(m, "Сообщить о баге"))
+	await more("Сообщить о баге")
 	await wait(0.4)
 	await screen("отчёт о баге")
 	await btn(JOY_BUTTON_B)
 	ok("B из отчёта", not game.bugreport.visible)
+	await press(home["friends"])
+	await screen("с друзьями")
 	await press(find_btn(m, "Игра по IP"))
 	await screen("игра по IP")
 	await press(game.ip_edit)
@@ -293,14 +304,27 @@ func test_menus() -> void:
 	await btn(JOY_BUTTON_A)
 	await wait(0.2)
 	ok("вышли из лобби", m.visible)
-	await press(find_btn(m, "Редактор"))
+	await more("Редактор")
 	await screen("редактор")
 	await btn(JOY_BUTTON_B)
 	ok("B из редактора", m.visible and not game.editor.visible)
 	game._offer_tutorial()
 	await screen("предложение обучения")
-	await press(find_btn(nav().root, "Пропустить"))
+	await press(find_btn(nav().root, "В меню"))
 	ok("предложение закрыто", nav().root == m or nav().root == null)
+	# выбор дизайна
+	var look: String = Profile.gfx_style
+	game.open_design()
+	await screen("выбор дизайна")
+	await press(game.design_pick._cards["comic"])
+	ok("дизайн сменился", Profile.gfx_style == "comic" and game.design_pick.visible)
+	await screen("выбор дизайна, комикс")
+	await btn(JOY_BUTTON_B)
+	ok("B закрывает выбор дизайна", not game.design_pick.visible)
+	await screen("меню, комикс")
+	game.set_gfx_style("table")
+	await screen("меню, настольная")
+	game.set_gfx_style(look)
 	game.updater.visible = true
 	await screen("обновление")
 	await btn(JOY_BUTTON_B)
@@ -315,11 +339,23 @@ func test_menus() -> void:
 	ok("мышь возвращает курсор", not game.ControlsScript.pad and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE)
 
 
-## Меню → карточка режима → «Играть с ботами».
+## Главный экран → режимы → карточка.
+func choose(i: int) -> void:
+	await press(game.home.btns["mode"])
+	await press(game.menu_modes.cards[i])
+
+
+## Кнопка из окна «Ещё».
+func more(text: String) -> void:
+	await press(game.home.btns["more"])
+	await press(find_btn(game.more_panel, text))
+
+
+## Меню → карточка режима → «В бой!».
 func start(i: int) -> void:
 	await btn(JOY_BUTTON_DPAD_RIGHT)
-	await press(game.menu_modes.cards[i])
-	ok("старт режима %d: A сразу на «Играть»" % i, nav().focus == game.setup_play_btn)
+	await choose(i)
+	ok("старт режима %d: A сразу на «В бой!»" % i, nav().focus == game.home.btns["play"])
 	await btn(JOY_BUTTON_A)
 	await wait(0.3)
 
@@ -418,6 +454,7 @@ func take_card(name: String) -> void:
 
 
 func test_duel() -> void:
+	Profile.rules["fights"]["duel"] = 1   # карточка после первого же боя
 	await start(3)
 	await wait(0.3)
 	await drive("дуэль")
@@ -779,7 +816,7 @@ func test_tour() -> void:
 	for g in ["duel", "football"]:
 		Profile.rules["wins"][g] = 0   # правила хоста «без конца» турниру не мешают
 	await btn(JOY_BUTTON_DPAD_RIGHT)
-	await press(game.menu_modes.cards[game.ModeMenuScript.TOUR])
+	await choose(game.ModeMenuScript.TOUR)
 	ok("турнир: окно", tour._setup.visible)
 	await screen("турнир настройка")
 	await press(tour._cards[9])
@@ -795,7 +832,7 @@ func test_tour() -> void:
 	await wait(0.2)
 	ok("турнир: пауза", tour.paused)
 	await press(tour._btns["next"])
-	ok("турнир: первый матч", await fight(15.0) and game.is_ffa() and game.wins_to_win() == 3 and not tour._panel.visible)
+	ok("турнир: первый матч", await fight(15.0) and game.is_ffa() and game.wins_to_win() == tour.LIMITS[tour.FFA][0 if tour.cfg()["short"] else 1]["wins"] and not tour._panel.visible, str(game.wins_to_win()))
 	game.wins[0] = 3
 	game.rpc_match_over(0)
 	await wait(0.5)
@@ -840,6 +877,7 @@ func test_roulette() -> void:
 	Profile.roulette = tour.clean_cfg({}, true)
 	game.refresh_mode_menus()
 	await btn(JOY_BUTTON_DPAD_RIGHT)
+	await press(game.home.btns["mode"])
 	await press(game.menu_modes.roulette_btn)
 	ok("рулетка: окно", tour._setup.visible and tour._tiles["count"].text == "без конца")
 	await screen("рулетка настройка")
@@ -899,7 +937,7 @@ func rematch(name: String, same: Callable) -> void:
 
 func test_tutorial() -> void:
 	await btn(JOY_BUTTON_DPAD_RIGHT)
-	await press(find_btn(game.menu_panel, "Обучение"))
+	await more("Обучение")
 	ok("обучение: бой", await fight())
 	await screen_shot("обучение")
 	ok("обучение: текст про стики", game.tutorial.text_lbl.text.contains("стик"), game.tutorial.text_lbl.text)

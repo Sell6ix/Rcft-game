@@ -2,7 +2,6 @@ extends Control
 ## Плашки под боевыми надписями в стиле «Сочная»: счёт дуэли двумя цветными половинами, остальное — тёмные таблички.
 ## Лежит в HUD самым нижним слоем и только рисует; текст остаётся в обычных надписях.
 
-const INK := Color("2a1836")
 const EVERY := 0.1
 
 var game: Node
@@ -10,15 +9,23 @@ var _wait := 0.0
 var _drawn := []        # что нарисовано сейчас: без перемен не перерисовываем
 var _box := StyleBoxFlat.new()
 var _half := StyleBoxFlat.new()
+var _wood: StyleBox = preload("res://scripts/skin_box.gd").new()
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_box.bg_color = Color(INK, 0.62)
-	_box.set_corner_radius_all(12)
-	_half.border_color = INK
-	_half.set_border_width_all(3)
+	Art.style_changed.connect(_restyle)
+	_restyle()
+
+
+func _restyle() -> void:
+	var comic := Art.style == "comic"
+	_box.bg_color = Color(Art.ink, 0.66)
+	_box.set_corner_radius_all(0 if comic else 8 if Art.style == "table" else 12)
+	_half.border_color = Art.ink
+	_half.set_border_width_all(4 if comic else 3)
+	_drawn = []
 
 
 func _process(delta: float) -> void:
@@ -29,7 +36,7 @@ func _process(delta: float) -> void:
 		game.score_label.self_modulate.a = 0.0 if duel else 1.0
 		var now := [Art.style, duel, size]
 		if duel:
-			now += [game.wins.duplicate(), game.wins_to_win()]
+			now += [game.wins.duplicate(), game.wins_to_win(), game.fights.duplicate(), game.fights_to_win()]
 			for t in 2:
 				var ids: Array = game.team_members(t)
 				now += [game._team_name(t), game.tanks[ids[0]].color if not ids.is_empty() and game.tanks.has(ids[0]) else null]
@@ -42,12 +49,12 @@ func _process(delta: float) -> void:
 
 ## Обычный бой двух сторон: там вместо строки рисуем табло.
 func duel_score() -> bool:
-	return Art.style == "pop" and game.mode == "duel" and game.players.size() >= 2 and not game.is_ffa() \
+	return Art.pop and game.mode == "duel" and game.players.size() >= 2 and not game.is_ffa() \
 		and not game.race.on and not game.cannon.on and not game.hill.on and not game.football.on and game.score_label.text != ""
 
 
 func _draw() -> void:
-	if Art.style != "pop":
+	if not Art.pop:
 		return
 	if duel_score():
 		_draw_score()
@@ -82,19 +89,40 @@ func _draw_score() -> void:
 		var name_w := clampf(f.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x, 60.0, 190.0)
 		var w := name_w + 74.0
 		var r := Rect2(c.x if t == 1 else c.x - w, -8.0, w, 46.0)
-		_half.bg_color = col.lerp(Color("3a2a5c"), 0.18)
-		_half.corner_radius_bottom_left = 14 if t == 0 else 0
-		_half.corner_radius_bottom_right = 14 if t == 1 else 0
-		draw_style_box(_half, r)
-		draw_rect(Rect2(r.position.x + 4, 0, r.size.x - 8, 12), Color(1, 1, 1, 0.16))
+		if Art.style == "comic":   # косые плашки с тенью тушью
+			var lean := Vector2(12, 0)
+			var pts := PackedVector2Array([r.position + lean * float(1 - t), Vector2(r.end.x, r.position.y) + lean * float(t), r.end, Vector2(r.position.x, r.end.y)])
+			if t == 0:
+				pts = PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x + 12, r.end.y)])
+			else:
+				pts = PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), Vector2(r.end.x - 12, r.end.y), Vector2(r.position.x, r.end.y)])
+			draw_colored_polygon(Transform2D(0.0, Vector2(5, 6)) * pts, Art.ink)
+			draw_colored_polygon(pts, col)
+			pts.append(pts[0])
+			draw_polyline(pts, Art.ink, 4.0, true)
+		elif Art.style == "table":
+			_wood.bg = col
+			draw_style_box(_wood, r)
+		else:
+			_half.bg_color = col.lerp(Color("3a2a5c"), 0.1)
+			_half.corner_radius_bottom_left = 14 if t == 0 else 0
+			_half.corner_radius_bottom_right = 14 if t == 1 else 0
+			draw_style_box(_half, r)
+			draw_rect(Rect2(r.position.x + 4, 0, r.size.x - 8, 12), Color(1, 1, 1, 0.16))
 		var nx := c.x + side * 27.0
 		_text(f, Vector2(nx - 25, 28), str(int(game.wins[t])), 50, 29, HORIZONTAL_ALIGNMENT_CENTER)
+		var need: int = game.fights_to_win()
+		if need > 1:   # бои, выигранные в этом раунде: полный ряд — раунд взят
+			for i in need:
+				var p := Vector2(nx + (i - (need - 1) / 2.0) * 15.0, 44.0)
+				draw_circle(p, 7.0, Art.ink)
+				draw_circle(p, 5.0, Color("ffd84a") if i < int(game.fights.get(t, 0)) else Color(1, 1, 1, 0.25))
 		_text(f, Vector2(c.x + 56.0, 24) if t == 1 else Vector2(c.x - 56.0 - name_w, 24), title, name_w, 17, HORIZONTAL_ALIGNMENT_LEFT if t == 1 else HORIZONTAL_ALIGNMENT_RIGHT)
 	var goal: int = game.wins_to_win()
 	if goal > 0:
-		_text(f, Vector2(c.x - 100, 55), tr("до %d побед") % goal, 200, 13, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(f, Vector2(c.x - 100, 68 if game.fights_to_win() > 1 else 55), tr("до %d побед") % goal, 200, 13, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _text(f: Font, p: Vector2, s: String, w: float, fs: int, al: HorizontalAlignment) -> void:
-	draw_string_outline(f, p, s, al, w, fs, 7, INK)
+	draw_string_outline(f, p, s, al, w, fs, 7, Art.ink)
 	draw_string(f, p, s, al, w, fs, Color.WHITE)

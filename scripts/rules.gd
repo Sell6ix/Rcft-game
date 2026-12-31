@@ -10,6 +10,7 @@ const UiTheme := preload("res://scripts/ui_theme.gd")
 ## Пределы: [подпись плитки, варианты]. 0 — без конца.
 const LIMITS := {
 	"wins": ["Побед для матча", [1, 2, 3, 5, 7, 10, 0]],
+	"fights": ["Боёв для победы в раунде", [1, 2, 3]],   # карточку берут после раунда, а не после каждого боя
 	"time": ["Длина матча", [3, 5, 10, 15, 20, 0]],       # минуты
 	"waves": ["Сколько волн", [5, 10, 15, 20, 30, 0]],
 	"acts": ["Сколько актов", [1, 2, 3, 0]],
@@ -26,12 +27,12 @@ const LIMITS := {
 const COMMON := ["gun", "shell", "effect", "armor", "ability"]
 const PICKS := 5
 const GROUPS := {
-	"duel": {"limits": {"wins": 5, "picks": PICKS, "zone": 60}, "hp": true, "cards": COMMON + ["syn", "rare"]},
-	"ffa": {"limits": {"time": 5, "wins": 0, "picks": PICKS}, "hp": true, "cards": COMMON + ["wagon", "class", "syn", "rare"]},
+	"duel": {"limits": {"wins": 3, "fights": 2, "picks": PICKS, "zone": 60}, "hp": true, "cards": COMMON + ["syn", "rare"]},
+	"ffa": {"limits": {"time": 5, "wins": 2, "picks": PICKS}, "hp": true, "cards": COMMON + ["wagon", "class", "syn", "rare"]},
 	"coop": {"limits": {"waves": 0, "picks": PICKS}, "hp": true, "cards": COMMON + ["wagon", "class", "syn", "rare"]},
 	"trek": {"limits": {"acts": 3, "danger": 1, "picks": PICKS}, "hp": true, "cards": COMMON + ["class", "syn", "rare"]},
-	"poly": {"limits": {"time": 10}, "hp": true, "cards": []},
-	"siege": {"limits": {"wins": 3}, "hp": true, "cards": COMMON + ["syn"]},
+	"poly": {"limits": {"time": 5}, "hp": true, "cards": []},
+	"siege": {"limits": {"wins": 2}, "hp": true, "cards": COMMON + ["syn"]},
 	"race": {"limits": {"wins": 3, "laps": 2, "tracks": 4}, "hp": false, "cards": ["race"]},
 	"football": {"limits": {"wins": 5, "picks": PICKS}, "hp": true, "cards": COMMON + ["syn", "rare"]},   # побед = голов
 	"hill": {"limits": {"wins": 3, "pts": 20, "picks": PICKS}, "hp": true, "cards": COMMON + ["syn", "rare"]},

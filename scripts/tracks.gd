@@ -43,7 +43,7 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var view: Rect2 = game.view
-	var pop := Art.style == "pop"
+	var pop := Art.pop
 	for s in scorches:
 		if not view.has_point(s[0]):
 			continue
@@ -61,7 +61,7 @@ func _draw() -> void:
 			continue
 		var left: float = 1.0 - (time - float(s[2])) / LIFE
 		if s[3] == "std":
-			draw_line(s[0], s[1], Color(Art.POP_SHADE, 0.2 * left) if pop else Color(0, 0, 0, 0.26 * left) if Art.style != "neon" else Color(0.55, 0.52, 1.0, 0.2 * left), 6.0)
+			draw_line(s[0], s[1], Color(Art.ink, 0.2 * left) if pop else Color(0, 0, 0, 0.26 * left) if Art.style != "neon" else Color(0.55, 0.52, 1.0, 0.2 * left), 6.0)
 		else:
 			draw_own(self, s, left)
 

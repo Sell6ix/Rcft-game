@@ -17,7 +17,7 @@ var poly_teams := false          # «Полигон»: две команды в�
 var WORLD := Rect2(0, 0, 2400, 1600)  # меняется по режиму: «Полигону» нужна большая карта
 const WORLD_DEFAULT := Rect2(0, 0, 2400, 1600)
 const WORLD_FFA := Rect2(0, 0, 1900, 1260)   # на большой карте вчетвером две трети матча вокруг никого
-const WORLD_POLY := Rect2(0, 0, 4200, 3000)
+const WORLD_POLY := Rect2(0, 0, 3000, 2140)   # вдвое меньше прежнего: на 4200×3000 почти всё время вокруг никого
 const WORLD_SIEGE := Rect2(0, 0, 2800, 1900)
 var siege_solo := false  # лобби: «Штурм» — каждый со своей базой
 var match_time := 300.0
@@ -152,6 +152,7 @@ func host_start(humans: Array, p_sub: String, bot_n: int = -1) -> void:
 		siege.game = game
 		siege.host_setup(ids, siege_solo)
 	_host_launch(ids, names, p_sub)
+	game.auto_skill()
 
 
 func _host_launch(ids: Array, names: Dictionary, p_sub: String) -> void:
@@ -224,7 +225,7 @@ func _walls_for(p_sub: String) -> int:
 func _match_len(p_sub: String) -> float:
 	if match_time != 300.0:
 		return match_time   # автотесты
-	var m: int = game.rules.lim("time", 5 if p_sub == "ffa" else 10)
+	var m: int = game.rules.lim("time", 5)
 	return m * 60.0 if m > 0 else 300.0
 
 
@@ -1266,6 +1267,7 @@ func host_continue() -> void:
 	if submode == "siege":
 		if siege.limit_hit():
 			game.rules.host_extend("wins", siege.team_wins.max())
+			siege.rounds_from = siege.round_no
 		siege.host_continue()
 		return
 	if rounds_mode:

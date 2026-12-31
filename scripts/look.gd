@@ -126,10 +126,13 @@ static func skin_color(skin: String, idx: int, paint: Color, cos: Dictionary) ->
 	var key := "accent" if idx == 0 else "accent2"
 	if str(cos.get(key, "")) == "" and SKIN_COLORS.has(skin):
 		return Color(SKIN_COLORS[skin][idx])
-	if Art.style == "pop" and str(cos.get(key, "")) == "":
+	if Art.pop and str(cos.get(key, "")) == "":
 		# на ярких красках «Сочной» узор в тон теряется: первый цвет уводим в сливовый, второй — почти в белый
-		return paint.lerp(Art.POP_SHADE, 0.68) if idx == 0 else paint.lerp(Color("fffaf0"), 0.78)
+		return paint.lerp(Art.ink, 0.68) if idx == 0 else paint.lerp(Color("fffaf0"), 0.78)
 	return accent(paint, cos) if idx == 0 else accent2(paint, cos)
+
+
+static var ring := true   # кольцо цвета игрока под танком; на главном экране оно лишнее
 
 
 ## Корпус с раскраской и всем, что на нём, затем башня. opt: hull, turret — спрайты класса или босса
@@ -147,7 +150,7 @@ static func draw_tank(ci: CanvasItem, pos: Vector2, rot: float, tur: float, fram
 	var rear := str(cos.get("rear", "none"))
 	if Art.style == "neon" and not dead:   # танк светит на пол своим цветом
 		Art.draw_light(ci, pos, 78.0 * k, Color(paint, 0.42))
-	elif Art.style == "pop" and extra and not opt.has("no_shadow"):   # кольцо цвета игрока: свой и чужой видны с одного взгляда
+	elif Art.pop and ring and extra and not opt.has("no_shadow"):   # кольцо цвета игрока: свой и чужой видны с одного взгляда
 		Art.draw_part(ci, "env_ring", pos, 0.0, k, paint, frame_rot, false)
 	if extra:
 		draw_glow(ci, pos, rot, Vector2(k, k), paint, cos)
@@ -182,7 +185,7 @@ static func draw_tank(ci: CanvasItem, pos: Vector2, rot: float, tur: float, fram
 	if not extra:
 		return
 	# у «Сочной» корпус почти весь под гусеницами и башней: без башни купленной раскраски не видно
-	if tower_col == "skin" or (tower_col == "main" and Art.style == "pop"):
+	if tower_col == "skin" or (tower_col == "main" and Art.pop):
 		_draw_skin_on(ci, turret, pos, tur, tk, paint, skin, cos)
 	var muz := str(cos.get("muz", "none"))
 	if own_turret and muz != "none":

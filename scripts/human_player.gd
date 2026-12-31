@@ -162,14 +162,16 @@ func button(text: String, root: Control = null) -> BaseButton:
 func _pick_mode() -> void:
 	await hands.wait(randf_range(0.5, 1.5))
 	if mode < 0:
+		await press(button("Ещё"), "Ещё")
 		await press(button("Обучение"), "Обучение")
 		return
+	await press(game.home.btns["mode"], "Выбрать режим")
+	await hands.wait(randf_range(0.3, 0.8))
 	if not await press(game.menu_modes.cards[mode], "карточка режима"):
 		game.call(game.MENU_MODES[mode][4])
 		return
 	await hands.wait(randf_range(0.5, 1.2))
-	if game.setup_panel.visible:
-		await press(game.setup_play_btn, "Играть")
+	await press(game.home.btns["play"], "В бой!")
 	await hands.wait(0.5)
 
 
@@ -223,6 +225,7 @@ func _hud_state() -> String:
 
 
 func _host_lobby() -> void:
+	await press(button("С друзьями"), "С друзьями")
 	await press(button("Игра по IP"), "Игра по IP")
 	await hands.wait(0.4)
 	await press(button("Создать игру"), "Создать игру")
@@ -245,6 +248,7 @@ func _lobby_start() -> void:
 
 func _join_lobby(addr: String) -> void:
 	await hands.wait(1.5)
+	await press(button("С друзьями"), "С друзьями")
 	await press(button("Игра по IP"), "Игра по IP")
 	await hands.wait(0.4)
 	await hands.click(hands.center_of(game.ip_edit))
@@ -392,7 +396,7 @@ func _over(delta: float) -> void:
 			await press(game.lobby_back_btn, "В лобби")
 			await _lobby_start()
 		else:
-			await press(game.rematch_btn, "Реванш")
+			await press(button("Реванш", game.recap_panel) if game.recap_panel.visible else game.rematch_btn, "Реванш")
 		await hands.wait(0.5)
 		_busy = false
 
@@ -403,7 +407,10 @@ func _between(delta: float) -> void:
 	if _round_t > 2.5 and net != "join" and game.round_next_btn.visible and not game.round_next_btn.disabled:
 		_round_t = 0.0
 		_busy = true
-		await press(game.round_next_btn, "Следующий раунд")
+		if game.arena.limit_hit():
+			await press(game.round_finish_btn, "Итоги матча")
+		else:
+			await press(game.round_next_btn, "Следующий раунд")
 		_busy = false
 
 

@@ -51,6 +51,7 @@ func start(bots: int) -> void:
 
 func run() -> void:
 	Profile.persist = false
+	Profile.rules["fights"]["duel"] = 1   # карточка после первого же боя
 	Profile.hints_on = false   # открытая подсказка держит отсчёт
 	game.autopilot = false
 	await wait(1.0)

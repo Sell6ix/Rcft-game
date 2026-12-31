@@ -124,7 +124,26 @@ func _menus() -> void:
 			keyed.append(c["id"])
 	ok("карточки: описания без клавиш", keyed.is_empty(), str(keyed))
 	ok("меню: касание — мышь", Input.emulate_mouse_from_touch)
-	await tap_on(game.ip_panel.get_parent().find_children("*", "Button", true, false).filter(func(b): return b.text == "Настройки" and b.is_visible_in_tree())[0])
+	# главный экран: выбрать режим, вернуться, настроить
+	await tap_on(game.home.btns["mode"])
+	ok("режимы открылись касанием", game.modes_panel.visible)
+	await wait(0.2)
+	await shot("modes")
+	await tap_on(game.menu_modes.cards[8])
+	ok("режим выбран касанием", not game.modes_panel.visible and game.home_mode() == 8)
+	await tap_on(game.home.btns["tune"])
+	ok("«Настроить матч» открывает окно", game.setup_panel.visible and game.setup_mode == 8)
+	T().go_back()
+	for w in ["friends", "more"]:
+		await tap_on(game.home.btns[w])
+		var pn: Control = game.get(w + "_panel")
+		ok(w + ": открылось", pn.visible)
+		await wait(0.2)
+		await shot(w)
+		T().go_back()
+		await wait(0.1)
+		ok(w + ": «Назад» закрывает", not pn.visible)
+	await tap_on(game.home.btns["settings"])
 	ok("настройки открылись касанием", game.settings_panel.visible)
 	await shot("settings")
 	T().go_back()
@@ -172,6 +191,9 @@ func _screens() -> void:
 	var tip: Control = game.phone_ui._tip
 	var fav: int = Profile.fav_modes.size()
 	# долгое касание
+	await tap_on(game.home.btns["mode"])
+	await wait(0.2)
+	_inside("режимы")
 	var c: Control = game.menu_modes.cards[1]._star
 	await finger(0, center(c), true)
 	ok("долгое касание: подсказка", await until(func(): return tip.visible, 1.5), game.phone_ui._tip_label.text)
@@ -181,6 +203,19 @@ func _screens() -> void:
 	await tap_on(c)
 	ok("короткое касание нажимает", Profile.fav_modes.size() == fav + 1 and not tip.visible)
 	await tap_on(game.menu_modes.cards[1]._star)
+	T().go_back()
+	await wait(0.1)
+	for w in [["friends", game.friends_panel], ["more", game.more_panel], ["design", null]]:
+		if w[0] == "design":
+			game.open_design()
+		else:
+			w[1].visible = true
+		await wait(0.2)
+		_inside(w[0])
+		await shot("s_" + w[0])
+		T().go_back()
+		await wait(0.1)
+		ok(w[0] + ": «Назад» закрывает", T().root == game.menu_panel, str(T().root))
 	# гараж, магазин, рынок, задания, турнир, рулетка
 	for s in [["garage", game._show_garage], ["shop", func(): game.shop.open()], ["market", func(): game.market.open()],
 			["quests", func(): game.progress.open()], ["tour", func(): game.tour.open_setup(true)], ["roulette", func(): game.tour.open_setup(true, true)]]:
@@ -203,13 +238,21 @@ func _screens() -> void:
 		_inside("настройки %d" % i)
 	game.open_settings("Управление")
 	await wait(0.1)
+	await tap_on(game.settings_panel._gfx["float"])
+	ok("настройки: плавающий джойстик выключается", not Profile.stick_float and game.settings_panel._touch_how.text.contains("на одном месте"))
+	await tap_on(game.settings_panel._gfx["auto"])
+	ok("настройки: прицел вручную", not Profile.aim_auto and game.settings_panel._touch_how.text.contains("красного круга"))
+	await shot("s_settings_touch")
+	Profile.stick_float = true
+	Profile.aim_auto = true
 	await tap_on(game.settings_panel._gfx["stick"])
 	ok("настройки: размер стиков", is_equal_approx(Profile.stick_k, 1.2), str(Profile.stick_k))
 	Profile.stick_k = 1.0
 	T().go_back()
 	await _editor()
 	# отчёт о баге
-	await tap_on(btn(game.menu_panel, "Сообщить о баге"))
+	await tap_on(game.home.btns["more"])
+	await tap_on(btn(game.more_panel, "Сообщить о баге"))
 	await wait(0.3)
 	ok("отчёт о баге открыт", game.bugreport.visible)
 	_inside("отчёт")
@@ -290,7 +333,9 @@ func _round_cards(part: String) -> void:
 	var no: int = game.round_num
 	if not game.phase == game.Phase.FIGHT:
 		await until(func(): return game.phase == game.Phase.FIGHT, 40.0)
-	game._host_finish_round(game.wins.keys().filter(func(k): return k != game.teams[1])[0])
+	var winner: int = game.wins.keys().filter(func(k): return k != game.teams[1])[0]
+	game.fights[winner] = game.fights_to_win() - 1   # решающий бой раунда
+	game._host_finish_round(winner)
 	if await until(func(): return game.card_screen_open() and game._cs_ready, 8.0):
 		await wait(0.3)
 		await shot(part + "_cards")
@@ -320,6 +365,8 @@ func _online() -> void:
 	if not Net.relay_test:
 		print("[touch] online: посредник не задан (--relay=), пропуск")
 		return
+	await tap_on(game.home.btns["friends"])
+	await wait(0.2)
 	var btn: Button = game.menu_panel.find_children("*", "Button", true, false).filter(func(b): return b.text == "Играть онлайн" and b.is_visible_in_tree())[0]
 	await tap_on(btn)
 	var v: Control = game.online_view
@@ -413,6 +460,8 @@ func _mode(part: String, mi: int) -> void:
 	if part == "coop":
 		await _arrows()
 	await _pause(part)
+	if part == "coop":
+		await _aim_foe(part)
 	match part:
 		"gp": await _gp_end()
 		"tt": await _tt_end()
@@ -436,6 +485,11 @@ func _drive_and_fire(part: String) -> void:
 	var dir: Vector2 = ((game.arena.WORLD.get_center() if game.mode == "arena" else Vector2(640, 360)) - p0).normalized()
 	await finger(0, home(false), true)
 	await slide(0, home(false) + dir * 90.0)
+	await _auto_aim(part)
+	if part == "siege":
+		await _aim_foe(part)
+	Profile.aim_auto = false
+	await wait(0.1)
 	# второй палец одновременно: прицел внутри круга — не стреляем, до края — стреляем
 	await finger(1, home(true), true)
 	await slide(1, home(true) + Vector2(0, -45))
@@ -458,6 +512,110 @@ func _drive_and_fire(part: String) -> void:
 	await finger(1, home(true), false)
 	await wait(0.1)
 	ok(part + ": отпустили — стоит и не стреляет", not Input.is_action_pressed("fire") and Input.get_action_strength("move_fwd") == 0.0)
+	await _fixed_stick(part)
+	Profile.aim_auto = true
+
+
+## Кнопка огня: коснулись в стороне от центра — выстрел, танк целится сам; повели палец — целится игрок.
+func _auto_aim(part: String) -> void:
+	await wait(0.1)
+	var off := Vector2(30, 25)
+	var t: Node2D = me()
+	var ammo0: int = t.ammo
+	await finger(1, home(true) + off, true)
+	ok(part + ": кнопка огня стреляет", await until(func(): return t.dead or t.ammo != ammo0 or t.reload_left > 0.0, 1.5))
+	await wait(0.1)
+	if t.dead:
+		await finger(1, home(true), false)
+		return
+	if T()._target_at != Vector2.INF:
+		ok(part + ": целится сам", absf(wrapf(t.turret_angle - (T()._target_at - t.position).angle(), -PI, PI)) < 0.25, "%s %.2f" % [T()._target_at, t.turret_angle])
+	else:
+		print("[touch] %s: врагов на экране нет" % part)
+	await shot(part + "_auto")
+	await slide(1, home(true) + off + Vector2(0, -80))
+	await wait(0.1)
+	ok(part + ": повели палец — прицел ручной", t.dead or absf(wrapf(t.turret_angle + PI / 2.0, -PI, PI)) < 0.15, "%.2f" % t.turret_angle)
+	if part == "ffa":
+		# целей несколько: показали пальцем на дальнего — целью стал он, и после отпускания танк держится за него
+		var foes: Array = game.tanks.values().filter(func(f): return f != t and not f.dead and T()._on_screen(f.position))
+		foes.sort_custom(func(x, y): return t.position.distance_to(x.position) > t.position.distance_to(y.position))
+		if foes.size() > 1 and not t.dead:
+			await slide(1, home(true) + off + (foes[0].position - t.position).normalized() * 80.0)
+			await wait(0.05)
+			ok("ffa: показали на врага — он стал целью", T().target == foes[0] or absf(wrapf((foes[0].position - t.position).angle() - (foes[1].position - t.position).angle(), -PI, PI)) < 0.7, str(T().target))
+	await finger(1, home(true), false)
+	await wait(0.5)
+	ok(part + ": отпустили огонь", not Input.is_action_pressed("fire"))
+
+
+## «Штурм» и «Оборона»: враг вышел на экран — автоприцел попадает в него, а без врагов в «Штурме» бьёт по чужой постройке.
+func _aim_foe(part: String) -> void:
+	var t: Node2D = me()
+	await until(func(): return game.tanks.values().any(func(f): return f != t and not f.dead and not game.same_team(f.peer_id, t.peer_id)), 15.0)
+	var foes: Array = game.tanks.values().filter(func(f): return f != t and not f.dead and not game.same_team(f.peer_id, t.peer_id))
+	if foes.is_empty() or t.dead:
+		ok(part + ": есть враг для проверки", false, "врагов %d" % foes.size())
+		return
+	var foe: Node2D = foes[0]
+	var spot := Vector2.INF
+	for i in 80:
+		var c: Vector2 = game.arena._near_free_point(t.position + Vector2(randf_range(150, 280), 0).rotated(randf() * TAU))
+		if c.distance_to(t.position) > 110.0 and T()._clear(t.position, c) and T()._on_screen(c):
+			spot = c
+			break
+	ok(part + ": место для врага на экране", spot != Vector2.INF)
+	if spot == Vector2.INF:
+		return
+	t.protect_left = 5.0
+	foe.position = spot
+	foe.protect_left = 0.0
+	foe.st["speed"] = 0.0
+	var hp: float = foe.hp
+	await finger(1, home(true), true)
+	var seen := false
+	var hit := false
+	for i in 300:
+		await get_tree().physics_frame
+		seen = seen or T().target == foe
+		hit = hit or foe.dead or foe.hp < hp
+		if hit:
+			break
+	ok(part + ": автоприцел выбрал врага", seen, str(T().target))
+	ok(part + ": автоприцел попал", hit, "%.0f → %.0f" % [hp, foe.hp])
+	await finger(1, home(true), false)
+	if part != "siege" or t.dead:
+		return
+	# рядом только чужая постройка
+	var sg: Node = game.arena.siege
+	var mine: int = int(game.teams.get(t.peer_id, 0))
+	var theirs: Array = sg.structs.keys().filter(func(k): return int(sg.structs[k]["team"]) != mine)
+	if theirs.is_empty():
+		print("[touch] siege: чужих построек ещё нет")
+		return
+	var at_s: Vector2 = sg.structs[theirs[0]]["pos"]
+	for f in game.tanks.values():
+		if f != t:
+			f.position = sg.BASES[mine]
+	t.position = game.arena._near_free_point(at_s + (Vector2(at_s.direction_to(sg.BASES[mine])) * 200.0))
+	await wait(1.0)
+	ok("siege: без врагов целится в чужую постройку", T()._target_at != Vector2.INF or t.dead, "%s у %s %s" % [T()._target_at, at_s, sg.structs[theirs[0]]["kind"] if sg.structs.has(theirs[0]) else "сбита"])
+
+
+## Плавающий джойстик выключен: стик не уезжает со своего места, далёкое касание его не трогает.
+func _fixed_stick(part: String) -> void:
+	if me() == null or me().dead:
+		return
+	Profile.stick_float = false
+	await finger(0, home(false) + Vector2(40, 0), true)
+	ok(part + ": неподвижный стик сразу отклонён", T().move.x > 0.3, str(T().move))
+	await slide(0, home(false) + Vector2(0, -260))
+	ok(part + ": неподвижный стик не едет за пальцем", T().move.is_equal_approx(Vector2(0, -1)) and T()._fingers[0]["from"] == T()._move_home(), str(T().move))
+	await finger(0, home(false), false)
+	await finger(0, home(false) + Vector2(60, -330), true)
+	ok(part + ": касание вдали стик не трогает", T().move == Vector2.ZERO)
+	await finger(0, home(false), false)
+	Profile.stick_float = true
 
 
 func _race() -> void:

@@ -61,7 +61,7 @@ var _time := 0.0
 
 ## Цвета места в текущем стиле графики.
 func look() -> Dictionary:
-	if Art.style == "pop":
+	if Art.pop:
 		return THEMES[theme].merged(POP[theme % POP.size()], true)
 	return THEMES[theme] if Art.style != "neon" else THEMES[theme].merged(NEON[theme % NEON.size()], true).merged({"stars": 1.0}, true)
 

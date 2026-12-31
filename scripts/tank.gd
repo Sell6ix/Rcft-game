@@ -689,6 +689,9 @@ func _ai_think(delta: float) -> Array:
 			aim += game.arena.poly.enemy_velocity(enemy) * position.distance_to(aim) / float(st["bullet_speed"]) * [0.2, 0.6, 0.95][skill]
 	if enemy and position.distance_to(enemy.position) < fire_range:
 		var want := (aim - position).angle()
+		if skill == 0:   # лёгкий бот водит стволом мимо цели: новичок успевает ответить
+			_ai_wobble += delta
+			want += 0.2 * sin(_ai_wobble * 1.7 + peer_id * 1.9)
 		turret_angle = rotate_toward(turret_angle, want, [2.0, 3.5, 5.5][skill] * delta)
 		var space := get_world_2d().direct_space_state
 		var q := PhysicsRayQueryParameters2D.create(position, enemy.position, 1)  # чужие стены «Штурма» не мешают целиться — бот их пробивает
@@ -700,7 +703,7 @@ func _ai_think(delta: float) -> Array:
 		_ai_fire_delay -= delta if game.can_act() else 0.0
 		if clear and absf(wrapf(want - turret_angle, -PI, PI)) < [0.22, 0.12, 0.07][skill] and _ai_fire_delay <= 0.0:
 			fire = true
-			_ai_fire_delay = randf_range(0.15, 0.5) * [1.8, 1.0, 0.55][skill]
+			_ai_fire_delay = randf_range(0.15, 0.5) * [5.0, 1.0, 0.55][skill]
 			if poly:   # держит гашетку, как игрок: иначе скорострельные сборки теряют весь смысл
 				_ai_fire_delay = randf_range(0.0, 0.12) * [2.5, 1.0, 0.4][skill]
 		elif randf() < 0.006:
@@ -791,6 +794,8 @@ func _ai_think(delta: float) -> Array:
 	if ability_cd <= 0.0 and enemy != null and str(st.get("ability", "")) == "blink" and game.can_act():
 		_ai_blink_to = _ai_sense.blink_target(delta, enemy)
 		ab = _ai_blink_to != Vector2.INF
+	if skill == 0 and not poly and _ai_escape == INF:
+		fwd *= 0.75   # в лёгкого проще попасть
 	return [fwd, turn, fire, boost, ab]
 
 
@@ -883,7 +888,7 @@ var _ai_blink_to := Vector2.INF   # куда решил прыгнуть бот
 
 
 func _blink() -> bool:
-	var p := _ai_blink_to if use_ai else blink_spot(turret_angle)
+	var p := _ai_blink_to if use_ai else blink_spot(game.touch.blink_angle(self) if game.ControlsScript.touch else turret_angle)
 	if p == Vector2.INF:
 		return false
 	blink_from = position
@@ -1059,7 +1064,7 @@ func _draw_body() -> void:
 	var hpk := clampf(hp / maxhp, 0, 1)
 	if game != null and game.mode == "arena":
 		hpk = game.arena.boss.hp_share(peer_id, hpk)
-	if Art.style == "pop":
+	if Art.pop:
 		w = 54.0
 		_draw_pop_bar(Rect2(-w / 2, top - 2, w, 8), hpk)
 	else:
@@ -1084,9 +1089,9 @@ func _draw_body() -> void:
 		draw_marker(self, Vector2(-w / 2 - 10, top + 3), marker, color, 6.0 * Profile.ui_scale)
 	if display_name != "":
 		var fs := int(round(13 * Profile.ui_scale))
-		if Art.style == "pop":
-			draw_string_outline(ThemeDB.fallback_font, Vector2(-80, top - 8), display_name, HORIZONTAL_ALIGNMENT_CENTER, 160, fs, 5, Art.POP_SHADE)
-		draw_string(ThemeDB.fallback_font, Vector2(-80, top - (8 if Art.style == "pop" else 4)), display_name, HORIZONTAL_ALIGNMENT_CENTER, 160, fs, Color(1, 1, 1, 0.85))
+		if Art.pop:
+			draw_string_outline(ThemeDB.fallback_font, Vector2(-80, top - 8), display_name, HORIZONTAL_ALIGNMENT_CENTER, 160, fs, 5, Art.ink)
+		draw_string(ThemeDB.fallback_font, Vector2(-80, top - (8 if Art.pop else 4)), display_name, HORIZONTAL_ALIGNMENT_CENTER, 160, fs, Color(1, 1, 1, 0.85))
 	# магазин
 	var n := int(st["ammo"])
 	var bottom := 22.0 * size_k + 12.0
@@ -1119,7 +1124,7 @@ var _hp_tail := 1.0
 
 func _draw_pop_bar(r: Rect2, k: float) -> void:
 	_hp_tail = maxf(k, _hp_tail - get_process_delta_time() * 0.7)
-	draw_rect(r.grow(2.5), Art.POP_SHADE)
+	draw_rect(r.grow(2.5), Art.ink)
 	draw_rect(r, Color("5a4668"))
 	draw_rect(Rect2(r.position, Vector2(r.size.x * _hp_tail, r.size.y)), Color.WHITE)
 	draw_rect(Rect2(r.position, Vector2(r.size.x * k, r.size.y)), color)
@@ -1337,10 +1342,13 @@ func _ai_race(delta: float, enemy: Node2D, fire: bool) -> Array:
 		_ai_drift = bend > 0.12 and _race_reverse <= 0.0
 	if _ai_drift:
 		fwd = 1.0
+	if game.bot_skill == 0 and _race_reverse <= 0.0:
+		fwd = minf(fwd, 0.8)   # лёгкие едут не на полном газу
 	return [fwd, turn, game.race.ai_use(self, goal), _ai_drift, false]
 
 
 const AI_DRIFT := [0.3, 0.6, 0.9]
+var _ai_wobble := 0.0
 var _ai_drift := false
 var _ai_drift_go := false
 var _ai_drift_key := -1
