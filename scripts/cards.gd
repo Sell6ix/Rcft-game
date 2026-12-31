@@ -371,12 +371,12 @@ func _apply_mutator(s: Dictionary, id: String) -> void:
 
 ## Режим «Полигон»: своя ветка классов (15 → 30 → 45 уровень).
 const POLY_CLASSES := [
-	{"id": "pc_twin", "name": "Спарка", "desc": "КЛАСС, ур. 15\n2 ствола рядом\n−10% урона", "color": Color("ffb347")},
+	{"id": "pc_twin", "name": "Спарка", "desc": "КЛАСС, ур. 15\n2 ствола рядом\n−25% урона, стреляет реже", "color": Color("ffb347")},
 	{"id": "pc_long", "name": "Дальнобой", "desc": "КЛАСС, ур. 15\nурон +30%, видит дальше\nснаряд быстрее\nстреляет вдвое реже\n−40 здоровья, −10% хода", "color": Color("d0f4ff")},
 	{"id": "pc_gatling", "name": "Шквал", "desc": "КЛАСС, ур. 15\nстрельба ×2 чаще\n+4 в магазине\n−30% урона", "color": Color("ffe066")},
 	{"id": "pc_ram", "name": "Бронелоб", "desc": "КЛАСС, ур. 15\n+60 здоровья, +15% хода\nудар корпусом +34\n−30% урона пушки", "color": Color("ff6b3d")},
 	{"id": "pc_hive", "name": "Улей", "desc": "КЛАСС, ур. 15\n3 вагона-турели\nстреляют сами", "color": Color("a3ff6b")},
-	{"id": "pc_triple", "name": "Трезубец", "desc": "КЛАСС, ур. 30\n+1 ствол веером\n+15% урона", "color": Color("ffc870")},
+	{"id": "pc_triple", "name": "Трезубец", "desc": "КЛАСС, ур. 30\n+1 ствол веером", "color": Color("ffc870")},
 	{"id": "pc_flank", "name": "Кормач", "desc": "КЛАСС, ур. 30\n+2 ствола назад\n+30 здоровья", "color": Color("8fb3ff")},
 	{"id": "pc_hunter", "name": "Охотник", "desc": "КЛАСС, ур. 30\nснаряд пробивает цели\nи сбивает встречный\n−8% урона", "color": Color("e8f8ff")},
 	{"id": "pc_howitzer", "name": "Гаубица", "desc": "КЛАСС, ур. 30\nснаряды взрываются\n+25% урона\nснаряд медленнее", "color": Color("ffb347")},
@@ -976,7 +976,8 @@ func _apply_poly_class(s: Dictionary, c: String) -> void:
 		"pc_twin":
 			s["shots"] += 1
 			s["spread"] = 0.09
-			s["damage"] *= 0.9
+			s["damage"] *= 0.75
+			s["cooldown"] *= 1.35
 		"pc_long":
 			s["damage"] *= 1.3
 			s["bullet_speed"] *= 1.35
@@ -1000,7 +1001,6 @@ func _apply_poly_class(s: Dictionary, c: String) -> void:
 		"pc_triple":
 			s["shots"] += 1
 			s["spread"] *= 1.3
-			s["damage"] *= 1.15
 		"pc_flank":
 			s["back_shots"] += 2
 			s["max_hp"] += 30.0

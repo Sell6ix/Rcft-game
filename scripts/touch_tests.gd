@@ -460,6 +460,8 @@ func _mode(part: String, mi: int) -> void:
 	if part == "coop":
 		await _arrows()
 	await _pause(part)
+	if part == "coop":
+		await _aim_foe(part)
 	match part:
 		"gp": await _gp_end()
 		"tt": await _tt_end()
@@ -484,6 +486,8 @@ func _drive_and_fire(part: String) -> void:
 	await finger(0, home(false), true)
 	await slide(0, home(false) + dir * 90.0)
 	await _auto_aim(part)
+	if part == "siege":
+		await _aim_foe(part)
 	Profile.aim_auto = false
 	await wait(0.1)
 	# второй палец одновременно: прицел внутри круга — не стреляем, до края — стреляем
@@ -543,6 +547,59 @@ func _auto_aim(part: String) -> void:
 	await finger(1, home(true), false)
 	await wait(0.5)
 	ok(part + ": отпустили огонь", not Input.is_action_pressed("fire"))
+
+
+## «Штурм» и «Оборона»: враг вышел на экран — автоприцел попадает в него, а без врагов в «Штурме» бьёт по чужой постройке.
+func _aim_foe(part: String) -> void:
+	var t: Node2D = me()
+	await until(func(): return game.tanks.values().any(func(f): return f != t and not f.dead and not game.same_team(f.peer_id, t.peer_id)), 15.0)
+	var foes: Array = game.tanks.values().filter(func(f): return f != t and not f.dead and not game.same_team(f.peer_id, t.peer_id))
+	if foes.is_empty() or t.dead:
+		ok(part + ": есть враг для проверки", false, "врагов %d" % foes.size())
+		return
+	var foe: Node2D = foes[0]
+	var spot := Vector2.INF
+	for i in 80:
+		var c: Vector2 = game.arena._near_free_point(t.position + Vector2(randf_range(150, 280), 0).rotated(randf() * TAU))
+		if c.distance_to(t.position) > 110.0 and T()._clear(t.position, c) and T()._on_screen(c):
+			spot = c
+			break
+	ok(part + ": место для врага на экране", spot != Vector2.INF)
+	if spot == Vector2.INF:
+		return
+	t.protect_left = 5.0
+	foe.position = spot
+	foe.protect_left = 0.0
+	foe.st["speed"] = 0.0
+	var hp: float = foe.hp
+	await finger(1, home(true), true)
+	var seen := false
+	var hit := false
+	for i in 300:
+		await get_tree().physics_frame
+		seen = seen or T().target == foe
+		hit = hit or foe.dead or foe.hp < hp
+		if hit:
+			break
+	ok(part + ": автоприцел выбрал врага", seen, str(T().target))
+	ok(part + ": автоприцел попал", hit, "%.0f → %.0f" % [hp, foe.hp])
+	await finger(1, home(true), false)
+	if part != "siege" or t.dead:
+		return
+	# рядом только чужая постройка
+	var sg: Node = game.arena.siege
+	var mine: int = int(game.teams.get(t.peer_id, 0))
+	var theirs: Array = sg.structs.keys().filter(func(k): return int(sg.structs[k]["team"]) != mine)
+	if theirs.is_empty():
+		print("[touch] siege: чужих построек ещё нет")
+		return
+	var at_s: Vector2 = sg.structs[theirs[0]]["pos"]
+	for f in game.tanks.values():
+		if f != t:
+			f.position = sg.BASES[mine]
+	t.position = game.arena._near_free_point(at_s + (Vector2(at_s.direction_to(sg.BASES[mine])) * 200.0))
+	await wait(1.0)
+	ok("siege: без врагов целится в чужую постройку", T()._target_at != Vector2.INF or t.dead, "%s у %s %s" % [T()._target_at, at_s, sg.structs[theirs[0]]["kind"] if sg.structs.has(theirs[0]) else "сбита"])
 
 
 ## Плавающий джойстик выключен: стик не уезжает со своего места, далёкое касание его не трогает.
