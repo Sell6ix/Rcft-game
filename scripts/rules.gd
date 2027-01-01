@@ -19,6 +19,7 @@ const LIMITS := {
 	"tracks": ["Трасс в Гран-при", [3, 4, 5, 8]],
 	"pts": ["Очков за раунд", [10, 20, 30, 50]],
 	"turn": ["Время на ход, с", [10, 15, 20, 30, 45]],
+	"start": ["Карточка в начале", [1, 0]],              # каждому по карточке перед первым боем, как в ROUNDS
 	"picks": ["Карточек на выбор", [3, 5]],
 	"zone": ["Зона в раунде", [45, 60, 90, 120, 0]],     # через сколько секунд боя сжимается поле; 0 — выключена
 }
@@ -27,14 +28,14 @@ const LIMITS := {
 const COMMON := ["gun", "shell", "effect", "armor", "ability"]
 const PICKS := 5
 const GROUPS := {
-	"duel": {"limits": {"wins": 3, "fights": 2, "picks": PICKS, "zone": 60}, "hp": true, "cards": COMMON + ["syn", "rare"]},
+	"duel": {"limits": {"wins": 3, "fights": 2, "start": 1, "picks": PICKS, "zone": 60}, "hp": true, "cards": COMMON + ["syn", "rare"]},
 	"ffa": {"limits": {"time": 5, "wins": 2, "picks": PICKS}, "hp": true, "cards": COMMON + ["wagon", "class", "syn", "rare"]},
 	"coop": {"limits": {"waves": 0, "picks": PICKS}, "hp": true, "cards": COMMON + ["wagon", "class", "syn", "rare"]},
 	"trek": {"limits": {"acts": 3, "danger": 1, "picks": PICKS}, "hp": true, "cards": COMMON + ["class", "syn", "rare"]},
 	"poly": {"limits": {"time": 5}, "hp": true, "cards": []},
 	"siege": {"limits": {"wins": 2}, "hp": true, "cards": COMMON + ["syn"]},
 	"race": {"limits": {"wins": 3, "laps": 2, "tracks": 4}, "hp": false, "cards": ["race"]},
-	"football": {"limits": {"wins": 5, "picks": PICKS}, "hp": true, "cards": COMMON + ["syn", "rare"]},   # побед = голов
+	"football": {"limits": {"wins": 3, "picks": PICKS}, "hp": true, "cards": COMMON + ["syn", "rare"]},   # побед = голов
 	"hill": {"limits": {"wins": 3, "pts": 20, "picks": PICKS}, "hp": true, "cards": COMMON + ["syn", "rare"]},
 	"cannon": {"limits": {"wins": 3, "turn": 15}, "hp": true, "cards": ["cannon"]},
 }
@@ -151,6 +152,8 @@ func shown_limits(group: String, rounds: bool) -> Array:
 static func limit_text(key: String, v: int) -> String:
 	if key == "zone":
 		return "выключена" if v == 0 else TranslationServer.translate("через %d с") % v
+	if key == "start":
+		return "да" if v == 1 else "нет"
 	if key == "danger":
 		return TrekScript.DANGERS[clampi(v, 1, TrekScript.DANGERS.size()) - 1][0]
 	if v == 0:

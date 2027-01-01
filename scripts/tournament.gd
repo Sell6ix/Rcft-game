@@ -37,7 +37,7 @@ const LIMITS := {
 	POLY: [{"time": 3}, {"time": 5}],
 	SIEGE: [{"wins": 1}, {"wins": 2}],
 	RACE: [{"wins": 2}, {"wins": 3}],
-	FOOTBALL: [{"wins": 3}, {"wins": 5}],
+	FOOTBALL: [{"wins": 2}, {"wins": 3}],
 	HILL: [{"wins": 2}, {"wins": 3}],
 	CANNON: [{"wins": 1}, {"wins": 2}],
 }

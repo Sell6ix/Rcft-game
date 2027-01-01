@@ -426,6 +426,7 @@ func _handle_cmdline() -> void:
 						_offer_tutorial()))
 		elif not Profile.tutorial_done:
 			get_tree().create_timer(0.6).timeout.connect(_offer_tutorial)
+	start_cards = not Array(OS.get_cmdline_user_args()).any(func(a): return a.ends_with("-test") or a.contains("-test="))
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--soak"):
 			# отладка: гоняем все режимы подряд и печатаем число нод/объектов/память между ними
@@ -2348,9 +2349,25 @@ func _make_teams(humans: Array, want_2v2: bool) -> Array:
 func _start_duel(p_players: Array, p_teams: Dictionary, p_race: bool = false, p_sub: String = "") -> void:
 	host_sync_mutator(not p_race and p_sub == "" and not tutorial.on)
 	rules.host_apply("race" if p_race else (p_sub.trim_suffix("_salvo") if p_sub != "" else "duel"), not tutorial.on and not quick)
+	Net.api.record[&"rpc_start_round"] = []   # вернувшемуся во время первого выбора не нужен раунд прошлого матча
 	rpc_duel_init.rpc(p_players, names, p_teams, p_race, p_sub)
 	auto_skill()
-	_host_next_round()
+	if start_cards and not race.on and score_mode() == null and not tutorial.on and not balance and rules.lim("start", 0) == 1:
+		_host_start_cards()
+	else:
+		_host_next_round()
+
+
+var start_cards := true   # проверки (--…-test) начинают сразу с боя
+
+
+## Хост: каждому по карточке перед первым боем, чтобы сборка была и у того, кто всё выигрывает.
+func _host_start_cards() -> void:
+	_due_winner = -1
+	pending_picks = {}
+	for id in players:
+		pending_picks[id] = Cards.random_options(pick_count(), rng, [], card_pool_for(id), Cards.RARE_CHANCE)
+	_host_show_picks()
 
 
 func _make_race(humans: Array) -> Array:
@@ -4220,7 +4237,7 @@ func rpc_show_pick(picks: Dictionary) -> void:
 	var me := multiplayer.get_unique_id()
 	if picks.has(me):
 		var options: Array = picks[me]
-		open_card_screen(options, "Обучение — выберите карточку" if tutorial.on else (score_mode().pick_title() if score_mode() else "Раунд проигран — выберите карточку"), "duel", func(i: int) -> void: rpc_request_pick.rpc_id(1, i))
+		open_card_screen(options, "Обучение — выберите карточку" if tutorial.on else (score_mode().pick_title() if score_mode() else ("Карточка перед первым боем" if round_num == 0 else "Раунд проигран — выберите карточку")), "duel", func(i: int) -> void: rpc_request_pick.rpc_id(1, i))
 		if autopilot:
 			get_tree().create_timer(0.5).timeout.connect(func() -> void: rpc_request_pick.rpc_id(1, rng.randi_range(0, options.size() - 1)))
 	else:
@@ -6491,7 +6508,7 @@ func _build_ui() -> void:
 			Profile.nickname = t.strip_edges()
 			Profile.save())
 	gleft.add_child(nick)
-	garage_info = _make_label(14)
+	garage_info = _make_label(17 if ControlsScript.touch else 14)
 	garage_info.custom_minimum_size = Vector2(300, 0)
 	garage_info.set_meta("phone_keep", true)   # крупнее — и «Назад» уедет за экран
 	garage_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

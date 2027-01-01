@@ -896,8 +896,8 @@ func host_on_death(victim: int, attacker: int) -> void:
 			# небольшая пауза, чтобы увидеть последний взрыв
 			get_tree().create_timer(1.2 / Engine.time_scale).timeout.connect(func() -> void: _host_round_over(win))
 			return
-		if int(lives[victim]) <= 0:
-			return  # выбыл до конца раунда
+		if int(lives[victim]) <= 0 and not zone_active:
+			return  # выбыл до конца раунда; в зоне ещё проверим ниже, не остался ли кто-то один
 	if zone_active and submode == "ffa":
 		# финал с зоной: возрождений нет — выживает сильнейший
 		var alive: Array = []
