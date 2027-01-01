@@ -2,9 +2,9 @@ extends Node
 
 ## Версия игры: у всех игроков в лобби должна совпадать (иначе хост не пустит).
 ## Повышать при каждой новой сборке: X.Y.Z — Y для новых режимов/механик, Z для правок.
-const GAME_VERSION := "0.28.1"
-const ANDROID_BUILD := 9            # номер пробной сборки для телефона; вместе с version/code в export_presets.cfg
-const BUILD_DATE := "31.12.2026"
+const GAME_VERSION := "0.29.0"
+const ANDROID_BUILD := 10            # номер пробной сборки для телефона; вместе с version/code в export_presets.cfg
+const BUILD_DATE := "01.01.2027"
 var sent_version := GAME_VERSION   # отладка: --fake-version=X
 
 
@@ -106,7 +106,7 @@ var tutorial_done := false
 var design_offered := false   # при первом входе спросили, какой дизайн нравится
 var last_mode := 0           # режим большой кнопки «В бой!»
 var mutator_on := false    # включают сами: иначе огонь или ракеты без карточек кажутся ошибкой
-var rules := {"wins": {}, "fights": {}, "time": {}, "waves": {}, "acts": {}, "danger": {}, "laps": {}, "tracks": {}, "pts": {}, "turn": {}, "picks": {}, "zone": {}, "hp": {}, "off": []}   # свои правила в лобби, см. rules.gd
+var rules := {"wins": {}, "fights": {}, "start": {}, "time": {}, "waves": {}, "acts": {}, "danger": {}, "laps": {}, "tracks": {}, "pts": {}, "turn": {}, "picks": {}, "zone": {}, "hp": {}, "off": []}   # свои правила в лобби, см. rules.gd
 var lang := "ru"            # ru | en
 var fps_cap := 0            # 0 — без ограничения
 var vsync := true

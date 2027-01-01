@@ -7,8 +7,10 @@ const LookFx := preload("res://scripts/look_fx.gd")
 const Pal := preload("res://scripts/look_pal.gd")
 const LookWin := preload("res://scripts/look_win.gd")
 const TokenTag := preload("res://scripts/token_tag.gd")
+const Controls := preload("res://scripts/controls.gd")
 const SIZE := Vector2(104, 96)
 
+var _w: float = 104.0   # ширина плитки
 var _key := ""
 var _id := ""
 var _title := ""
@@ -19,7 +21,9 @@ func setup(key: String, id: String, title: String, selected: bool) -> void:
 	_id = id
 	_title = title
 	var open := Profile.is_unlocked(id)
-	custom_minimum_size = SIZE
+	if Controls.touch:
+		_w = 110.0   # семь плиток в ряд ещё помещаются
+	custom_minimum_size = Vector2(_w, SIZE.y)
 	focus_mode = Control.FOCUS_NONE
 	toggle_mode = true
 	button_pressed = selected
@@ -31,7 +35,7 @@ func setup(key: String, id: String, title: String, selected: bool) -> void:
 	l.offset_top = -24
 	l.offset_bottom = -4
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", 13)
+	l.add_theme_font_size_override("font_size", _font_size(l.text))
 	l.add_theme_color_override("font_outline_color", Color(0.09, 0.1, 0.14))   # подпись лежит поверх танка
 	l.add_theme_constant_override("outline_size", 6)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -42,7 +46,7 @@ func setup(key: String, id: String, title: String, selected: bool) -> void:
 	if open and Profile.ShopItems.ITEMS.has(item) and not Profile.owns(item):
 		var tag: Control = TokenTag.new()
 		tag.setup(Profile.ShopItems.ITEMS[item], 13, true)
-		tag.position = Vector2(SIZE.x - tag.size.x - 4, 4)
+		tag.position = Vector2(_w - tag.size.x - 4, 4)
 		tag.z_index = 1
 		add_child(tag)
 
@@ -51,7 +55,7 @@ func setup(key: String, id: String, title: String, selected: bool) -> void:
 		win.start(id, Color(Profile.color), 0.8)
 		win.t = 1.0
 		win.set_process(false)
-		win.position = Vector2(SIZE.x / 2, 62)
+		win.position = Vector2(_w / 2, 62)
 		add_child(win)
 	elif key in ["flash", "boom"] and id != "std" or key == "win" and id not in ["std", "spin", "dance"]:
 		var fx: Node2D = LookFx.new()
@@ -60,13 +64,23 @@ func setup(key: String, id: String, title: String, selected: bool) -> void:
 		randomize()
 		fx.still = true
 		fx.t = fx.duration * (0.3 if key != "flash" else 0.45)
-		fx.position = Vector2(SIZE.x / 2 - (26.0 if key == "flash" else 0.0), 40 if id != "ghost" else 52)
+		fx.position = Vector2(_w / 2 - (26.0 if key == "flash" else 0.0), 40 if id != "ghost" else 52)
 		add_child(fx)
+
+
+## На телефоне подпись крупнее: 13 точек там около миллиметра. Длинное название чуть меньше, чтобы влезло в плитку.
+func _font_size(text: String) -> int:
+	if not Controls.touch:
+		return 13
+	var n := 18
+	while n > 13 and ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, n).x > _w - 2.0:
+		n -= 1
+	return n
 
 
 func _draw() -> void:
 	var a := 1.0 if not disabled else 0.35
-	var c := Vector2(SIZE.x / 2, 28 if _key == "rear" else 38)
+	var c := Vector2(_w / 2, 28 if _key == "rear" else 38)
 	var paint := Color(Profile.color)
 	var acc := Look.accent(paint, Profile.cos)
 	match _key:
@@ -97,7 +111,7 @@ func _draw() -> void:
 				draw_circle(c + Vector2(14 - i * 11, sin(i * 2.0) * 2.0), 11.0 - i * 2.2, Color(ec, ec.a * (1.0 - i * 0.2) * a))
 			return
 		"trail":
-			draw_rect(Rect2(4, 10, SIZE.x - 8, 60), Color("8a9a72"))   # на земле следы видно, на тёмной плитке — нет
+			draw_rect(Rect2(4, 10, _w - 8, 60), Color("8a9a72"))   # на земле следы видно, на тёмной плитке — нет
 			var tr_node = preload("res://scripts/tracks.gd")
 			for i in 11:
 				var x := 6.0 + i * 8.5
@@ -131,4 +145,4 @@ static func draw_look(ci: CanvasItem, at: Vector2, k: float, rot: float, tur: fl
 		TankScript.draw_hull(ci, paint, skin, "", tur - rot, 5.0, cos, Transform2D(rot, Vector2(k, k), 0.0, at))
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if a < 1.0:
-		ci.draw_rect(Rect2(Vector2.ZERO, SIZE), Color(0.07, 0.09, 0.13, 1.0 - a))
+		ci.draw_rect(Rect2(Vector2.ZERO, Vector2(110.0 if Controls.touch else SIZE.x, SIZE.y)), Color(0.07, 0.09, 0.13, 1.0 - a))

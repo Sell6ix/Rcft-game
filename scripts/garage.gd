@@ -3,6 +3,7 @@ extends Node
 
 const Look := preload("res://scripts/look.gd")
 const UiTheme := preload("res://scripts/ui_theme.gd")
+const Controls := preload("res://scripts/controls.gd")
 const TileScript := preload("res://scripts/garage_tile.gd")
 const DrawScript := preload("res://scripts/garage_draw.gd")
 const STYLES := [["pop", "Сочная"], ["comic", "Комикс"], ["table", "Настольная"], ["cartoon", "Мультяшная"], ["pixel", "Пиксельная"], ["neon", "Неоновая"], ["classic", "Простая"]]
@@ -240,9 +241,10 @@ func _info() -> void:
 		if Profile.level() < lvl:
 			for id in Profile.UNLOCKS[lvl]:
 				locked.append(tr("ур. %d — %s") % [lvl, Profile.display_name(id)])
-	var more: int = locked.size() - 4
+	var near := 2 if Controls.touch else 4   # на телефоне текст крупнее, места меньше
+	var more: int = locked.size() - near
 	game.garage_info.text = tr("Уровень профиля %d · опыт %d. Опыт дают любые матчи.\n%s") % [Profile.level(), Profile.xp,
-		(tr("Впереди: ") + "; ".join(locked.slice(0, 4)) + (tr(" и ещё %d") % more if more > 0 else "")) if locked.size() > 0 else tr("Всё открыто!")]
+		(tr("Впереди: ") + "; ".join(locked.slice(0, near)) + (tr(" и ещё %d") % more if more > 0 else "")) if locked.size() > 0 else tr("Всё открыто!")]
 
 
 func _note(text: String) -> Label:

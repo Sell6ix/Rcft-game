@@ -3,7 +3,7 @@ extends Node
 ## «Продолжить» сохраняет карточки и счёт, хост может закончить матч в любой момент,
 ## итог засчитывается один раз. Код выхода 1, если что-то не сошлось.
 
-const ALL := ["fights", "ffa", "duel", "teams", "football", "hill", "cannon", "race", "endless", "draw", "arena", "rounds", "poly", "coop", "trek", "siege", "locked", "table", "livemap", "many", "ram"]
+const ALL := ["fights", "ffa", "duel", "teams", "football", "hill", "cannon", "race", "endless", "draw", "arena", "rounds", "hang", "startcard", "poly", "coop", "trek", "siege", "locked", "table", "livemap", "many", "ram"]
 
 var game: Node
 var only := ""
@@ -254,6 +254,79 @@ func test_fights() -> void:
 	ok("бои: матч до трёх раундов", await over() and int(game.wins[f]) == 3)
 	game._rematch()
 	ok("бои: реванш с нуля", await fight() and game.fights.is_empty() and game.round_no() == 1)
+
+
+## «Арена» с жизнями: один погиб в зоне (возрождения уже нет), другой потерял последнюю жизнь — раунд обязан закончиться.
+func test_hang() -> void:
+	var a: Node = game.arena
+	Net.leave()
+	game.names = {1: game.my_name()}
+	game.profiles = {1: Profile.public_info()}
+	a.rounds_mode = true
+	a.lives_per_round = 3
+	a.host_start([1], "ffa", 2)
+	await fight()
+	for id in game.tanks:
+		game.tanks[id].use_ai = false
+	var b: Array = game.players.filter(func(i): return i != 1)
+	for i in b.slice(2):
+		a.lives[i] = 0
+		game.tanks[i].dead = true
+	a.lives[b[1]] = 1
+	a._events_done = {"meteors": true, "guardian": true, "meteors2": true, "zone": true}
+	a.rpc_zone_start.rpc(a.WORLD.get_center(), a.WORLD.size.length() / 2.0, 90.0, 75.0)
+	game.tanks[1].position = a.WORLD.get_center()
+	await wait(0.5)
+	await kill(b[0])
+	await wait(1.0)
+	ok("зона: после первой гибели бой идёт", a.active and int(a.lives[b[0]]) == 2, str(a.lives))
+	await kill(b[1])
+	ok("зона: остался один — раунд закончен", await until(func(): return game.round_panel.visible and not a.active, 8.0), str(a.lives))
+	a.rounds_mode = false
+	a.lives_per_round = 0
+
+
+## Карточка каждому перед первым боем; отключается в правилах, в режимах на счёт её нет.
+func test_startcard() -> void:
+	game.start_cards = true
+	for m in [["раунды", game._start_bot_ffa], ["дуэль", game._start_bot_match]]:
+		m[1].call()
+		ok("начало, %s: выбор до боя" % m[0], game.phase == game.Phase.PICK and game.round_num == 0 and game.pick_panel.visible and game.pending_picks.has(me()))
+		await wait(1.0)
+		await pick("начало, " + m[0])
+		await fight()
+		ok("начало, %s: у каждого по карточке" % m[0], game.round_num == 1 and game.players.all(func(i): return game.cards_taken.get(i, []).size() == 1), str(game.cards_taken))
+		game._rematch()
+		ok("начало, %s: реванш тоже с выбора" % m[0], await until(func(): return game.phase == game.Phase.PICK and game.round_num == 0, 5.0) and game.cards_taken.get(me(), []).is_empty())
+		game._back_to_menu("")
+		await wait(0.3)
+	# закончить матч прямо во время первого выбора и продолжить
+	game._start_bot_match()
+	await wait(0.5)
+	if game.can_finish():
+		game.host_finish_match()
+		await over()
+		await wait(2.0)
+		game.host_continue()
+		if game.phase == game.Phase.PICK:
+			await pick("начало, продолжить")
+	else:
+		await pick("начало, без конца")
+	ok("начало: после «Продолжить» бой идёт", await fight())
+	game._back_to_menu("")
+	await wait(0.3)
+	Profile.rules["start"]["duel"] = 0
+	game._start_bot_match()
+	ok("начало: выключено в правилах", game.phase != game.Phase.PICK and await fight() and game.cards_taken.get(me(), []).is_empty())
+	game._back_to_menu("")
+	await wait(0.3)
+	Profile.rules["start"]["duel"] = 1
+	for m in [["футбол", game._start_bot_football], ["гора", game._start_bot_hill]]:
+		m[1].call()
+		ok("начало, %s: выбора нет" % m[0], game.phase != game.Phase.PICK and await fight())
+		game._back_to_menu("")
+		await wait(0.3)
+	game.start_cards = false
 
 
 func test_ffa() -> void:
@@ -556,7 +629,7 @@ func test_table() -> void:
 	Profile.rules["wins"]["siege"] = 0
 	Profile.rules["time"]["ffa"] = 0
 	Profile.rules["waves"]["coop"] = 5
-	for m in [["дуэль", game._start_bot_match, "Раунд 1 · без конца"], ["футбол", game._start_bot_football, "до 5 голов"],
+	for m in [["дуэль", game._start_bot_match, "Раунд 1 · без конца"], ["футбол", game._start_bot_football, "до 3 голов"],
 			["оборона", game._start_bot_coop, "Волна 1 из 5"], ["арена", game._start_bot_arena, "без конца"], ["штурм", game._start_bot_siege, "Раунд 1 · без конца"]]:
 		m[1].call()
 		await fight(90.0)
