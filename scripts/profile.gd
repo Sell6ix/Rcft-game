@@ -2,9 +2,9 @@ extends Node
 
 ## Версия игры: у всех игроков в лобби должна совпадать (иначе хост не пустит).
 ## Повышать при каждой новой сборке: X.Y.Z — Y для новых режимов/механик, Z для правок.
-const GAME_VERSION := "0.28.1"
-const ANDROID_BUILD := 9            # номер пробной сборки для телефона; вместе с version/code в export_presets.cfg
-const BUILD_DATE := "31.12.2026"
+const GAME_VERSION := "0.29.0"
+const ANDROID_BUILD := 10            # номер пробной сборки для телефона; вместе с version/code в export_presets.cfg
+const BUILD_DATE := "01.01.2027"
 var sent_version := GAME_VERSION   # отладка: --fake-version=X
 
 
